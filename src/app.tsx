@@ -3,6 +3,7 @@ import { onSettled } from "solid-js";
 
 import RouteContent from "./components/route-content";
 import { listenForInstallPrompt } from "./lib/install-prompt";
+import { PwaUpdates } from "./lib/pwa-updates";
 import { paths, Router } from "./router";
 
 import "@ui-sdk/core/web.css";
@@ -13,12 +14,6 @@ export default function App() {
   onSettled(() => {
     const stopListening = listenForInstallPrompt();
 
-    if (import.meta.env.PROD) {
-      void import("virtual:pwa-register").then(({ registerSW }) =>
-        registerSW({ immediate: true })
-      );
-    }
-
     return stopListening;
   });
 
@@ -27,7 +22,9 @@ export default function App() {
       {(props) => (
         <>
           <Title>Flip 7</Title>
-          <RouteContent home={paths()}>{props.children}</RouteContent>
+          <PwaUpdates>
+            <RouteContent home={paths()}>{props.children}</RouteContent>
+          </PwaUpdates>
         </>
       )}
     </Router>

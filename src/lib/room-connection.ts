@@ -227,6 +227,11 @@ export const createRoomConnection = (code: string) => {
     savedName,
     send: client.send,
     status: createMemo(() => state().status),
+    staysInRoom: createMemo(() => {
+      const { status } = state();
+
+      return status !== "missing" && status !== "removed";
+    }),
     typing: createMemo(() => state().typing),
     stopWatching: client.stopWatching,
     syncId: createMemo(() => state().syncId),
