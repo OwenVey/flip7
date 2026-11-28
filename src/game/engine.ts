@@ -23,7 +23,8 @@ import {
   countUniqueNumberCards,
 } from "./cards";
 import type { ActionCard, Card, NumberCard, Random, RoundScore } from "./cards";
-import type { ChatReactions, ReactionEmoji } from "./chat-reactions";
+import type { ReactionEmoji } from "./chat-reactions";
+import { GameError } from "./game-error";
 import type {
   GameEvent,
   LoggedScore,
@@ -31,6 +32,14 @@ import type {
   Mover,
   OfflineMover,
 } from "./game-events";
+import {
+  appendChat,
+  clearGameLog,
+  initialGameLog,
+  recordGameEvent,
+  setChatReaction,
+} from "./game-log";
+import type { GameLogState } from "./game-log";
 import { MAX_PLAYERS, MIN_PLAYERS, rejectMove, waitingOn } from "./moves";
 import type { Move, PlayMove } from "./moves";
 import { nameKey, sameName } from "./names";
@@ -38,7 +47,6 @@ import { isOnlineHuman } from "./player";
 import type { Player, RoundStatus } from "./player";
 import { DEFAULT_SETTINGS } from "./settings";
 import type { RoomSettings } from "./settings";
-import { CHAT_TEXT_LIMIT, clipText } from "./text";
 
 export { MAX_PLAYERS } from "./moves";
 
@@ -46,17 +54,12 @@ export { FLIP_THREE_COUNT } from "./action-card-resolution";
 
 export type { ActionCardChoice, HeldCard } from "./action-card-resolution";
 
-export type { GameEvent, LogPlayer } from "./game-events";
+export { GameError } from "./game-error";
 
 export type { Player, RoundStatus } from "./player";
 
-/** The most log entries a room keeps. The log starts over each game, so this only guards against runaway chat. */
-export const LOG_LIMIT = 1000;
-
 /** How many draws and held action resolutions each Room keeps for Deal playback. */
 export const DEAL_HISTORY_LIMIT = 40;
-export const CHAT_MAX_LENGTH = CHAT_TEXT_LIMIT.graphemes;
-const WHITESPACE = /\s+/gu;
 
 export const PHASES = ["lobby", "playing", "roundOver", "gameOver"] as const;
 
@@ -93,31 +96,7 @@ type UnsequencedDealEvent =
 
 export type DealEvent = UnsequencedDealEvent & { seq: number };
 
-export interface LogEntryBase {
-  /** Epoch milliseconds. */
-  at: number;
-  /** Which game in this room, counting from 1; 0 before the first game starts. */
-  game: number;
-  id: number;
-  round: number;
-}
-
-/** A chat message, with its sender's name and avatar at the time. */
-export interface ChatEntry extends LogEntryBase {
-  from: LogPlayer & Pick<Player, "avatar">;
-  text: string;
-}
-
-/** Something that happened in the game. */
-export interface EventEntry extends LogEntryBase {
-  event: GameEvent;
-}
-
-export type LogEntry = ChatEntry | EventEntry;
-
-export const isChat = (entry: LogEntry) => "from" in entry;
-
-export interface GameState extends ActionCardState {
+export interface GameState extends ActionCardState, GameLogState {
   phase: Phase;
   hostId: string | null;
   players: Player[];
@@ -135,13 +114,6 @@ export interface GameState extends ActionCardState {
   openingSlots: string[];
   winnerIds: string[];
   winner: LoggedScore | null;
-  /** This game's log, oldest first. Cleared when a game starts. */
-  log: LogEntry[];
-  chatReactions: ChatReactions;
-  /** The id of the newest log entry. Never reset, so ids stay unique for the life of the room. */
-  logSeq: number;
-  /** `logSeq` when the log was last cleared. */
-  logClearedAt: number;
   /** Counts cards drawn for the life of the room. */
   drawSeq: number;
   /** The newest Deal playback event's sequence, never reset. */
@@ -161,13 +133,10 @@ export interface GameState extends ActionCardState {
   settings: RoomSettings;
 }
 
-export class GameError extends Error {
-  override name = "GameError";
-}
-
 export const createGame = () => {
   const state: GameState = {
     ...initialActionCards(),
+    ...initialGameLog(),
     openingSlots: [],
     atOpeningSlot: false,
     dealerIndex: -1,
@@ -180,10 +149,6 @@ export const createGame = () => {
     flipThreeTargetIds: [],
     games: 0,
     hostId: null,
-    log: [],
-    chatReactions: new Map(),
-    logClearedAt: 0,
-    logSeq: 0,
     outOfCards: false,
     phase: "lobby",
     players: [],
@@ -196,31 +161,6 @@ export const createGame = () => {
   };
 
   return state;
-};
-
-const record = (
-  state: GameState,
-  entry: Pick<ChatEntry, "from" | "text"> | Pick<EventEntry, "event">
-) => {
-  state.logSeq += 1;
-  state.log.push({
-    ...entry,
-    at: Date.now(),
-    game: state.games,
-    id: state.logSeq,
-    round: state.round,
-  });
-
-  if (state.log.length > LOG_LIMIT) {
-    for (const removed of state.log.splice(0, state.log.length - LOG_LIMIT)) {
-      state.chatReactions.delete(removed.id);
-    }
-  }
-};
-
-/** Records a game event in the log. */
-export const say = (state: GameState, event: GameEvent) => {
-  record(state, { event });
 };
 
 /** A player as the log names them now. */
@@ -241,21 +181,7 @@ const getPlayer = (state: GameState, id: string) => {
 };
 
 export const chat = (state: GameState, playerId: string, raw: string) => {
-  const player = getPlayer(state, playerId);
-
-  const text = clipText(
-    raw.replaceAll(WHITESPACE, " ").trim(),
-    CHAT_TEXT_LIMIT
-  );
-
-  if (text === "") {
-    throw new GameError("Type a message first.");
-  }
-
-  record(state, {
-    from: { avatar: player.avatar, id: player.id, name: player.name },
-    text,
-  });
+  appendChat(state, getPlayer(state, playerId), raw);
 };
 
 export const reactToChat = (
@@ -265,26 +191,7 @@ export const reactToChat = (
   emoji: ReactionEmoji | null
 ) => {
   getPlayer(state, playerId);
-
-  const message = state.log.find((entry) => entry.id === messageId);
-
-  if (!message || !isChat(message)) {
-    throw new GameError("That chat message is no longer available.");
-  }
-
-  const byPlayer = state.chatReactions.get(messageId) ?? new Map();
-
-  if (emoji === null) {
-    byPlayer.delete(playerId);
-  } else {
-    byPlayer.set(playerId, emoji);
-  }
-
-  if (byPlayer.size === 0) {
-    state.chatReactions.delete(messageId);
-  } else {
-    state.chatReactions.set(messageId, byPlayer);
-  }
+  setChatReaction(state, playerId, messageId, emoji);
 };
 
 const isActive = (state: GameState, id: string) =>
@@ -325,7 +232,7 @@ const draw = (state: GameState, random: Random) => {
   if (state.deck.length === 0 && state.discard.length > 0) {
     state.deck = shuffle(state.discard, random);
     state.discard = [];
-    say(state, { type: "deckReshuffled" });
+    recordGameEvent(state, { type: "deckReshuffled" });
   }
 
   const card = state.deck.pop();
@@ -334,7 +241,7 @@ const draw = (state: GameState, random: Random) => {
     state.drawSeq += 1;
   } else if (!state.outOfCards) {
     state.outOfCards = true;
-    say(state, { type: "outOfCards" });
+    recordGameEvent(state, { type: "outOfCards" });
   }
 
   return card;
@@ -354,7 +261,7 @@ const placeNumberCard = (
 
     if (countUniqueNumberCards(player.hand) >= FLIP_SEVEN_COUNT) {
       player.status = "flipSeven";
-      say(state, { player: named(player), type: "flipSeven" });
+      recordGameEvent(state, { player: named(player), type: "flipSeven" });
     }
 
     return;
@@ -365,7 +272,7 @@ const placeNumberCard = (
   if (chance) {
     removeCard(player, chance);
     state.discard.push(chance, card);
-    say(state, {
+    recordGameEvent(state, {
       card: card.value,
       player: named(player),
       type: "secondChanceUsed",
@@ -376,7 +283,11 @@ const placeNumberCard = (
 
   player.status = "busted";
   player.bustCard = card;
-  say(state, { card: card.value, player: named(player), type: "busted" });
+  recordGameEvent(state, {
+    card: card.value,
+    player: named(player),
+    type: "busted",
+  });
 };
 
 const applyAction = (
@@ -391,7 +302,7 @@ const applyAction = (
   if (card.kind === "freeze") {
     target.hand.push(card);
     target.status = "frozen";
-    say(state, {
+    recordGameEvent(state, {
       by,
       points: calculateRoundScore(target.hand).total,
       target: named(target),
@@ -403,19 +314,27 @@ const applyAction = (
 
   if (card.kind === "flipThree") {
     startFlipThree(state, target.id, card);
-    say(state, { by, target: named(target), type: "flipThreeStarted" });
+    recordGameEvent(state, {
+      by,
+      target: named(target),
+      type: "flipThreeStarted",
+    });
 
     return;
   }
 
   target.hand.push(card);
-  say(state, { by, target: named(target), type: "secondChanceGiven" });
+  recordGameEvent(state, {
+    by,
+    target: named(target),
+    type: "secondChanceGiven",
+  });
 };
 
 const startAction = (state: GameState, owner: Player, card: ActionCard) => {
   if (card.kind === "secondChance" && !hasSecondChance(owner)) {
     owner.hand.push(card);
-    say(state, { player: named(owner), type: "secondChanceKept" });
+    recordGameEvent(state, { player: named(owner), type: "secondChanceKept" });
 
     return;
   }
@@ -432,7 +351,10 @@ const startAction = (state: GameState, owner: Player, card: ActionCard) => {
   }
 
   if (card.kind === "secondChance" && options.length === 0) {
-    say(state, { player: named(owner), type: "secondChanceDiscarded" });
+    recordGameEvent(state, {
+      player: named(owner),
+      type: "secondChanceDiscarded",
+    });
   }
 
   const targetId = offerActionCardChoice(state, owner.id, card, options);
@@ -565,7 +487,7 @@ const finishRound = (state: GameState) => {
     state.phase = "gameOver";
     state.winnerIds = [winner.id];
     state.winner = { ...named(winner), points: best };
-    say(state, {
+    recordGameEvent(state, {
       player: named(winner),
       points: best,
       scores,
@@ -576,7 +498,7 @@ const finishRound = (state: GameState) => {
   }
 
   state.phase = "roundOver";
-  say(state, {
+  recordGameEvent(state, {
     scores,
     tiedAt: best >= targetScore ? best : null,
     type: "roundOver",
@@ -625,7 +547,7 @@ const advance = (state: GameState, random: Random) => {
       recordDeal(state, { ...resolution, type: "heldAction" });
     },
     say: (event: GameEvent) => {
-      say(state, event);
+      recordGameEvent(state, event);
     },
   };
 
@@ -690,7 +612,7 @@ const startRound = (state: GameState, random: Random) => {
         ?.id ?? ""
   );
   const dealer = state.players[state.dealerIndex];
-  say(state, {
+  recordGameEvent(state, {
     dealer: dealer === undefined ? null : named(dealer),
     type: "roundStarted",
   });
@@ -732,7 +654,7 @@ export const addPlayer = (
   state.hostId ??= id;
 
   const next = state.phase === "gameOver" ? "game" : "round";
-  say(state, {
+  recordGameEvent(state, {
     player: { id, name },
     type: "joined",
     waitsFor: state.phase === "lobby" ? null : next,
@@ -800,7 +722,7 @@ export const addBot = (
     score: 0,
     status: "out",
   });
-  say(state, { player: { id, name }, type: "botAdded" });
+  recordGameEvent(state, { player: { id, name }, type: "botAdded" });
 
   return name;
 };
@@ -811,15 +733,18 @@ const announceSettings = (
   after: RoomSettings
 ) => {
   if (after.targetScore !== before.targetScore) {
-    say(state, { targetScore: after.targetScore, type: "targetScoreSet" });
+    recordGameEvent(state, {
+      targetScore: after.targetScore,
+      type: "targetScoreSet",
+    });
   }
 
   if (after.botSpeed !== before.botSpeed) {
-    say(state, { botSpeed: after.botSpeed, type: "botSpeedSet" });
+    recordGameEvent(state, { botSpeed: after.botSpeed, type: "botSpeedSet" });
   }
 
   if (after.locked !== before.locked) {
-    say(state, { locked: after.locked, type: "lockSet" });
+    recordGameEvent(state, { locked: after.locked, type: "lockSet" });
   }
 };
 
@@ -851,9 +776,7 @@ export const startGame = (
 ) => {
   assertMove(state, playerId, { type: "start" });
 
-  state.log = [];
-  state.chatReactions.clear();
-  state.logClearedAt = state.logSeq;
+  clearGameLog(state);
 
   for (const player of state.players) {
     player.score = 0;
@@ -913,7 +836,7 @@ const stayAndBankPoints = (
   by: Mover
 ) => {
   player.status = "stayed";
-  say(state, {
+  recordGameEvent(state, {
     by,
     player: named(player),
     points: calculateRoundScore(player.hand).total,
@@ -942,7 +865,7 @@ export const choose = (
   }
 
   const card = chooseActionCard(state, targetId, (event) => {
-    say(state, event);
+    recordGameEvent(state, event);
   });
 
   if (card) {
@@ -1008,7 +931,7 @@ export const removePlayer = (
 
     clearRoundTable(state, "out");
 
-    say(state, { type: "gameAbandoned" });
+    recordGameEvent(state, { type: "gameAbandoned" });
 
     return;
   }
@@ -1029,7 +952,7 @@ const evict = (
   }
 
   removePlayer(state, playerId, random);
-  say(state, { how, player: named(player), type: "evicted" });
+  recordGameEvent(state, { how, player: named(player), type: "evicted" });
 };
 
 /** The host removes another player from the room. */
@@ -1082,7 +1005,7 @@ export const makeHost = (
   }
 
   state.hostId = next.id;
-  say(state, {
+  recordGameEvent(state, {
     by: named(host),
     how: "given",
     player: named(next),
@@ -1106,7 +1029,11 @@ export const handOffHost = (state: GameState) => {
   }
 
   state.hostId = next.id;
-  say(state, { how: "auto", player: named(next), type: "hostChanged" });
+  recordGameEvent(state, {
+    how: "auto",
+    player: named(next),
+    type: "hostChanged",
+  });
 
   return true;
 };
@@ -1117,7 +1044,12 @@ const sayMovedFor = (
   move: "hit" | "choose",
   by: OfflineMover
 ) => {
-  say(state, { by, move, player: named(player), type: "movedForOffline" });
+  recordGameEvent(state, {
+    by,
+    move,
+    player: named(player),
+    type: "movedForOffline",
+  });
 };
 
 /**

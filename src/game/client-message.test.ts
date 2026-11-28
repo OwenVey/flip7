@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { parseClientMessage } from "./client-message";
-import { CHAT_TEXT_LIMIT, NAME_TEXT_LIMIT } from "./text";
+import { CHAT_TEXT_LIMIT } from "./game-log";
+import { NAME_TEXT_LIMIT } from "./text";
 
 const singleGrapheme = (units: number) => `a${"\u0301".repeat(units - 1)}`;
 

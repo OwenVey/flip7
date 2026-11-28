@@ -6,13 +6,14 @@ import {
   backToLobby,
   chat,
   createGame,
-  isChat,
   nextRound,
   startGame,
   stay,
 } from "../game/engine";
-import type { ChatEntry, EventEntry, GameState } from "../game/engine";
+import type { GameState } from "../game/engine";
 import type { GameEvent } from "../game/game-events";
+import { isChat } from "../game/game-log";
+import type { ChatEntry, EventEntry } from "../game/game-log";
 import { DEFAULT_SETTINGS } from "../game/settings";
 import type { EventCopy, EventDetail, NamePart } from "./game-log-entries";
 import {

@@ -1,7 +1,7 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 
-import type { LogEntry } from "../game/engine";
+import type { LogEntry } from "../game/game-log";
 import type { RoomView } from "../game/protocol";
 import { itemAt } from "../test/item-at";
 import { createRoomChatLog } from "./room-chat-log";

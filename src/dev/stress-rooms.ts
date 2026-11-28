@@ -5,12 +5,12 @@ import {
   configure,
   createGame,
   leave,
-  LOG_LIMIT,
   nextRound,
   playForBot,
   startGame,
 } from "../game/engine";
 import type { GameState } from "../game/engine";
+import { LOG_LIMIT } from "../game/game-log";
 import { MAX_SPECTATORS } from "../game/moves";
 import { cleanName, toRoomView } from "../game/protocol";
 import type { RoomView } from "../game/protocol";

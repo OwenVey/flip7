@@ -5,13 +5,10 @@ import type { Card } from "./cards";
 import {
   addPlayer,
   backToLobby,
-  CHAT_MAX_LENGTH,
   chat,
-  LOG_LIMIT,
   choose,
   createGame,
   GameError,
-  isChat,
   hit,
   kick,
   makeHost,
@@ -25,6 +22,7 @@ import {
   stay,
 } from "./engine";
 import type { GameState } from "./engine";
+import { CHAT_MAX_LENGTH, isChat, LOG_LIMIT } from "./game-log";
 import { waitingOn } from "./moves";
 import { parseServerMessage, toRoomView, toStateMessage } from "./protocol";
 import { DEFAULT_SETTINGS } from "./settings";

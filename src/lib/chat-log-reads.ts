@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
 
-import { isChat } from "../game/engine";
-import type { LogEntry } from "../game/engine";
+import { isChat } from "../game/game-log";
+import type { LogEntry } from "../game/game-log";
 import { countChatsAfter } from "./game-log-entries";
 
 export const LOG_FILTERS = ["All", "Chat", "Game"] as const;

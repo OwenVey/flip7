@@ -1,8 +1,8 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 
-import type { ChatEntry, EventEntry, LogEntry } from "../game/engine";
 import type { GameEvent } from "../game/game-events";
+import type { ChatEntry, EventEntry, LogEntry } from "../game/game-log";
 import { createChatLogReads } from "./chat-log-reads";
 
 const ben = { id: "b", name: "Ben" };
