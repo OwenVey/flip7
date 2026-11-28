@@ -46,8 +46,6 @@
   isolation: isolate;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  /* Cards with a tooltip are tooltip triggers; drop the fixed height and gap ui-sdk gives triggers so they keep the 5:7 shape. */
-  gap: 0;
   width: var(--card-width);
   height: auto;
   aspect-ratio: 5 / 7;
@@ -235,6 +233,25 @@
       text-align: center;
       transform: rotate(-8deg);
     }
+  }
+}
+
+.card-hint {
+  position: absolute;
+  inset: -1px;
+  /* web.css gives tooltip triggers a fixed height and inline-flex; let the inset size the hint so it covers the whole card. */
+  display: block;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-ring);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--ui-ring-border);
   }
 }
 

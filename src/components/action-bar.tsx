@@ -183,7 +183,7 @@ const ActionBar = (
                 data-choice-card=""
                 aria-hidden="true"
               >
-                <PlayingCard card={card()} size="mini" />
+                <PlayingCard card={card()} size="mini" decorative />
               </ul>
             )}
           </Show>
