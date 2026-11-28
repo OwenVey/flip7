@@ -1,8 +1,9 @@
 import * as v from "valibot";
 
 import { ReactionEmojiSchema } from "./chat-reactions";
+import { CHAT_TEXT_LIMIT } from "./game-log";
 import { RoomSettingsSchema } from "./settings";
-import { CHAT_TEXT_LIMIT, NAME_TEXT_LIMIT } from "./text";
+import { NAME_TEXT_LIMIT } from "./text";
 
 const IdSchema = v.pipe(v.string(), v.maxLength(64));
 

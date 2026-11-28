@@ -1,7 +1,8 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
 
 import type { MessageReactions, ReactionEmoji } from "../game/chat-reactions";
-import type { LogEntry, LogPlayer } from "../game/engine";
+import type { LogPlayer } from "../game/game-events";
+import type { LogEntry } from "../game/game-log";
 import type { RoomView } from "../game/protocol";
 import { createChatLogRounds } from "./chat-log-projection";
 import { createChatLogReads } from "./chat-log-reads";

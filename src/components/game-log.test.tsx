@@ -4,14 +4,10 @@ import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { parseClientMessage } from "../game/client-message";
-import type {
-  ChatEntry,
-  EventEntry,
-  LogEntry,
-  LogPlayer,
-} from "../game/engine";
+import type { LogPlayer } from "../game/game-events";
+import type { ChatEntry, EventEntry, LogEntry } from "../game/game-log";
+import { CHAT_TEXT_LIMIT } from "../game/game-log";
 import type { RoomView } from "../game/protocol";
-import { CHAT_TEXT_LIMIT } from "../game/text";
 import { createRoomChatLog } from "../lib/room-chat-log";
 import type { ChatControls } from "../lib/room-connection";
 import { chatControls } from "../test/chat";

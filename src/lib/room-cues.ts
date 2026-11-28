@@ -1,5 +1,5 @@
-import { isChat } from "../game/engine";
 import type { GameEvent, GameEventType } from "../game/game-events";
+import { isChat } from "../game/game-log";
 import { roundStarted } from "../game/protocol";
 import type { RoomView } from "../game/protocol";
 

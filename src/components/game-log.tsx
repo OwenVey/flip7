@@ -52,14 +52,10 @@ import {
 } from "solid-js";
 import type { Signal } from "solid-js";
 
-import { CHAT_MAX_LENGTH, isChat } from "../game/engine";
-import type {
-  ChatEntry,
-  EventEntry,
-  LogEntry,
-  LogPlayer,
-} from "../game/engine";
-import { CHAT_TEXT_LIMIT, clipText, textLength } from "../game/text";
+import type { LogPlayer } from "../game/game-events";
+import { CHAT_MAX_LENGTH, CHAT_TEXT_LIMIT, isChat } from "../game/game-log";
+import type { ChatEntry, EventEntry, LogEntry } from "../game/game-log";
+import { clipText, textLength } from "../game/text";
 import type { ChatLogRound } from "../lib/chat-log-projection";
 import { LOG_FILTERS } from "../lib/chat-log-reads";
 import {

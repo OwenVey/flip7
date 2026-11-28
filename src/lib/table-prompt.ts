@@ -1,7 +1,8 @@
 import { cardLabel } from "../game/cards";
 import type { ActionCard, Card } from "../game/cards";
-import { FLIP_THREE_COUNT, isChat } from "../game/engine";
+import { FLIP_THREE_COUNT } from "../game/engine";
 import type { Player } from "../game/engine";
+import { isChat } from "../game/game-log";
 import { availableMoves } from "../game/moves";
 import type { AvailableMoves } from "../game/moves";
 import { isOnlineHuman } from "../game/player";

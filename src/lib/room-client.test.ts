@@ -3,8 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseClientMessage } from "../game/client-message";
-import { DEAL_HISTORY_LIMIT, isChat } from "../game/engine";
-import type { LogEntry } from "../game/engine";
+import { DEAL_HISTORY_LIMIT } from "../game/engine";
+import { isChat } from "../game/game-log";
+import type { LogEntry } from "../game/game-log";
 import {
   ROOM_REMOVED_CLOSE_CODE,
   TYPING_SEND_MS,

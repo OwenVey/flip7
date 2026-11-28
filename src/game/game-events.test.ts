@@ -9,7 +9,6 @@ import {
   configure,
   createGame,
   hit,
-  isChat,
   kick,
   nextRound,
   playFor,
@@ -17,9 +16,11 @@ import {
   startGame,
   stay,
 } from "./engine";
-import type { GameState, LogEntry } from "./engine";
+import type { GameState } from "./engine";
 import { eventPlayers, settlesRound } from "./game-events";
 import type { GameEvent, GameEventType } from "./game-events";
+import { isChat } from "./game-log";
+import type { LogEntry } from "./game-log";
 import { DEFAULT_SETTINGS } from "./settings";
 
 const random = () => 0.5;

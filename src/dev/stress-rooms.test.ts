@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { LOG_LIMIT, MAX_PLAYERS } from "../game/engine";
+import { MAX_PLAYERS } from "../game/engine";
+import { LOG_LIMIT } from "../game/game-log";
 import { DATASETS, PHASES, stressRoom } from "./stress-rooms";
 
 describe("stress rooms", () => {

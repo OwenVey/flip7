@@ -4,12 +4,13 @@ import type { Card } from "./cards";
 import {
   chat,
   DEAL_HISTORY_LIMIT,
-  isChat,
   MAX_PLAYERS,
   nextRound,
   startGame,
 } from "./engine";
-import type { DealEvent, LogEntry } from "./engine";
+import type { DealEvent } from "./engine";
+import { isChat } from "./game-log";
+import type { LogEntry } from "./game-log";
 import { MAX_SPECTATORS } from "./moves";
 import {
   HEARTBEAT_STALE_MS,

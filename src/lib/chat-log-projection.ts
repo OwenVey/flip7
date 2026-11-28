@@ -1,8 +1,8 @@
 import { createMemo } from "solid-js";
 
-import { isChat } from "../game/engine";
-import type { LogEntry } from "../game/engine";
 import { settlesRound } from "../game/game-events";
+import { isChat } from "../game/game-log";
+import type { LogEntry } from "../game/game-log";
 import { continuesChat, groupLog, shownTimes } from "./game-log-entries";
 import type { LogGroup } from "./game-log-entries";
 

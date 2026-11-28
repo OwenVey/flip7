@@ -14,6 +14,27 @@ export type ChatReactions = Map<number, Map<string, ReactionEmoji>>;
 
 export type ReactionCounts = Partial<Record<ReactionEmoji, number>>;
 
+export const setReaction = (
+  reactions: ChatReactions,
+  messageId: number,
+  playerId: string,
+  emoji: ReactionEmoji | null
+) => {
+  const byPlayer = reactions.get(messageId) ?? new Map();
+
+  if (emoji === null) {
+    byPlayer.delete(playerId);
+  } else {
+    byPlayer.set(playerId, emoji);
+  }
+
+  if (byPlayer.size === 0) {
+    reactions.delete(messageId);
+  } else {
+    reactions.set(messageId, byPlayer);
+  }
+};
+
 export const toReactionsView = (reactions: ChatReactions) => {
   const view: Record<number, MessageReactions> = {};
 
