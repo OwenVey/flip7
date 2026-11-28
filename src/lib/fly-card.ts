@@ -96,13 +96,24 @@ const placeAt = (element: HTMLElement, rect: DOMRect) => {
 const settle = async (
   animations: Animation[],
   timeout: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  undo: (() => void)[] = []
 ) => {
   const cancel = () => {
     for (const animation of animations) {
       animation.cancel();
     }
+
+    for (const restore of undo) {
+      restore();
+    }
   };
+
+  if (signal.aborted) {
+    cancel();
+
+    return;
+  }
 
   const { promise, resolve } = Promise.withResolvers<undefined>();
 
@@ -120,36 +131,21 @@ const settle = async (
       promise,
     ]);
   } catch (error) {
-    cancel();
+    if (signal.aborted) {
+      return;
+    }
 
-    if (!signal.aborted) {
+    const canceledElsewhere =
+      error instanceof DOMException && error.name === "AbortError";
+
+    if (!canceledElsewhere) {
+      cancel();
       throw error;
     }
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", cancel);
   }
-};
-
-const animateLeaving = (
-  card: Element,
-  keyframes: Keyframe[],
-  options: KeyframeAnimationOptions,
-  signal: AbortSignal
-) => {
-  const animation = card.animate(keyframes, { ...options, fill: "forwards" });
-  signal.addEventListener(
-    "abort",
-    () => {
-      animation.cancel();
-    },
-    { once: true }
-  );
-  void animation.finished.catch(() => {
-    animation.cancel();
-  });
-
-  return animation;
 };
 
 const moved = (from: DOMRect, to: DOMRect) =>
@@ -397,6 +393,7 @@ const closeSlots = (
   duration: number,
   signal: AbortSignal
 ) => {
+  const undo: (() => void)[] = [];
   const leaving = cards.filter(inMiniRow);
   const seats = new Set(leaving.map((card) => card.closest(".seat")));
 
@@ -421,20 +418,16 @@ const closeSlots = (
   for (const { card, originLeft, originTop, rect, width } of spots) {
     cancelSlotSlide(card);
     const { left, margin, position, top, width: oldWidth } = card.style;
-    signal.addEventListener(
-      "abort",
-      () => {
-        delete card.dataset.leaving;
-        Object.assign(card.style, {
-          left,
-          margin,
-          position,
-          top,
-          width: oldWidth,
-        });
-      },
-      { once: true }
-    );
+    undo.push(() => {
+      delete card.dataset.leaving;
+      Object.assign(card.style, {
+        left,
+        margin,
+        position,
+        top,
+        width: oldWidth,
+      });
+    });
     card.dataset.leaving = "";
     Object.assign(card.style, {
       left: `${rect.left - originLeft}px`,
@@ -445,13 +438,15 @@ const closeSlots = (
     });
   }
 
-  return slideFrom(layout, {
+  const slides = slideFrom(layout, {
     duration,
     easing: GROW_EASING,
     hold: CLOSE_GAP_DELAY,
     signal,
     skip: new Set(leaving),
   });
+
+  return { slides, undo };
 };
 
 /** Lifts cards off the table and fades them out, as when Second Chance is used. */
@@ -465,8 +460,7 @@ export const discardCards = async (
   }
 
   const lifts = cards.map((card) =>
-    animateLeaving(
-      card,
+    card.animate(
       [
         { opacity: 1, transform: "none" },
         {
@@ -479,14 +473,13 @@ export const discardCards = async (
           transform: "translateY(-1.25rem) rotate(-10deg) scale(0.85)",
         },
       ],
-      { duration, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
-      signal
+      { duration, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" }
     )
   );
 
-  const closes = closeSlots(cards, duration, signal);
+  const { slides, undo } = closeSlots(cards, duration, signal);
 
-  await settle([...lifts, ...closes], duration, signal);
+  await settle([...lifts, ...slides], duration, signal, undo);
 };
 
 /** Shrinks a card into the badge it sits on, as when a Flip Three is played. */
@@ -497,15 +490,13 @@ export const absorbCard = async (
 ) => {
   await settle(
     [
-      animateLeaving(
-        card,
+      card.animate(
         [
           { opacity: 1, scale: "1" },
           { offset: 0.4, opacity: 1, scale: "0.8" },
           { opacity: 0, scale: "0.35" },
         ],
-        { duration, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
-        signal
+        { duration, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" }
       ),
     ],
     duration,
@@ -557,8 +548,7 @@ export const sweepCards = async (
   const animations = cards.map((card, index) => {
     const start = centre(card.getBoundingClientRect());
 
-    return animateLeaving(
-      card,
+    return card.animate(
       [
         { opacity: 1, transform: "none" },
         {
@@ -575,8 +565,8 @@ export const sweepCards = async (
         delay: index * step,
         duration: SWEEP_MS,
         easing: "cubic-bezier(0.77, 0, 0.175, 1)",
-      },
-      signal
+        fill: "forwards",
+      }
     );
   });
 

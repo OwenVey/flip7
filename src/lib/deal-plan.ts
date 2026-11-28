@@ -422,7 +422,9 @@ export const dealFrame = (
   const seats = new Map(
     current.players.map((player) => {
       const earlier = before.get(player.id);
-      const priorGame = current.games === previous.games ? earlier : undefined;
+
+      const sameGameSeat =
+        current.games === previous.games ? earlier : undefined;
 
       const base =
         !newRound && earlier
@@ -430,9 +432,9 @@ export const dealFrame = (
           : {
               ...player,
               lastRound: newRound
-                ? (priorGame?.lastRound ?? null)
+                ? (sameGameSeat?.lastRound ?? null)
                 : player.lastRound,
-              score: newRound ? (priorGame?.score ?? 0) : player.score,
+              score: newRound ? (sameGameSeat?.score ?? 0) : player.score,
               status:
                 newRound || waiting.has(player.id) ? "active" : player.status,
             };

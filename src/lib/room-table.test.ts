@@ -627,10 +627,15 @@ describe(createRoomTable, () => {
       step: { card: number },
     });
 
-    flight.reject(new Error("Flight failed"));
+    const logged = vi.spyOn(console, "error");
+    const failure = new Error("Flight failed");
+    flight.reject(failure);
     await vi.runAllTimersAsync();
-    expect({ ...table.shown, aborted }).toMatchObject({
+    const logs = logged.mock.calls;
+    logged.mockRestore();
+    expect({ ...table.shown, aborted, logs }).toMatchObject({
       aborted: true,
+      logs: [["Deal playback failed; showing the latest Room.", failure]],
       actionsDisabled: false,
       dealing: false,
       moment: null,
@@ -661,6 +666,47 @@ describe(createRoomTable, () => {
       room: afterChoice,
     });
   });
+
+  it.each(["hides the tab", "leaves"] as const)(
+    "ignores a flight that rejects after the viewer %s",
+    async (exit) => {
+      const game = gameAtFirstTurn();
+      const flight = Promise.withResolvers<undefined>();
+
+      const table = playback(true, "b", {
+        firstFlight: async () => {
+          await flight.promise;
+        },
+      });
+
+      await table.show(view(game));
+      game.deck = [freeze, number];
+      hit(game, "a", random);
+      await table.show(view(game), false);
+      hit(game, "b", random);
+      await table.show(view(game));
+
+      if (exit === "leaves") {
+        await table.leave();
+      } else {
+        table.setMotion(false);
+      }
+
+      const exited = table.shown;
+      const cues = [...table.cues];
+      const logged = vi.spyOn(console, "error");
+      flight.reject(new Error("Flight failed"));
+      await vi.runAllTimersAsync();
+      const calls = logged.mock.calls.length;
+      logged.mockRestore();
+
+      expect({ calls, cues: table.cues, shown: table.shown }).toStrictEqual({
+        calls: 0,
+        cues,
+        shown: exited,
+      });
+    }
+  );
 
   it("clears swept hands before a reshuffle can deal the same cards back", async () => {
     const game = gameAtFirstTurn();

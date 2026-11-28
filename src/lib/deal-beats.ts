@@ -1,6 +1,6 @@
 import type { GameEvent } from "../game/game-events";
 import { availableMoves } from "../game/moves";
-import { roundStarted } from "../game/protocol";
+import { roundStarted, sameRound } from "../game/protocol";
 import type { RoomView } from "../game/protocol";
 import { planDeal } from "./deal-plan";
 import type { DealStep } from "./deal-plan";
@@ -324,8 +324,7 @@ const flipThreeHaptic = (
 };
 
 const reshuffled = (previous: RoomView, current: RoomView) =>
-  current.games === previous.games &&
-  current.round === previous.round &&
+  sameRound(previous, current) &&
   current.deckCount > previous.deckCount &&
   current.discardCount < previous.discardCount;
 

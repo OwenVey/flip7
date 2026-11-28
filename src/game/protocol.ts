@@ -119,12 +119,14 @@ export interface RoomView
   spectatorCount: number;
 }
 
+/** Both views of the room show the same round of the same game. */
+export const sameRound = (previous: RoomView, current: RoomView) =>
+  current.games === previous.games && current.round === previous.round;
+
 /** A round was dealt between two views of the room: a game started, or the next round began. */
 export const roundStarted = (previous: RoomView, current: RoomView) =>
   current.phase !== "lobby" &&
-  (previous.phase === "lobby" ||
-    current.games !== previous.games ||
-    current.round !== previous.round);
+  (previous.phase === "lobby" || !sameRound(previous, current));
 
 /** The parts of the room view that are sent as new entries rather than in full. */
 export type RoomLists = Pick<RoomView, "dealHistory" | "log">;

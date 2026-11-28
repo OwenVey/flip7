@@ -582,8 +582,16 @@ export const createDealPlayback = (
   const play = async (controller: AbortController) => {
     try {
       await drain(controller.signal);
-    } catch {
-      if (run === controller && latest) {
+    } catch (error) {
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      console.error("Deal playback failed; showing the latest Room.", error);
+
+      const noNewerRun = run === controller || run === null;
+
+      if (noNewerRun && latest) {
         catchUp(latest.room);
       }
     }
