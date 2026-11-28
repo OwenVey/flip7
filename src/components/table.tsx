@@ -136,6 +136,7 @@ export default function Table(
             <Show when={moves().host.configure}>
               <RoomSettingsMenu
                 room={props.latestRoom ?? props.room}
+                readOnly={props.offline}
                 controller={settings}
                 collapsible
                 onChange={(changes) => {
