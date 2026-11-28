@@ -103,7 +103,7 @@ export const createRoomStore = (storage: RoomStorage) => {
     },
 
     async clear() {
-      // WARNING: Clearing the alarm here relies on delete_all_deletes_alarm.
+      // WARNING: Clearing the alarm relies on delete_all_deletes_alarm, the default from compatibility date 2026-02-24.
       await storage.deleteAll();
       savedSnapshot = null;
       pendingAlarm = null;

@@ -703,8 +703,9 @@ export const createRoom = (
 
       for (const admission of departures) {
         const departed = playerSeat(admission);
+        const spectatorLeft = departed === null;
 
-        if (!departed) {
+        if (spectatorLeft) {
           changed = true;
           continue;
         }

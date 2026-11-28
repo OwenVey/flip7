@@ -46,12 +46,17 @@ class TestSocket {
   closes: number[] = [];
   failSend = false;
   failClose = false;
+  failSetState = false;
 
   constructor(id: string) {
     this.id = id;
   }
 
   setState(state: SocketState) {
+    if (this.failSetState) {
+      throw new Error("Attachment failed");
+    }
+
     this.state = state;
   }
 
@@ -234,15 +239,14 @@ describe(GameRoom, () => {
     const joinRequest = { name: "Visitor", token: null, type: "join" } as const;
 
     fail("put");
-    await expect(message(visitor, joinRequest)).rejects.toThrow(storageFailure);
+    await message(visitor, joinRequest);
+    expect(visitor.frames.at(-1)?.type).toBe("preview");
     await message(visitor, { type: "sync" });
     expect(visitor.frames.at(-1)?.type).toBe("preview");
 
     await message(host, { text: "First chat", type: "chat" });
     fail("put");
-    await expect(
-      message(host, { text: "Lost draft", type: "chat" })
-    ).rejects.toThrow(storageFailure);
+    await message(host, { text: "Lost draft", type: "chat" });
     await message(host, { text: "Saved chat", type: "chat" });
 
     expect(host.frames.at(-1)).toMatchObject({
@@ -263,7 +267,7 @@ describe(GameRoom, () => {
     await message(host, { type: "addBot" });
     fail("deleteAll");
 
-    await expect(message(host, leaveRequest)).rejects.toThrow(storageFailure);
+    await message(host, leaveRequest);
     expect(room.exists()).toBeTruthy();
 
     const sibling = await join("Sibling", token);
@@ -364,5 +368,63 @@ describe(GameRoom, () => {
 
     await message(guest, { type: "sync" });
     expect(guest.latestState()?.players[0]?.connected).toBeFalsy();
+  });
+
+  it("rejects a move whose save fails so the browser can retry it", async () => {
+    const { fail, join, message, room } = await harness();
+    await room.create("ABCDE");
+    const host = await join("Host");
+    await join("Guest");
+    const requestId = crypto.randomUUID();
+    fail("put");
+
+    await message(host, { requestId, type: "start" });
+    expect(host.frames.at(-1)).toMatchObject({ requestId, type: "rejected" });
+    expect(host.latestState()?.phase).toBe("lobby");
+
+    const retryId = crypto.randomUUID();
+    await message(host, { requestId: retryId, type: "start" });
+    expect(host.frames).toContainEqual({
+      requestId: retryId,
+      type: "accepted",
+    });
+  });
+
+  it("handles a message after a failed departure save and retries the departure", async () => {
+    const { fail, join, message, remove, room } = await harness();
+    await room.create("ABCDE");
+    const host = await join("Host");
+    const guest = await join("Guest");
+    fail("put");
+    await expect(remove(host)).rejects.toThrow(storageFailure);
+
+    fail("put");
+    await message(guest, { text: "Still here", type: "chat" });
+
+    expect(guest.latestState()?.players[0]?.connected).toBeFalsy();
+
+    const logged = guest.frames.flatMap((frame) =>
+      frame.type === "state" ? (frame.lists.log?.entries ?? []) : []
+    );
+
+    expect(
+      logged.some((entry) => "text" in entry && entry.text === "Still here")
+    ).toBeTruthy();
+  });
+
+  it("drops a socket whose admission can't be written and takes the player offline", async () => {
+    const { join, room, socket, message } = await harness();
+    await room.create("ABCDE");
+    const host = await join("Host");
+    const visitor = socket("Visitor");
+    visitor.failSetState = true;
+
+    await message(visitor, { name: "Visitor", token: null, type: "join" });
+
+    expect(visitor.closes).toStrictEqual([1011]);
+    expect(host.latestState()?.players).toMatchObject([
+      { connected: true, name: "Host" },
+      { connected: false, name: "Visitor" },
+    ]);
   });
 });
