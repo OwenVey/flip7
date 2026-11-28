@@ -119,7 +119,7 @@ export const runTimers = (
   room: RoomTimers,
   now: number,
   random: Random,
-  hasSockets: boolean
+  hasAdmission: boolean
 ) => {
   let changed = false;
 
@@ -140,9 +140,9 @@ export const runTimers = (
 
   const idle = now - room.lastActiveAt >= IDLE_EXPIRY_MS;
 
-  if (idle && hasSockets) {
+  if (idle && hasAdmission) {
     room.lastActiveAt = now;
   }
 
-  return { changed, expired: idle && !hasSockets };
+  return { changed, expired: idle && !hasAdmission };
 };

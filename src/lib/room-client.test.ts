@@ -175,7 +175,7 @@ const network = () => {
     player.link = null;
     const seat = connections.get(link.id)?.admission ?? null;
     connections.delete(link.id);
-    carryOut(room.disconnect(seat));
+    carryOut(room.disconnect(seat ? [seat] : []));
     player.client.closed(DROPPED_CLOSE_CODE, retryCount);
   };
 

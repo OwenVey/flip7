@@ -30,7 +30,7 @@
   .table,
   .lobby-page,
   .room-page > .join,
-  .room-status:not([data-delayed]) {
+  .status-screen:not([data-delayed]) {
     animation: scene-in 320ms ease-out;
   }
 

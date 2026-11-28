@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { CODE_ALPHABET } from "../game/protocol";
 import {
   forgetRoom,
   readRecentRooms,
@@ -42,6 +43,37 @@ describe(readRecentRooms, () => {
     localStorage.setItem("flip7:recent", "not json");
 
     expect(readRecentRooms(localStorage)).toStrictEqual([]);
+  });
+
+  it("keeps the rejoin token for a room outside the five most recent rooms", () => {
+    const codes = ["ABCDE", "FGHJK", "KLMNP", "PQRST", "UVWXY", "XYZAB"];
+
+    for (const [index, code] of codes.entries()) {
+      seat(code);
+      rememberRoom(localStorage, code, index);
+    }
+
+    expect(readRecentRooms(localStorage).map(({ code }) => code)).toStrictEqual(
+      codes.toReversed()
+    );
+    expect(localStorage.getItem(tokenKey("ABCDE"))).toBe("token-ABCDE");
+  });
+
+  it("drops the oldest join time and token past fifty saved rooms", () => {
+    const codes = Array.from(
+      { length: 51 },
+      (_, index) =>
+        `AAA${CODE_ALPHABET[Math.floor(index / 24)]}${CODE_ALPHABET[index % 24]}`
+    );
+
+    for (const [index, code] of codes.entries()) {
+      seat(code);
+      rememberRoom(localStorage, code, index);
+    }
+
+    expect(readRecentRooms(localStorage)).toHaveLength(50);
+    expect(localStorage.getItem(tokenKey("AAAAA"))).toBeNull();
+    expect(localStorage.getItem(tokenKey("AAAAB"))).toBe("token-AAAAB");
   });
 
   it("forgets a room's join time and token together", () => {

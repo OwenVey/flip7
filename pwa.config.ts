@@ -112,7 +112,7 @@ export const pwaOptions = {
     overrideManifestIcons: true,
     preset: assetsPreset,
   },
-  registerType: "autoUpdate",
+  registerType: "prompt",
   workbox: {
     cleanupOutdatedCaches: true,
     clientsClaim: true,
@@ -142,6 +142,6 @@ export const pwaOptions = {
         urlPattern: ({ url }) => url.pathname.startsWith("/sounds/"),
       },
     ],
-    skipWaiting: true,
+    skipWaiting: false,
   },
 } satisfies Partial<VitePWAOptions>;

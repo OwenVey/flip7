@@ -79,7 +79,7 @@ const harness = () => {
       const seat = open.get(connectionId)?.admission ?? null;
       open.delete(connectionId);
 
-      return room.disconnect(seat);
+      return room.disconnect(seat ? [seat] : []);
     },
     now: () => clock,
     ping: (connectionId: string) => {
@@ -631,11 +631,30 @@ describe("clocks", () => {
     expect(h.stored.game.turnId).toBe(ben.playerId);
   });
 
-  it("expires an idle room only once nobody is connected", () => {
+  it("does not extend idle expiry for rejected requests", () => {
+    const h = harness();
+    joinAs(h, "host", "Host");
+    h.room.command("host", { locked: true, type: "configure" });
+    h.drop("host");
+    h.connect("visitor");
+    h.advance(IDLE_EXPIRY_MS - 1);
+
+    h.room.receive("visitor", { name: "Visitor", token: null, type: "join" });
+    h.room.receive("visitor", { text: "Hello", type: "chat" });
+    h.room.receive("visitor", { type: "start" });
+    h.room.receive("visitor", { type: "watch" });
+    h.room.receive("visitor", { type: "sync" });
+
+    expect(h.stored.lastActiveAt).toBe(START);
+    h.advance(1);
+    expect(h.room.alarm().expired).toBeTruthy();
+  });
+
+  it("expires an idle room with only unadmitted or silent connections", () => {
     const open = harness();
     open.connect("lurker");
     open.advance(IDLE_EXPIRY_MS);
-    expect(open.room.alarm().expired).toBeFalsy();
+    expect(open.room.alarm().expired).toBeTruthy();
 
     const silent = harness();
     joinAs(silent, "tab", "Ana");
