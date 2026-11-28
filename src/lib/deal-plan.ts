@@ -1,7 +1,7 @@
 import { isActionCard } from "../game/cards";
 import type { Card } from "../game/cards";
 import type { DealEvent, DrawEvent, HeldCard, Player } from "../game/engine";
-import { roundStarted } from "../game/protocol";
+import { roundStarted, sameGame } from "../game/protocol";
 import type { RoomView } from "../game/protocol";
 
 /** Beyond this many cards in one update, show the result without dealing it out. */
@@ -318,6 +318,18 @@ interface Seat {
   bustCard: Card | null;
 }
 
+const openingSeat = (player: Player, sameGameSeat: Player | undefined) =>
+  ({
+    bustCard: null,
+    hand: [],
+    player: {
+      ...player,
+      lastRound: sameGameSeat?.lastRound ?? null,
+      score: sameGameSeat?.score ?? 0,
+      status: "active",
+    },
+  }) satisfies Seat;
+
 const without = (cards: Card[], ...ids: (number | null)[]) => {
   const leaving = new Set(ids);
 
@@ -419,34 +431,36 @@ export const dealFrame = (
   const remaining = steps.slice(shown);
   const waiting = new Set(remaining.map(stepPlayerId));
 
+  const seatFor = (player: Player) => {
+    const earlier = before.get(player.id);
+
+    if (newRound) {
+      return openingSeat(
+        player,
+        sameGame(previous, current) ? earlier : undefined
+      );
+    }
+
+    if (earlier) {
+      return {
+        bustCard: earlier.bustCard,
+        hand: [...earlier.hand],
+        player: { ...earlier, connected: player.connected },
+      } satisfies Seat;
+    }
+
+    return {
+      bustCard: null,
+      hand: [],
+      player: {
+        ...player,
+        status: waiting.has(player.id) ? "active" : player.status,
+      },
+    } satisfies Seat;
+  };
+
   const seats = new Map(
-    current.players.map((player) => {
-      const earlier = before.get(player.id);
-
-      const sameGameSeat =
-        current.games === previous.games ? earlier : undefined;
-
-      const base =
-        !newRound && earlier
-          ? { ...earlier, connected: player.connected }
-          : {
-              ...player,
-              lastRound: newRound
-                ? (sameGameSeat?.lastRound ?? null)
-                : player.lastRound,
-              score: newRound ? (sameGameSeat?.score ?? 0) : player.score,
-              status:
-                newRound || waiting.has(player.id) ? "active" : player.status,
-            };
-
-      const seat: Seat = {
-        bustCard: newRound ? null : (earlier?.bustCard ?? null),
-        hand: !newRound && earlier ? [...earlier.hand] : [],
-        player: base,
-      };
-
-      return [player.id, seat];
-    })
+    current.players.map((player) => [player.id, seatFor(player)])
   );
 
   const frame = {

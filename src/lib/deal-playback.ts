@@ -2,6 +2,7 @@
 
 import { calculateRoundScore, isActionCard } from "../game/cards";
 import type { Player } from "../game/engine";
+import { sameGame } from "../game/protocol";
 import type { RoomView } from "../game/protocol";
 import { readTransition, SAVE_SETTLE_MS } from "./deal-beats";
 import type {
@@ -66,7 +67,7 @@ const rejoinedInNewGame = (
 ) =>
   previous !== null &&
   previous.syncId !== next.syncId &&
-  previous.room.games !== next.room.games;
+  !sameGame(previous.room, next.room);
 
 interface Frame {
   dealing: boolean;
@@ -422,17 +423,15 @@ export const createDealPlayback = (
 
     if (beats.newRound) {
       cue("deal");
-    }
 
-    if (beats.newRound && previous.phase !== "lobby" && !behind()) {
-      await motion.sweep(signal);
+      if (previous.phase !== "lobby" && !behind()) {
+        await motion.sweep(signal);
 
-      if (signal.aborted) {
-        return;
+        if (signal.aborted) {
+          return;
+        }
       }
-    }
 
-    if (beats.newRound) {
       show({ room: dealFrame(previous, current, steps, 0) });
     }
 

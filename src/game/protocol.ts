@@ -125,9 +125,13 @@ export interface RoomView
   spectatorCount: number;
 }
 
+/** Both views of the room belong to the same game. */
+export const sameGame = (previous: RoomView, current: RoomView) =>
+  current.games === previous.games;
+
 /** Both views of the room show the same round of the same game. */
 export const sameRound = (previous: RoomView, current: RoomView) =>
-  current.games === previous.games && current.round === previous.round;
+  sameGame(previous, current) && current.round === previous.round;
 
 /** A round was dealt between two views of the room: a game started, or the next round began. */
 export const roundStarted = (previous: RoomView, current: RoomView) =>
