@@ -27,6 +27,7 @@ import Table from "../../components/table";
 import { createSheetTable } from "../../components/table-common";
 import { normalizeCode } from "../../game/protocol";
 import { DEFAULT_SETTINGS } from "../../game/settings";
+import { protectRoomFromUpdates } from "../../lib/pwa-updates";
 import { createRoomChatLog } from "../../lib/room-chat-log";
 import { createRoomConnection } from "../../lib/room-connection";
 import { createRoomHaptics } from "../../lib/room-haptics";
@@ -40,6 +41,19 @@ const Room = (props: { code: string }) => {
   const sounds = createRoomSounds();
 
   const connection = createRoomConnection(untrack(() => props.code));
+
+  protectRoomFromUpdates(() => {
+    const status = connection.status();
+
+    return (
+      status === "connecting" ||
+      status === "reconnecting" ||
+      (status === "open" &&
+        (!connection.needsName() ||
+          connection.joining() ||
+          connection.watchPending()))
+    );
+  });
 
   const haptics = createRoomHaptics(
     () =>

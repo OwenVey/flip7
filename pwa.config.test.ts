@@ -31,6 +31,12 @@ describe("the web app manifest", () => {
 });
 
 describe("the service worker", () => {
+  it("waits for the app to request activation of an update", () => {
+    expect(pwaOptions.registerType).toBe("prompt");
+    expect(workbox.skipWaiting).toBeFalsy();
+    expect(workbox.clientsClaim).toBeTruthy();
+  });
+
   it("never caches pages and falls back to the offline page", () => {
     expect(workbox.navigateFallback).toBeNull();
 

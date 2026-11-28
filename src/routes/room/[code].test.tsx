@@ -3,6 +3,7 @@ import type { RouteSectionProps } from "@solidjs/router";
 import { createRouter, memoryHistory } from "@solidjs/router";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { flush } from "solid-js";
+import type { ComponentProps } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import faviconUrl from "../../assets/favicon.svg?url";
@@ -17,8 +18,9 @@ import {
 } from "../../game/engine";
 import { waitingOn } from "../../game/moves";
 import type { ServerMessage } from "../../game/protocol";
-import { toStateMessage } from "../../game/protocol";
+import { ROOM_REMOVED_CLOSE_CODE, toStateMessage } from "../../game/protocol";
 import { MOTION_PREFERENCE_QUERY } from "../../lib/motion";
+import { PwaUpdates } from "../../lib/pwa-updates";
 import { gameAtFirstTurn, random } from "../../test/deal-game";
 import RoomPage from "./[code]";
 
@@ -71,7 +73,12 @@ const stubRoomBrowser = (animate = false) => {
   vi.stubGlobal("WebSocket", TestSocket);
 };
 
-const renderRoom = (history: ReturnType<typeof memoryHistory>) => {
+type UpdateBrowser = NonNullable<ComponentProps<typeof PwaUpdates>["browser"]>;
+
+const renderRoom = (
+  history: ReturnType<typeof memoryHistory>,
+  browser?: UpdateBrowser
+) => {
   const Router = createRouter({
     history,
     routes: [
@@ -85,7 +92,42 @@ const renderRoom = (history: ReturnType<typeof memoryHistory>) => {
     ],
   });
 
-  render(() => <Router>{(props) => props.children}</Router>);
+  render(() => (
+    <Router>
+      {(props) => <PwaUpdates browser={browser}>{props.children}</PwaUpdates>}
+    </Router>
+  ));
+};
+
+const pwaUpdateBrowser = () => {
+  let subscribed: Parameters<UpdateBrowser["watch"]>[0] | undefined;
+  const reload = vi.fn<() => void>();
+  const apply = vi.fn<() => Promise<void>>();
+
+  const browser: UpdateBrowser = {
+    reload,
+    watch: (events) => {
+      subscribed = events;
+
+      return () => {
+        subscribed = undefined;
+      };
+    },
+  };
+
+  return {
+    apply,
+    browser,
+    reload,
+    activate: () => {
+      subscribed?.activated();
+      flush();
+    },
+    announce: () => {
+      subscribed?.waiting(apply);
+      flush();
+    },
+  };
 };
 
 describe(RoomPage, () => {
@@ -96,6 +138,83 @@ describe(RoomPage, () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  it.each(["playing", "reconnecting"])(
+    "keeps the tab and chat draft while %s, then applies the update once on leaving",
+    async (state) => {
+      stubRoomBrowser();
+      const update = pwaUpdateBrowser();
+      const history = memoryHistory(`/room/${roomCode}`);
+      renderRoom(history, update.browser);
+      await advanceTime(0);
+      const socket = TestSocket.current;
+
+      if (socket === undefined) {
+        throw new Error("Expected the room to connect");
+      }
+
+      socket.dispatchEvent(new Event("open"));
+      receive(socket, { playerId: "a", token: "test-token", type: "welcome" });
+      receive(socket, toStateMessage(roomCode, gameAtFirstTurn()));
+      await advanceTime(0);
+
+      const input = screen.getByPlaceholderText("Say something…");
+      fireEvent.input(input, { target: { value: "unsent chat" } });
+      flush();
+
+      if (state === "reconnecting") {
+        socket.dispatchEvent(new CloseEvent("close", { code: 1006 }));
+        flush();
+      }
+
+      expect(
+        Boolean(screen.queryByText("Connection lost. Reconnecting…"))
+      ).toBe(state === "reconnecting");
+      update.announce();
+      expect({
+        activationRequests: update.apply.mock.calls.length,
+        reloads: update.reload.mock.calls.length,
+      }).toStrictEqual({ activationRequests: 0, reloads: 0 });
+      expect(screen.getByPlaceholderText("Say something…")).toBe(input);
+      expect(input).toHaveValue("unsent chat");
+
+      if (state === "playing") {
+        socket.dispatchEvent(
+          new CloseEvent("close", { code: ROOM_REMOVED_CLOSE_CODE })
+        );
+      } else {
+        history.set({ replace: false, scroll: false, value: "/" });
+      }
+
+      flush();
+
+      const requestsAfterLeaving = update.apply.mock.calls.length;
+      update.announce();
+      update.activate();
+      expect({
+        requestsAfterLeaving,
+        activationRequests: update.apply.mock.calls.length,
+        reloads: update.reload.mock.calls.length,
+      }).toStrictEqual({
+        requestsAfterLeaving: 1,
+        activationRequests: 1,
+        reloads: 1,
+      });
+    }
+  );
+
+  it("applies an update immediately on the home page and reloads after activation", () => {
+    const update = pwaUpdateBrowser();
+    renderRoom(memoryHistory("/"), update.browser);
+    flush();
+
+    update.announce();
+
+    expect(update.apply).toHaveBeenCalledOnce();
+    expect(update.reload).not.toHaveBeenCalled();
+    update.activate();
+    expect(update.reload).toHaveBeenCalledOnce();
   });
 
   it("keeps the room title and favicon in sync as the move alert blinks", async () => {

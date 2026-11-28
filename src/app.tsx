@@ -2,6 +2,7 @@ import { Title } from "@solidjs/meta";
 import { Loading, onSettled } from "solid-js";
 
 import { listenForInstallPrompt } from "./lib/install-prompt";
+import { PwaUpdates } from "./lib/pwa-updates";
 import { Router } from "./router";
 
 import "@ui-sdk/core/web.css";
@@ -12,12 +13,6 @@ export default function App() {
   onSettled(() => {
     const stopListening = listenForInstallPrompt();
 
-    if (import.meta.env.PROD) {
-      void import("virtual:pwa-register").then(({ registerSW }) =>
-        registerSW({ immediate: true })
-      );
-    }
-
     return stopListening;
   });
 
@@ -26,7 +21,9 @@ export default function App() {
       {(props) => (
         <>
           <Title>Flip 7</Title>
-          <Loading fallback={<main>Loading…</main>}>{props.children}</Loading>
+          <PwaUpdates>
+            <Loading fallback={<main>Loading…</main>}>{props.children}</Loading>
+          </PwaUpdates>
         </>
       )}
     </Router>
