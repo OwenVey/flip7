@@ -644,21 +644,15 @@ export const createRoom = (
         syncTimers(stored, now);
       }
 
-      const droppedIds = new Set(
-        dropped.closes.flatMap((effect) =>
-          effect.type === "close" ? [effect.connectionId] : []
-        )
-      );
-
-      const hasConnections = [...seats.connections()].some(
-        (connection) => !droppedIds.has(connection.id)
+      const hasAdmission = [...seats.connections()].some(
+        ({ admission }) => admission !== null
       );
 
       const { changed, expired } = runTimers(
         stored,
         now,
         deps.random,
-        hasConnections
+        hasAdmission
       );
 
       const effects: PlannedEffect[] =
@@ -669,28 +663,26 @@ export const createRoom = (
       return finish(effects, expired);
     },
 
-    chat: (connectionId: string, text: string) => {
-      touch();
-
-      return finish(
+    chat: (connectionId: string, text: string) =>
+      finish(
         attempt(() => {
           chat(game, seatedPlayer(connectionId), text);
+          touch();
 
           return [BROADCAST, ...typing(connectionId, false)];
         })
-      );
-    },
+      ),
 
     typing,
 
     command: (connectionId: string, command: GameCommand) => {
-      touch();
       const { requestId } = command;
 
       return finish(
         attempt(() => {
           const playerId = seatedPlayer(connectionId);
           const closes = act(playerId, command);
+          touch();
 
           if (requestId === undefined) {
             return [BROADCAST, ...closes];
@@ -706,29 +698,34 @@ export const createRoom = (
       );
     },
 
-    disconnect: (admission: Admission | null) => {
-      if (isSpectator(admission)) {
+    disconnect: (departures: readonly Admission[]) => {
+      let changed = false;
+
+      for (const admission of departures) {
+        const departed = playerSeat(admission);
+        const spectatorLeft = departed === null;
+
+        if (spectatorLeft) {
+          changed = true;
+          continue;
+        }
+
+        const player = findPlayer(game, departed.playerId);
+
+        if (
+          player?.connected === true &&
+          seatedConnections(departed.playerId).length === 0
+        ) {
+          player.connected = false;
+          changed = true;
+        }
+      }
+
+      if (departures.length > 0) {
         touch();
-
-        return finish([BROADCAST]);
       }
 
-      const departed = playerSeat(admission);
-
-      if (!departed) {
-        return finish([]);
-      }
-
-      touch();
-      const player = findPlayer(game, departed.playerId);
-
-      if (!player || seatedConnections(departed.playerId).length > 0) {
-        return finish([]);
-      }
-
-      player.connected = false;
-
-      return finish([BROADCAST]);
+      return finish(changed ? [BROADCAST] : []);
     },
 
     join: (
@@ -736,17 +733,15 @@ export const createRoom = (
       name: string,
       token: string | null,
       avatar?: number
-    ) => {
-      touch();
+    ) =>
+      finish(
+        attempt(() => {
+          const joined = joinSeat(connectionId, name, token, avatar);
+          touch();
 
-      return finish(
-        attempt(() => [
-          joinSeat(connectionId, name, token, avatar),
-          reply(snapshot()),
-          BROADCAST,
-        ])
-      );
-    },
+          return [joined, reply(snapshot()), BROADCAST];
+        })
+      ),
 
     reconcile: () => {
       const seated = new Set(

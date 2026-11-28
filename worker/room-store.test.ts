@@ -16,11 +16,11 @@ const fakeStorage = (initial: { room?: unknown; alarm?: number } = {}) => {
     initial.room === undefined ? undefined : structuredClone(initial.room);
 
   let alarm = initial.alarm ?? null;
-  let failNext = false;
+  let failedWrite: string | undefined;
 
   const write = (label: string) => {
-    if (failNext) {
-      failNext = false;
+    if (label === failedWrite) {
+      failedWrite = undefined;
       throw new Error("Storage unavailable");
     }
 
@@ -54,11 +54,25 @@ const fakeStorage = (initial: { room?: unknown; alarm?: number } = {}) => {
       write(`setAlarm ${scheduledTime}`);
       alarm = scheduledTime;
     },
+    transaction: async (run) => {
+      const originalRoom = room;
+      const originalAlarm = alarm;
+      const writeCount = writes.length;
+
+      try {
+        await run(storage);
+      } catch (error) {
+        room = originalRoom;
+        alarm = originalAlarm;
+        writes.length = writeCount;
+        throw error;
+      }
+    },
   };
 
   return {
-    failNextWrite: () => {
-      failNext = true;
+    failNextWrite: (label = "put") => {
+      failedWrite = label;
     },
     fireAlarm: () => {
       alarm = null;
@@ -259,6 +273,39 @@ describe(createRoomStore, () => {
     await store.save(room, NOW + 500);
 
     expect(takeWrites()).toStrictEqual(["put"]);
+  });
+
+  it("rolls back the Room write when the alarm write fails", async () => {
+    const { failNextWrite, room, storage, store, takeWrites } =
+      await loadedStore();
+
+    const original = structuredClone(room);
+
+    room.lastActiveAt += 1;
+    failNextWrite(`setAlarm ${NOW + 900}`);
+    await expect(store.save(room, NOW + 900)).rejects.toThrow(
+      "Storage unavailable"
+    );
+    await expect(storage.get("room")).resolves.toStrictEqual(original);
+    await expect(storage.getAlarm()).resolves.toBe(NOW + 500);
+
+    await store.save(room, NOW + 900);
+    expect(takeWrites()).toStrictEqual(["put", `setAlarm ${NOW + 900}`]);
+  });
+
+  it("keeps the stored Room and alarm after a failed clear and can clear again", async () => {
+    const { failNextWrite, room, storage, store, takeWrites } =
+      await loadedStore();
+
+    failNextWrite("deleteAll");
+    await expect(store.clear()).rejects.toThrow("Storage unavailable");
+    await expect(storage.get("room")).resolves.toStrictEqual(room);
+    await expect(storage.getAlarm()).resolves.toBe(NOW + 500);
+
+    await store.save(room, NOW + 500);
+    expect(takeWrites()).toStrictEqual([]);
+    await store.clear();
+    await expect(storage.getAlarm()).resolves.toBeNull();
   });
 
   it("writes the room and alarm again after clearing", async () => {

@@ -21,10 +21,7 @@ const take = (window: Window | undefined, now: number) => {
 
 /** The windows are short-lived and do not require Room storage writes. */
 export const createRoomRequestLimits = () => {
-  const byPlayer = new WeakMap<
-    Player,
-    Partial<Record<"chat" | "react", Window>>
-  >();
+  const byPlayer = new Map<string, Partial<Record<"chat" | "react", Window>>>();
 
   const syncByConnection = new Map<string, Window>();
 
@@ -50,10 +47,16 @@ export const createRoomRequestLimits = () => {
         return null;
       }
 
-      const windows = byPlayer.get(player) ?? {};
+      for (const [playerId, windows] of byPlayer) {
+        if (Object.values(windows).every((window) => now >= window.endsAt)) {
+          byPlayer.delete(playerId);
+        }
+      }
+
+      const windows = byPlayer.get(player.id) ?? {};
       const window = take(windows[type], now);
       windows[type] = window;
-      byPlayer.set(player, windows);
+      byPlayer.set(player.id, windows);
 
       return window.count > REQUEST_LIMITS[type] ? type : null;
     },
