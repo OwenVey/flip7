@@ -932,6 +932,7 @@ export const removePlayer = (
     clearRoundTable(state, "out");
 
     recordGameEvent(state, { type: "gameAbandoned" });
+    state.round = 0;
 
     return;
   }
@@ -951,8 +952,8 @@ const evict = (
     throw new GameError("That player already left.");
   }
 
-  removePlayer(state, playerId, random);
   recordGameEvent(state, { how, player: named(player), type: "evicted" });
+  removePlayer(state, playerId, random);
 };
 
 /** The host removes another player from the room. */
