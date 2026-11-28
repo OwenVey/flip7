@@ -98,13 +98,24 @@ const placeAt = (element: HTMLElement, rect: DOMRect) => {
 const settle = async (
   animations: Animation[],
   timeout: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  undo: (() => void)[] = []
 ) => {
   const cancel = () => {
     for (const animation of animations) {
       animation.cancel();
     }
+
+    for (const restore of undo) {
+      restore();
+    }
   };
+
+  if (signal.aborted) {
+    cancel();
+
+    return;
+  }
 
   const { promise, resolve } = Promise.withResolvers<undefined>();
 
@@ -121,8 +132,18 @@ const settle = async (
       ),
       promise,
     ]);
-  } catch {
-    cancel();
+  } catch (error) {
+    if (signal.aborted) {
+      return;
+    }
+
+    const canceledElsewhere =
+      error instanceof DOMException && error.name === "AbortError";
+
+    if (!canceledElsewhere) {
+      cancel();
+      throw error;
+    }
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", cancel);
@@ -374,6 +395,7 @@ const closeSlots = (
   duration: number,
   signal: AbortSignal
 ) => {
+  const undo: (() => void)[] = [];
   const leaving = cards.filter(inMiniRow);
   const seats = new Set(leaving.map((card) => card.closest(".seat")));
 
@@ -397,6 +419,17 @@ const closeSlots = (
 
   for (const { card, originLeft, originTop, rect, width } of spots) {
     cancelSlotSlide(card);
+    const { left, margin, position, top, width: oldWidth } = card.style;
+    undo.push(() => {
+      delete card.dataset.leaving;
+      Object.assign(card.style, {
+        left,
+        margin,
+        position,
+        top,
+        width: oldWidth,
+      });
+    });
     card.dataset.leaving = "";
     Object.assign(card.style, {
       left: `${rect.left - originLeft}px`,
@@ -407,13 +440,15 @@ const closeSlots = (
     });
   }
 
-  return slideFrom(layout, {
+  const slides = slideFrom(layout, {
     duration,
     easing: GROW_EASING,
     hold: CLOSE_GAP_DELAY,
     signal,
     skip: new Set(leaving),
   });
+
+  return { slides, undo };
 };
 
 /** Lifts cards off the table and fades them out, as when Second Chance is used. */
@@ -444,9 +479,9 @@ export const discardCards = async (
     )
   );
 
-  const closes = closeSlots(cards, duration, signal);
+  const { slides, undo } = closeSlots(cards, duration, signal);
 
-  await settle([...lifts, ...closes], duration, signal);
+  await settle([...lifts, ...slides], duration, signal, undo);
 };
 
 /** Shrinks a card into the badge it sits on, as when a Flip Three is played. */

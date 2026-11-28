@@ -296,12 +296,11 @@ describe(tablePrompt, () => {
     },
     {
       expected: {
-        controls: { canStart: true, kind: "gameOver" },
-        headline: "Ben wins!",
-        winner: true,
+        controls: { kind: "none" },
+        headline: "Dealing to Ben…",
         yours: false,
       },
-      name: "announces the winner even while the last cards play back",
+      name: "holds the winner headline while the last cards play back",
       play: dealing(step()),
       view: room({ phase: "gameOver", turnId: null, winnerIds: ["b"] }),
       viewer: "a",

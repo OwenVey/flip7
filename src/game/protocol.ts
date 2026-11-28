@@ -104,6 +104,7 @@ export interface RoomView
       | "dealHistory"
       | "dealSeq"
       | "drawSeq"
+      | "games"
       | "hostId"
       | "log"
       | "phase"
@@ -124,12 +125,18 @@ export interface RoomView
   spectatorCount: number;
 }
 
+/** Both views of the room belong to the same game. */
+export const sameGame = (previous: RoomView, current: RoomView) =>
+  current.games === previous.games;
+
+/** Both views of the room show the same round of the same game. */
+export const sameRound = (previous: RoomView, current: RoomView) =>
+  sameGame(previous, current) && current.round === previous.round;
+
 /** A round was dealt between two views of the room: a game started, or the next round began. */
 export const roundStarted = (previous: RoomView, current: RoomView) =>
   current.phase !== "lobby" &&
-  (previous.phase === "lobby" ||
-    (previous.phase === "gameOver" && current.phase !== "gameOver") ||
-    current.round !== previous.round);
+  (previous.phase === "lobby" || !sameRound(previous, current));
 
 /** The parts of the room view that are sent as new entries rather than in full. */
 export type RoomLists = Pick<RoomView, "dealHistory" | "log">;
@@ -468,6 +475,7 @@ const MessageSchema = v.variant("type", [
           targetId: IdSchema,
         })
       ),
+      games: nonNegativeInteger,
       held: v.array(v.object({ card: ActionCardSchema, ownerId: IdSchema })),
       hostId: NullableIdSchema,
       phase: v.picklist(PHASES),
@@ -533,6 +541,7 @@ export const toRoomView = (
     dealHistory: state.dealHistory,
     dealSeq: state.dealSeq,
     drawSeq: state.drawSeq,
+    games: state.games,
     flips,
     held,
     hostId: state.hostId,
