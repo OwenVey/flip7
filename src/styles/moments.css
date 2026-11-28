@@ -30,7 +30,7 @@
   .table,
   .lobby-page,
   .room-page > .join,
-  .room-status:not([data-delayed]) {
+  .status-screen:not([data-delayed]) {
     animation: scene-in 320ms ease-out;
   }
 
@@ -234,7 +234,8 @@
   }
 
   /* Round and game over. */
-  .leaderboard-round[data-scored] {
+  /* The points fade in, not the cell, so its border and the row's tint stay put. */
+  .leaderboard-round[data-scored] > * {
     /* Moving the last cell can overflow the Scores viewport on reload. */
     animation: fade-in 320ms ease-out calc(var(--row-index, 0) * 60ms + 150ms)
       both;
@@ -244,7 +245,12 @@
     position: relative;
     clip-path: inset(0);
 
-    &::after {
+    /*
+     * Hung on a cell but sized by the row, its containing block. A row's own
+     * pseudo-element counts as an extra column in Chromium and squeezes the
+     * Player column on every row.
+     */
+    & > :last-child::after {
       position: absolute;
       inset: 0;
       background: linear-gradient(

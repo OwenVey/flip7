@@ -37,6 +37,7 @@ const cardFace = (card: HTMLElement) => {
     throw new TypeError("A card clone should be an element.");
   }
 
+  face.querySelector(".card-hint")?.remove();
   delete face.dataset.incoming;
   delete face.dataset.flown;
   face.style.setProperty("--card-width", `${card.offsetWidth}px`);
@@ -69,6 +70,7 @@ const buildGhost = (card: HTMLElement, rect: DOMRect, faceDown: boolean) => {
   const ghost = document.createElement("div");
   ghost.className = "flying-card";
   ghost.setAttribute("aria-hidden", "true");
+  ghost.inert = true;
   placeAt(ghost, rect);
 
   const inner = document.createElement("div");

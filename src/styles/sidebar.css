@@ -82,10 +82,17 @@
   font-weight: 600;
   white-space: nowrap;
 
-  & > span {
-    display: inline-flex;
+  /*
+   * Block-level, so the cell holds one numeral line whatever sits in it. An
+   * inline box's icon or button height would grow the row when a player locks
+   * in, busts or scores.
+   */
+  & > :is(span, .round-breakdown-trigger) {
+    display: flex;
     gap: 0.25rem;
     align-items: center;
+    inline-size: fit-content;
+    margin-inline-start: auto;
   }
 
   &[data-round-state="banked"] {
@@ -101,6 +108,10 @@
 
 /* The scored round points, which open how they add up. */
 .leaderboard-round > .round-breakdown-trigger {
+  /* As tall as the plain numeral, with the padding giving the tap target its height back. */
+  min-height: 0;
+  margin-block: -0.25rem;
+  padding-block: 0.25rem;
   border-radius: var(--radius-sm);
   text-decoration: underline dotted;
   text-decoration-thickness: 1px;

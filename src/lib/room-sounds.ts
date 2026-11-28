@@ -122,7 +122,7 @@ export const createRoomSounds = (
 
   let mixer: Audio | undefined;
   let track: AudioSound | undefined;
-  let unlocked = false;
+  let activated = false;
   let seated = false;
   let musicPlaying = false;
   const sounds = new Map<Sound, AudioSound[]>();
@@ -133,7 +133,7 @@ export const createRoomSounds = (
       return;
     }
 
-    const shouldPlay = unlocked && seated && !silent && volume > 0;
+    const shouldPlay = activated && seated && !silent && volume > 0;
     track.volume((volume / MAX_PERCENT) * MUSIC_GAIN);
 
     if (shouldPlay === musicPlaying) {
@@ -163,7 +163,7 @@ export const createRoomSounds = (
       src: ["/sounds/table-loop.m4a", "/sounds/table-loop.opus"],
     });
     track.once("unlock", () => {
-      unlocked = true;
+      activated = true;
       syncMusic(musicVolume(), muted());
     });
 
@@ -239,7 +239,7 @@ export const createRoomSounds = (
       void mixer?.dispose();
       mixer = undefined;
       track = undefined;
-      unlocked = false;
+      activated = false;
       musicPlaying = false;
       sounds.clear();
       lastVariant.clear();
@@ -249,7 +249,7 @@ export const createRoomSounds = (
   const effectsEnabled = () => !muted() && effectsVolume() > 0;
 
   const play = (cue: Sound, enabled = effectsEnabled()) => {
-    const recordings = unlocked && enabled ? sounds.get(cue) : undefined;
+    const recordings = activated && enabled ? sounds.get(cue) : undefined;
 
     if (!recordings) {
       return;
@@ -286,11 +286,23 @@ export const createRoomSounds = (
       const next = !muted();
       mutedPreference.set(next ? "true" : "false");
 
-      if (!next && effectsVolume() > 0) {
-        loadEffects(false, effectsVolume());
-        mixer?.mute(false);
-        sounds.get("turn")?.[0]?.play();
+      if (next) {
+        return;
       }
+
+      const effects = effectsVolume();
+      const music = musicVolume();
+
+      if (effects > 0) {
+        loadEffects(false, effects);
+      } else if (music > 0) {
+        ensureMixer(false);
+      }
+
+      activated = true;
+      mixer?.mute(false);
+      syncMusic(music, false);
+      sounds.get("turn")?.[0]?.play();
     },
   };
 };

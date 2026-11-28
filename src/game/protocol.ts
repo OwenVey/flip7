@@ -1,9 +1,13 @@
 import * as v from "valibot";
 
-import { projectActionCards } from "./action-card-resolution";
+import { FLIP_THREE_COUNT, projectActionCards } from "./action-card-resolution";
 import { isAvatar } from "./avatars";
-import { HELD_ACTION_KINDS, HIGHEST_NUMBER } from "./cards";
-import type { HeldActionCard } from "./cards";
+import {
+  ADDITIVE_MODIFIER_VALUES,
+  HELD_ACTION_KINDS,
+  HIGHEST_NUMBER,
+} from "./cards";
+import type { Card, HeldActionCard } from "./cards";
 import { ReactionEmojiSchema, toReactionsView } from "./chat-reactions";
 import type { MessageReactions } from "./chat-reactions";
 import { DEAL_HISTORY_LIMIT, DRAW_OUTCOMES, PHASES } from "./engine";
@@ -11,6 +15,8 @@ import type { DealEvent, GameState } from "./engine";
 import { LOG_LIMIT } from "./game-log";
 import type { LogEntry } from "./game-log";
 import { MAX_SPECTATORS } from "./moves";
+import { ROUND_STATUSES } from "./player";
+import type { Player } from "./player";
 import { applyListUpdate, listUpdateSince } from "./sequenced-list";
 import type { ListSpec, ListUpdate, ReceivedList } from "./sequenced-list";
 import { RoomSettingsSchema } from "./settings";
@@ -153,21 +159,28 @@ export type ReceivedLists = {
 
 export const NO_LISTS: ReceivedLists = { dealHistory: null, log: null };
 
+const nonNegativeInteger = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+const IdSchema = v.pipe(v.string(), v.nonEmpty(), v.maxLength(64));
+const IdListSchema = v.array(IdSchema);
+const NullableIdSchema = v.nullable(IdSchema);
+const RequestIdSchema = v.pipe(v.string(), v.uuid());
+const AvatarSchema = v.nullable(v.custom<number>(isAvatar));
+
+export const RoomCodeSchema = v.pipe(v.string(), v.regex(CODE_PATTERN));
+
 const SpectatorCountSchema = v.pipe(
-  v.number(),
-  v.integer(),
-  v.minValue(0),
+  nonNegativeInteger,
   v.maxValue(MAX_SPECTATORS)
 );
 
 const RoomPreviewSchema = v.object({
-  code: v.string(),
+  code: RoomCodeSchema,
   locked: v.boolean(),
   phase: v.picklist(PHASES),
   players: v.array(
     v.object({
-      avatar: v.nullable(v.number()),
-      id: v.string(),
+      avatar: AvatarSchema,
+      id: IdSchema,
       name: v.string(),
     })
   ),
@@ -180,12 +193,16 @@ const listUpdateSchema = <EntrySchema extends v.GenericSchema>(
   entry: EntrySchema
 ) =>
   v.object({
-    after: v.nullable(v.pipe(v.number(), v.integer())),
+    after: v.nullable(nonNegativeInteger),
     entries: v.array(entry),
-    seq: v.pipe(v.number(), v.integer()),
+    first: v.pipe(nonNegativeInteger, v.minValue(1)),
+    seq: nonNegativeInteger,
   });
 
-const nonNegativeInteger = v.pipe(v.number(), v.integer(), v.minValue(0));
+const NumberCardValueSchema = v.pipe(
+  nonNegativeInteger,
+  v.maxValue(HIGHEST_NUMBER)
+);
 
 const cardFields = { id: nonNegativeInteger };
 
@@ -206,18 +223,18 @@ export const ActionCardSchema = v.union([
   SecondChanceCardSchema,
 ]);
 
-export const CardSchema = v.union([
+export const CardSchema: v.GenericSchema<unknown, Card> = v.union([
   ActionCardSchema,
   v.object({ ...cardFields, kind: v.literal("double") }),
   v.object({
     ...cardFields,
     kind: v.literal("number"),
-    value: nonNegativeInteger,
+    value: NumberCardValueSchema,
   }),
   v.object({
     ...cardFields,
     kind: v.literal("modifier"),
-    value: nonNegativeInteger,
+    value: v.picklist(ADDITIVE_MODIFIER_VALUES),
   }),
 ]);
 
@@ -264,11 +281,6 @@ export const WinnerSchema = v.nullable(LoggedScoreSchema);
 const OptionalLogPlayerSchema = v.nullable(LogPlayerSchema);
 
 const LoggedScoresSchema = v.array(LoggedScoreSchema);
-
-const NumberCardValueSchema = v.pipe(
-  nonNegativeInteger,
-  v.maxValue(HIGHEST_NUMBER)
-);
 
 const OfflineMoverSchema = v.variant("kind", [
   v.object({ host: LogPlayerSchema, kind: v.literal("host") }),
@@ -381,7 +393,7 @@ export const LogEntrySchema: v.GenericSchema<unknown, LogEntry> = v.union([
     ...logEntryFields,
     from: v.object({
       ...logPlayerFields,
-      avatar: v.nullable(v.custom<number>(isAvatar)),
+      avatar: AvatarSchema,
     }),
     text: v.string(),
   }),
@@ -390,44 +402,95 @@ export const LogEntrySchema: v.GenericSchema<unknown, LogEntry> = v.union([
 
 const MessageKeySchema = v.pipe(v.string(), v.regex(/^[1-9]\d*$/u));
 
-const StateMessageSchema = v.looseObject({
-  lists: v.looseObject({
-    dealHistory: listUpdateSchema(DealEventSchema),
-    log: listUpdateSchema(LogEntrySchema),
-  } satisfies {
-    [Name in RoomListName]: v.GenericSchema<unknown, RoomListUpdates[Name]>;
-  }),
-  room: v.looseObject({
-    winner: WinnerSchema,
-    code: v.string(),
-    dealSeq: nonNegativeInteger,
-    drawSeq: nonNegativeInteger,
-    hostId: v.nullable(v.string()),
-    phase: v.picklist(PHASES),
-    players: v.array(
-      v.looseObject({
-        bot: v.boolean(),
-        connected: v.boolean(),
-        hand: v.array(v.unknown()),
-        id: v.string(),
-        name: v.string(),
-        score: v.number(),
-      })
-    ),
-    round: v.pipe(v.number(), v.integer()),
-    reactions: v.record(
-      MessageKeySchema,
-      v.record(v.string(), ReactionEmojiSchema)
-    ),
-    settings: v.looseObject(RoomSettingsSchema.entries),
-    spectatorCount: SpectatorCountSchema,
-  }),
-});
+const ReactionsSchema: v.GenericSchema<unknown, RoomView["reactions"]> =
+  v.record(MessageKeySchema, v.record(IdSchema, ReactionEmojiSchema));
 
-export interface PreviewMessage {
-  type: "preview";
-  room: RoomPreview;
-}
+export const PlayerSchema = v.object({
+  avatar: AvatarSchema,
+  bot: v.boolean(),
+  bustCard: v.nullable(CardSchema),
+  connected: v.boolean(),
+  hand: v.array(CardSchema),
+  id: IdSchema,
+  lastRound: v.nullable(
+    v.object({
+      doubled: v.boolean(),
+      flipSeven: v.boolean(),
+      modifiers: nonNegativeInteger,
+      numbers: nonNegativeInteger,
+      total: nonNegativeInteger,
+    })
+  ),
+  name: logPlayerFields.name,
+  score: nonNegativeInteger,
+  status: v.picklist(ROUND_STATUSES),
+}) satisfies v.GenericSchema<unknown, Player>;
+
+export const ChoiceSchema = v.nullable(
+  v.object({
+    card: ActionCardSchema,
+    chooserId: IdSchema,
+    options: IdListSchema,
+  })
+);
+
+const MessageSchema = v.variant("type", [
+  eventOf("preview", { room: RoomPreviewSchema }),
+  eventOf("welcome", {
+    lastRequestId: v.optional(RequestIdSchema),
+    playerId: IdSchema,
+    token: IdSchema,
+  }),
+  eventOf("watching", {}),
+  eventOf("watchError", { message: v.string() }),
+  eventOf("accepted", { requestId: RequestIdSchema }),
+  eventOf("rejected", { message: v.string(), requestId: RequestIdSchema }),
+  eventOf("typing", { active: v.boolean(), playerId: IdSchema }),
+  eventOf("error", { message: v.string() }),
+  eventOf("state", {
+    lists: v.object({
+      dealHistory: listUpdateSchema(DealEventSchema),
+      log: listUpdateSchema(LogEntrySchema),
+    } satisfies {
+      [Name in RoomListName]: v.GenericSchema<unknown, RoomListUpdates[Name]>;
+    }),
+    room: v.object({
+      choice: ChoiceSchema,
+      code: RoomCodeSchema,
+      dealerId: NullableIdSchema,
+      dealSeq: nonNegativeInteger,
+      deckCount: nonNegativeInteger,
+      discardCount: nonNegativeInteger,
+      drawSeq: nonNegativeInteger,
+      flips: v.array(
+        v.object({
+          remaining: v.pipe(nonNegativeInteger, v.maxValue(FLIP_THREE_COUNT)),
+          targetId: IdSchema,
+        })
+      ),
+      held: v.array(v.object({ card: ActionCardSchema, ownerId: IdSchema })),
+      hostId: NullableIdSchema,
+      phase: v.picklist(PHASES),
+      players: v.array(PlayerSchema),
+      reactions: ReactionsSchema,
+      round: nonNegativeInteger,
+      settings: v.looseObject(RoomSettingsSchema.entries),
+      spectatorCount: SpectatorCountSchema,
+      turnId: NullableIdSchema,
+      winner: WinnerSchema,
+      winnerIds: IdListSchema,
+    } satisfies {
+      [Field in keyof SentRoomView]: v.GenericSchema<
+        unknown,
+        SentRoomView[Field]
+      >;
+    }),
+  }),
+]);
+
+export type ServerMessage = v.InferOutput<typeof MessageSchema>;
+
+export type PreviewMessage = Extract<ServerMessage, { type: "preview" }>;
 
 export const toRoomPreview = (
   code: string,
@@ -448,22 +511,6 @@ export const toRoomPreview = (
     },
     type: "preview",
   }) satisfies PreviewMessage;
-
-export type ServerMessage =
-  | {
-      lastRequestId?: string;
-      playerId: string;
-      token: string;
-      type: "welcome";
-    }
-  | PreviewMessage
-  | { type: "watching" }
-  | { message: string; type: "watchError" }
-  | { requestId: string; type: "accepted" }
-  | { message: string; requestId: string; type: "rejected" }
-  | { lists: RoomListUpdates; room: SentRoomView; type: "state" }
-  | { active: boolean; playerId: string; type: "typing" }
-  | { message: string; type: "error" };
 
 export type StateMessage = Extract<ServerMessage, { type: "state" }>;
 
@@ -523,7 +570,7 @@ export const toStateMessage = (
 ) => {
   const { dealHistory, log, ...room } = toRoomView(code, state, spectatorCount);
 
-  const message: ServerMessage = {
+  const message: StateMessage = {
     lists: {
       dealHistory: listUpdateSince(
         { clearedAt: 0, entries: dealHistory, seq: state.dealSeq },
@@ -584,53 +631,16 @@ export const receiveState = (
   return { gaps, lists, room };
 };
 
+const ServerMessageJsonSchema = v.pipe(
+  v.string(),
+  v.parseJson(),
+  MessageSchema
+);
+
 export const parseServerMessage = (raw: string) => {
-  try {
-    // SAFETY: The room Worker serializes only typed ServerMessage values.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The Worker and browser share the wire type.
-    const message = JSON.parse(raw) as ServerMessage | null;
+  const result = v.safeParse(ServerMessageJsonSchema, raw, {
+    abortEarly: true,
+  });
 
-    if (!message) {
-      return null;
-    }
-
-    switch (message.type) {
-      case "preview": {
-        const result = v.safeParse(RoomPreviewSchema, message.room);
-
-        return result.success
-          ? { room: result.output, type: message.type }
-          : null;
-      }
-
-      case "state": {
-        return v.is(StateMessageSchema, message) ? message : null;
-      }
-
-      case "watchError": {
-        return v.is(v.string(), message.message) ? message : null;
-      }
-
-      case "typing": {
-        return v.is(v.string(), message.playerId) &&
-          v.is(v.boolean(), message.active)
-          ? message
-          : null;
-      }
-
-      case "accepted":
-      case "error":
-      case "rejected":
-      case "watching":
-      case "welcome": {
-        return message;
-      }
-
-      default: {
-        return null;
-      }
-    }
-  } catch {
-    return null;
-  }
+  return result.success ? result.output : null;
 };

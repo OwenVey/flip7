@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createUniqueId, Show } from "solid-js";
 
-const RoomStatus = (props: {
+const StatusScreen = (props: {
   title: string;
   code?: string;
   art: JSX.Element;
@@ -12,14 +12,14 @@ const RoomStatus = (props: {
 
   return (
     <section
-      class="room-status"
+      class="status-screen"
       data-delayed={props.delayed === true ? "" : undefined}
       aria-labelledby={titleId}
     >
-      <div class="room-status-art" aria-hidden="true">
+      <div class="status-screen-art" aria-hidden="true">
         {props.art}
       </div>
-      <div class="panel room-status-panel">
+      <div class="panel status-screen-panel">
         <h1 class="panel-title" id={titleId}>
           {props.title}
         </h1>
@@ -32,4 +32,4 @@ const RoomStatus = (props: {
   );
 };
 
-export default RoomStatus;
+export default StatusScreen;

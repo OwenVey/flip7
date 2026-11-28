@@ -5,6 +5,10 @@ import { CHAT_TEXT_LIMIT } from "./game-log";
 import { RoomSettingsSchema } from "./settings";
 import { NAME_TEXT_LIMIT } from "./text";
 
+/** Leaves room for a maximum-length chat escaped as JSON and its envelope. */
+export const CLIENT_MESSAGE_BYTE_LIMIT = 48 * 1024;
+const encoder = new TextEncoder();
+
 const IdSchema = v.pipe(v.string(), v.maxLength(64));
 
 const RequestIdSchema = v.optional(v.pipe(v.string(), v.uuid()));
@@ -94,6 +98,16 @@ const ClientMessageJsonSchema = v.pipe(
 );
 
 export const parseClientMessage = (raw: string) => {
+  const maxUtf8Bytes = raw.length * 3;
+
+  if (
+    raw.length > CLIENT_MESSAGE_BYTE_LIMIT ||
+    (maxUtf8Bytes > CLIENT_MESSAGE_BYTE_LIMIT &&
+      encoder.encode(raw).byteLength > CLIENT_MESSAGE_BYTE_LIMIT)
+  ) {
+    return null;
+  }
+
   const result = v.safeParse(ClientMessageJsonSchema, raw);
 
   return result.success ? result.output : null;

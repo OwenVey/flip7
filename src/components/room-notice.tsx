@@ -4,7 +4,7 @@ import { Show } from "solid-js";
 
 import { paths } from "../router";
 import CardBackMark from "./card-back-mark";
-import RoomStatus from "./room-status";
+import StatusScreen from "./status-screen";
 
 const RoomNotice = (props: {
   title: string;
@@ -13,7 +13,7 @@ const RoomNotice = (props: {
   children: JSX.Element;
   onReturn?: () => void;
 }) => (
-  <RoomStatus
+  <StatusScreen
     title={props.title}
     code={props.code}
     art={
@@ -26,8 +26,8 @@ const RoomNotice = (props: {
       )
     }
   >
-    <p class="muted room-notice-message">{props.children}</p>
-    <div class="room-status-actions">
+    <p class="muted status-screen-message">{props.children}</p>
+    <div class="status-screen-actions">
       <Show when={props.onReturn}>
         <Button onClick={() => props.onReturn?.()}>Return to room</Button>
       </Show>
@@ -42,7 +42,7 @@ const RoomNotice = (props: {
         Back to home
       </Button>
     </div>
-  </RoomStatus>
+  </StatusScreen>
 );
 
 export default RoomNotice;

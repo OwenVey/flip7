@@ -26,7 +26,7 @@ const CardRule = (props: ParentProps<{ cards?: Card[] }>) => (
   <li class="rules-card-rule">
     <ul class="rules-cards" aria-hidden="true">
       <For each={props.cards ?? []}>
-        {(card) => <PlayingCard card={card} size="mini" />}
+        {(card) => <PlayingCard card={card} size="mini" decorative />}
       </For>
     </ul>
     <p>{props.children}</p>

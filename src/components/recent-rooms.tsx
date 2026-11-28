@@ -3,12 +3,12 @@ import { useNavigate } from "@solidjs/router";
 import { Button } from "@ui-sdk/solid/button";
 import { createSignal, For, onSettled, Show } from "solid-js";
 
-import { forgetRoom, readRecentRooms } from "../lib/recent-rooms";
+import { browserStorage } from "../lib/browser-storage";
+import type { ItemStorage } from "../lib/browser-storage";
+import { forgetRoom, readRecentRooms, RECENT_LIMIT } from "../lib/recent-rooms";
 import type { RecentRoom } from "../lib/recent-rooms";
 import { roomExists } from "../lib/room-functions";
 import { paths } from "../router";
-
-const SHOWN_ROOMS = 3;
 
 const relativeTime = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
@@ -30,35 +30,35 @@ const joinedAgo = (joinedAt: number, now: number) => {
   return relativeTime.format(-Math.floor(elapsed / size), unit);
 };
 
-const usableLocalStorage = () => {
-  try {
-    return localStorage;
-  } catch {
-    return null;
-  }
-};
-
-const rejoinableRooms = async (storage: Storage) => {
-  const saved = readRecentRooms(storage).slice(0, SHOWN_ROOMS);
-
-  const checked = await Promise.all(
-    saved.map(async (room) => ({
-      exists: await roomExists(room.code).catch(() => null),
-      room,
-    }))
-  );
-
+const rejoinableRooms = async (storage: ItemStorage) => {
+  const saved = readRecentRooms(storage);
   const rooms: RecentRoom[] = [];
 
-  for (const { exists, room } of checked) {
-    if (exists === false) {
-      forgetRoom(storage, room.code);
-    } else {
-      rooms.push(room);
+  for (
+    let start = 0;
+    start < saved.length && rooms.length < RECENT_LIMIT;
+    start += RECENT_LIMIT
+  ) {
+    const page = saved.slice(start, start + RECENT_LIMIT);
+
+    // oxlint-disable-next-line no-await-in-loop -- each page runs only when the previous one left the list short
+    const checked = await Promise.all(
+      page.map(async (room) => ({
+        exists: await roomExists(room.code).catch(() => null),
+        room,
+      }))
+    );
+
+    for (const { exists, room } of checked) {
+      if (exists === false) {
+        forgetRoom(storage, room.code);
+      } else {
+        rooms.push(room);
+      }
     }
   }
 
-  return rooms;
+  return rooms.slice(0, RECENT_LIMIT);
 };
 
 const createRecentRooms = () => {
@@ -69,13 +69,7 @@ const createRecentRooms = () => {
     let disposed = false;
 
     const load = async () => {
-      const storage = usableLocalStorage();
-
-      if (storage === null) {
-        return;
-      }
-
-      const found = await rejoinableRooms(storage);
+      const found = await rejoinableRooms(browserStorage(() => localStorage));
 
       if (!disposed) {
         setRooms(found);

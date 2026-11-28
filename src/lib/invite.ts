@@ -1,5 +1,5 @@
 import { writeClipboard } from "@solid-primitives/clipboard";
-import { createTimer } from "@solid-primitives/timer";
+import { makeTimer } from "@solid-primitives/timer";
 import { createSignal, onSettled } from "solid-js";
 
 const COPIED_RESET_MS = 2000;
@@ -10,18 +10,34 @@ const canUseShareSheet = () =>
 /** Copies text and reports `copied` for a moment afterwards. */
 export const createCopy = () => {
   const [copied, setCopied] = createSignal(false);
+  let clearReset: (() => void) | undefined;
+  let disposed = false;
 
-  createTimer(
-    () => {
-      setCopied(false);
-    },
-    () => (copied() ? COPIED_RESET_MS : false),
-    setTimeout
-  );
+  onSettled(() => () => {
+    disposed = true;
+    clearReset?.();
+  });
 
   const copy = async (text: string) => {
-    await writeClipboard(text);
+    try {
+      await writeClipboard(text);
+    } catch {
+      return;
+    }
+
+    if (disposed) {
+      return;
+    }
+
+    clearReset?.();
     setCopied(true);
+    clearReset = makeTimer(
+      () => {
+        setCopied(false);
+      },
+      COPIED_RESET_MS,
+      setTimeout
+    );
   };
 
   return { copied, copy };
