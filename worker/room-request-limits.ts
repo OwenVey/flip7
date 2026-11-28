@@ -1,0 +1,64 @@
+import type { ClientMessage } from "../src/game/client-message";
+import type { Player } from "../src/game/player";
+
+const WINDOW_MS = 5000;
+const REQUEST_LIMITS = { chat: 4, react: 12, sync: 3 } as const;
+
+interface Window {
+  count: number;
+  endsAt: number;
+}
+
+const take = (window: Window | undefined, now: number) => {
+  if (window && now < window.endsAt) {
+    window.count += 1;
+
+    return window;
+  }
+
+  return { count: 1, endsAt: now + WINDOW_MS };
+};
+
+/** The windows are short-lived and do not require Room storage writes. */
+export const createRoomRequestLimits = () => {
+  const byPlayer = new WeakMap<
+    Player,
+    Partial<Record<"chat" | "react", Window>>
+  >();
+
+  const syncByConnection = new Map<string, Window>();
+
+  return {
+    exceeded(
+      type: ClientMessage["type"],
+      connectionId: string,
+      admitted: boolean,
+      player: Player | undefined,
+      now: number
+    ) {
+      if (
+        type === "sync" ||
+        (admitted && (type === "join" || type === "watch"))
+      ) {
+        const window = take(syncByConnection.get(connectionId), now);
+        syncByConnection.set(connectionId, window);
+
+        return window.count > REQUEST_LIMITS.sync ? "sync" : null;
+      }
+
+      if (!player || (type !== "chat" && type !== "react")) {
+        return null;
+      }
+
+      const windows = byPlayer.get(player) ?? {};
+      const window = take(windows[type], now);
+      windows[type] = window;
+      byPlayer.set(player, windows);
+
+      return window.count > REQUEST_LIMITS[type] ? type : null;
+    },
+    disconnect(connectionId: string) {
+      syncByConnection.delete(connectionId);
+    },
+  };
+};

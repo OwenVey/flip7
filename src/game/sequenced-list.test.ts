@@ -29,6 +29,7 @@ describe(listUpdateSince, () => {
     expect(listUpdateSince(list([1, 2, 3], 3), 1, spec)).toStrictEqual({
       after: 1,
       entries: entries(2, 3),
+      first: 1,
       seq: 3,
     });
   });
@@ -61,40 +62,66 @@ describe(applyListUpdate, () => {
 
   it("appends entries that follow on, keeping only the newest", () => {
     expect(
-      applyListUpdate(have, { after: 2, entries: entries(3, 4), seq: 4 }, spec)
+      applyListUpdate(
+        have,
+        { after: 2, entries: entries(3, 4), first: 2, seq: 4 },
+        spec
+      )
     ).toStrictEqual({ entries: entries(2, 3, 4), seq: 4 });
   });
 
   it("skips entries it already has", () => {
     expect(
-      applyListUpdate(have, { after: 1, entries: entries(2, 3), seq: 3 }, spec)
+      applyListUpdate(
+        have,
+        { after: 1, entries: entries(2, 3), first: 1, seq: 3 },
+        spec
+      )
     ).toStrictEqual({ entries: entries(1, 2, 3), seq: 3 });
   });
 
   it("returns the same copy when nothing is new", () => {
-    expect(applyListUpdate(have, { after: 2, entries: [], seq: 2 }, spec)).toBe(
-      have
-    );
+    expect(
+      applyListUpdate(have, { after: 2, entries: [], first: 1, seq: 2 }, spec)
+    ).toBe(have);
+  });
+
+  it("drops trimmed entries even when the sequence has not advanced", () => {
+    expect(
+      applyListUpdate(have, { after: 2, entries: [], first: 2, seq: 2 }, spec)
+    ).toStrictEqual({ entries: entries(2), seq: 2 });
   });
 
   it("replaces the list with a whole one", () => {
     expect(
-      applyListUpdate(have, { after: null, entries: entries(7), seq: 7 }, spec)
+      applyListUpdate(
+        have,
+        { after: null, entries: entries(7), first: 7, seq: 7 },
+        spec
+      )
     ).toStrictEqual({ entries: entries(7), seq: 7 });
   });
 
   it("can't build on a gap or on nothing", () => {
     expect(
-      applyListUpdate(have, { after: 3, entries: entries(4), seq: 4 }, spec)
+      applyListUpdate(
+        have,
+        { after: 3, entries: entries(4), first: 2, seq: 4 },
+        spec
+      )
     ).toBeNull();
     expect(
-      applyListUpdate(null, { after: 0, entries: entries(1), seq: 1 }, spec)
+      applyListUpdate(
+        null,
+        { after: 0, entries: entries(1), first: 1, seq: 1 },
+        spec
+      )
     ).toBeNull();
   });
 
   it("can't build on an update from a list behind its copy", () => {
     expect(
-      applyListUpdate(have, { after: 1, entries: [], seq: 1 }, spec)
+      applyListUpdate(have, { after: 1, entries: [], first: 1, seq: 1 }, spec)
     ).toBeNull();
   });
 });
