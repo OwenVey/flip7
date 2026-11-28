@@ -2,6 +2,7 @@
 
 import { calculateRoundScore, isActionCard } from "../game/cards";
 import type { Player } from "../game/engine";
+import { sameGame } from "../game/protocol";
 import type { RoomView } from "../game/protocol";
 import { readTransition, SAVE_SETTLE_MS } from "./deal-beats";
 import type {
@@ -59,6 +60,14 @@ interface PlaybackInput {
   playerId: string | null;
   room: RoomView;
 }
+
+const rejoinedInNewGame = (
+  previous: PlaybackInput | null,
+  next: PlaybackInput
+) =>
+  previous !== null &&
+  previous.syncId !== next.syncId &&
+  !sameGame(previous.room, next.room);
 
 interface Frame {
   dealing: boolean;
@@ -409,19 +418,21 @@ export const createDealPlayback = (
   };
 
   const playTransition = async (transition: Transition) => {
-    const { beats, previous, signal, steps } = transition;
+    const { beats, current, previous, signal, steps } = transition;
     show({ dealing: true, moment: null });
 
     if (beats.newRound) {
       cue("deal");
-    }
 
-    if (beats.newRound && previous.phase !== "lobby" && !behind()) {
-      await motion.sweep(signal);
+      if (previous.phase !== "lobby" && !behind()) {
+        await motion.sweep(signal);
 
-      if (signal.aborted) {
-        return;
+        if (signal.aborted) {
+          return;
+        }
       }
+
+      show({ room: dealFrame(previous, current, steps, 0) });
     }
 
     if (beats.reshuffle) {
@@ -540,6 +551,10 @@ export const createDealPlayback = (
         sounds,
         outcome
       );
+
+      if (caughtUp || signal.aborted) {
+        return;
+      }
     }
   };
 
@@ -557,6 +572,30 @@ export const createDealPlayback = (
     frame = emptyFrame;
   };
 
+  const catchUp = (room: RoomView) => {
+    stopRun();
+    settled = room;
+    show({ ...emptyFrame, room });
+  };
+
+  const play = async (controller: AbortController) => {
+    try {
+      await drain(controller.signal);
+    } catch (error) {
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      console.error("Deal playback failed; showing the latest Room.", error);
+
+      const noNewerRun = run === controller || run === null;
+
+      if (noNewerRun && latest) {
+        catchUp(latest.room);
+      }
+    }
+  };
+
   return {
     dispose: reset,
     syncMotion: () => {
@@ -564,9 +603,7 @@ export const createDealPlayback = (
         return;
       }
 
-      stopRun();
-      settled = latest.room;
-      show({ ...emptyFrame, room: settled });
+      catchUp(latest.room);
     },
     update: (next: PlaybackInput | null) => {
       if (!next) {
@@ -589,6 +626,12 @@ export const createDealPlayback = (
       const previous = latest;
       latest = next;
       const live = previous?.syncId === next.syncId && next.hapticsVisible;
+
+      if (rejoinedInNewGame(previous, next)) {
+        catchUp(next.room);
+
+        return;
+      }
 
       if (previous?.room === next.room) {
         if (previous.canAct !== next.canAct && run === null) {
@@ -614,7 +657,7 @@ export const createDealPlayback = (
 
       if (!run) {
         run = new AbortController();
-        void drain(run.signal);
+        void play(run);
       }
     },
   };

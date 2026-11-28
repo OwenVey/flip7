@@ -37,6 +37,7 @@ const cardFace = (card: HTMLElement) => {
     throw new TypeError("A card clone should be an element.");
   }
 
+  face.querySelector(".card-hint")?.remove();
   delete face.dataset.incoming;
   delete face.dataset.flown;
   face.style.setProperty("--card-width", `${card.offsetWidth}px`);
@@ -69,6 +70,7 @@ const buildGhost = (card: HTMLElement, rect: DOMRect, faceDown: boolean) => {
   const ghost = document.createElement("div");
   ghost.className = "flying-card";
   ghost.setAttribute("aria-hidden", "true");
+  ghost.inert = true;
   placeAt(ghost, rect);
 
   const inner = document.createElement("div");
@@ -96,13 +98,24 @@ const placeAt = (element: HTMLElement, rect: DOMRect) => {
 const settle = async (
   animations: Animation[],
   timeout: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  undo: (() => void)[] = []
 ) => {
   const cancel = () => {
     for (const animation of animations) {
       animation.cancel();
     }
+
+    for (const restore of undo) {
+      restore();
+    }
   };
+
+  if (signal.aborted) {
+    cancel();
+
+    return;
+  }
 
   const { promise, resolve } = Promise.withResolvers<undefined>();
 
@@ -119,8 +132,18 @@ const settle = async (
       ),
       promise,
     ]);
-  } catch {
-    cancel();
+  } catch (error) {
+    if (signal.aborted) {
+      return;
+    }
+
+    const canceledElsewhere =
+      error instanceof DOMException && error.name === "AbortError";
+
+    if (!canceledElsewhere) {
+      cancel();
+      throw error;
+    }
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", cancel);
@@ -372,6 +395,7 @@ const closeSlots = (
   duration: number,
   signal: AbortSignal
 ) => {
+  const undo: (() => void)[] = [];
   const leaving = cards.filter(inMiniRow);
   const seats = new Set(leaving.map((card) => card.closest(".seat")));
 
@@ -379,41 +403,52 @@ const closeSlots = (
     [...seats].flatMap((seat) => [...measureHeader(seat)])
   );
 
-  const spots = leaving.map((card) => ({
-    card,
-    rect: card.getBoundingClientRect(),
-    width: card.offsetWidth,
-  }));
+  const spots = leaving.map((card) => {
+    const parent = card.offsetParent;
+    const parentRect = parent?.getBoundingClientRect();
 
-  for (const { card, width } of spots) {
+    return {
+      card,
+      originLeft:
+        parent && parentRect ? parentRect.left + parent.clientLeft : 0,
+      originTop: parent && parentRect ? parentRect.top + parent.clientTop : 0,
+      rect: card.getBoundingClientRect(),
+      width: card.offsetWidth,
+    };
+  });
+
+  for (const { card, originLeft, originTop, rect, width } of spots) {
     cancelSlotSlide(card);
+    const { left, margin, position, top, width: oldWidth } = card.style;
+    undo.push(() => {
+      delete card.dataset.leaving;
+      Object.assign(card.style, {
+        left,
+        margin,
+        position,
+        top,
+        width: oldWidth,
+      });
+    });
     card.dataset.leaving = "";
     Object.assign(card.style, {
-      left: "0",
+      left: `${rect.left - originLeft}px`,
       margin: "0",
       position: "absolute",
-      top: "0",
+      top: `${rect.top - originTop}px`,
       width: `${width}px`,
     });
   }
 
-  const placed = spots.map((spot) => ({
-    ...spot,
-    origin: spot.card.getBoundingClientRect(),
-  }));
-
-  for (const { card, origin, rect } of placed) {
-    card.style.left = `${rect.left - origin.left}px`;
-    card.style.top = `${rect.top - origin.top}px`;
-  }
-
-  return slideFrom(layout, {
+  const slides = slideFrom(layout, {
     duration,
     easing: GROW_EASING,
     hold: CLOSE_GAP_DELAY,
     signal,
     skip: new Set(leaving),
   });
+
+  return { slides, undo };
 };
 
 /** Lifts cards off the table and fades them out, as when Second Chance is used. */
@@ -444,9 +479,9 @@ export const discardCards = async (
     )
   );
 
-  const closes = closeSlots(cards, duration, signal);
+  const { slides, undo } = closeSlots(cards, duration, signal);
 
-  await settle([...lifts, ...closes], duration, signal);
+  await settle([...lifts, ...slides], duration, signal, undo);
 };
 
 /** Shrinks a card into the badge it sits on, as when a Flip Three is played. */

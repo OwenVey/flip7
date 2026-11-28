@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { measureHeader, openSlot } from "./fly-card";
+import { discardCards, measureHeader, openSlot } from "./fly-card";
 
 describe("mini-card slots", () => {
   it("retargets a mini-card slide from its visible position and cancels it on abort", async () => {
@@ -73,6 +73,99 @@ describe("mini-card slots", () => {
     } finally {
       signal.abort();
       seat.remove();
+    }
+  });
+});
+
+const leavingCard = (finished: Promise<unknown>) => {
+  document.body.insertAdjacentHTML(
+    "beforeend",
+    '<article class="seat" id="discard-test-seat"><header class="seat-header"><ul class="seat-extras"><li style="position: relative"></li></ul></header></article>'
+  );
+  const seat = document.querySelector("#discard-test-seat");
+  const card = seat?.querySelector("li");
+
+  if (!(seat && card)) {
+    throw new Error("Expected a mini card.");
+  }
+
+  let cancellations = 0;
+  void finished.catch(() => {});
+  Object.defineProperty(card, "animate", {
+    value: () => ({
+      cancel: () => {
+        cancellations += 1;
+      },
+      finished,
+    }),
+  });
+
+  return {
+    card,
+    get cancellations() {
+      return cancellations;
+    },
+    remove: () => {
+      seat.remove();
+    },
+  };
+};
+
+describe(discardCards, () => {
+  it("treats a lift canceled elsewhere as finished", async () => {
+    const lift = leavingCard(
+      Promise.reject(new DOMException("Animation canceled", "AbortError"))
+    );
+
+    try {
+      await expect(
+        discardCards([lift.card], 100, new AbortController().signal)
+      ).resolves.toBeUndefined();
+    } finally {
+      lift.remove();
+    }
+  });
+
+  it("restores the card and rethrows when a lift fails", async () => {
+    const failure = new Error("Lift failed");
+    const lift = leavingCard(Promise.reject(failure));
+
+    try {
+      await expect(
+        discardCards([lift.card], 100, new AbortController().signal)
+      ).rejects.toBe(failure);
+      expect({
+        cancellations: lift.cancellations,
+        leaving: lift.card.dataset.leaving,
+        position: lift.card.style.position,
+      }).toStrictEqual({
+        cancellations: 1,
+        leaving: undefined,
+        position: "relative",
+      });
+    } finally {
+      lift.remove();
+    }
+  });
+
+  it("leaves a discarded card alone when the run aborts afterwards", async () => {
+    const lift = leavingCard(Promise.resolve());
+    const run = new AbortController();
+
+    try {
+      await discardCards([lift.card], 100, run.signal);
+      run.abort();
+      expect({
+        cancellations: lift.cancellations,
+        leaving: lift.card.dataset.leaving,
+        position: lift.card.style.position,
+      }).toStrictEqual({
+        cancellations: 0,
+        leaving: "",
+        position: "absolute",
+      });
+    } finally {
+      lift.remove();
     }
   });
 });

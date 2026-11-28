@@ -51,6 +51,8 @@ From the header, choose **Join** to take an available place or **Leave** to stop
 
 Use **Add reaction** or tap an existing emoji count on a message in **Chat & Log**. You can add one reaction per message. Pick a different emoji to replace yours, or pick the same one to remove it. Reactions don’t add unread messages or notifications.
 
+When a player leaves or is kicked, their reactions disappear. Chat & Log drops its oldest entries and their reactions as it fills up. [Room resource limits](docs/room-resource-limits.md)
+
 ### Mobile haptics
 
 On mobile browsers that support vibration, haptics are on by default. Feel taps on game controls, move alerts, and outcomes at your seat such as a bust, a Second Chance save, or a Flip 7. Open **Audio and haptics** to turn them off independently of sound. Your browser remembers the setting across rooms.
@@ -63,7 +65,7 @@ Flip 7 installs to your home screen or desktop. On Android and desktop Chrome or
 
 The browser remembers your display name and room identity. Refreshing or reopening the link in the same browser profile returns you to the same player while that player is still in the room. Use **Leave** to give up your place at any time, even mid-deal.
 
-The host can tap another player's avatar, in the lobby's player list or at their seat during a game, to **remove** them or **make them host**. Only an online player can be made host. The host can also move for an offline player the game is waiting on. While someone else is online, the host role passes to a connected player after 20 seconds away. After a 30-second stall, the game makes the missing move automatically. Bots only play while at least one human player is online, and a room is deleted when the last person leaves a table of bots. A room expires after 24 hours of inactivity once all connections are closed.
+The host can tap another player's avatar, in the lobby's player list or at their seat during a game, to **remove** them or **make them host**. Only an online player can be made host. The host can also move for an offline player the game is waiting on. While someone else is online, the host role passes to a connected player after 20 seconds away. After a 30-second stall, the game makes the missing move automatically. Bots only play while at least one human player is online, and a room is deleted when the last person leaves a table of bots. A room expires after 24 hours of inactivity once no players or spectators are connected. Visitors who haven't joined or started watching don't keep it open.
 
 ## Local development
 

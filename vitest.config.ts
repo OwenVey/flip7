@@ -1,9 +1,22 @@
 import solid from "@solidjs/vite-plugin";
 import { playwright } from "@vitest/browser-playwright";
 import { fileRoutes } from "filesystem-routing/vite";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 import { cssOptions } from "./css.config.ts";
+
+const PWA_REGISTER = "virtual:pwa-register";
+
+// WARNING: stands in for vite-plugin-pwa, whose icon generation is too slow to run with every test.
+const pwaRegister: Plugin = {
+  name: "test-pwa-register",
+  resolveId: (id) => (id === PWA_REGISTER ? `\0${PWA_REGISTER}` : null),
+  load: (id) =>
+    id === `\0${PWA_REGISTER}`
+      ? "export const registerSW = () => async () => {};"
+      : null,
+};
 
 const domTests = ["src/**/*.test.tsx", "src/**/*.dom.test.ts"];
 const browserTests = "src/**/*.browser.test.{ts,tsx}";
@@ -30,6 +43,7 @@ export default defineConfig({
             serverFunctions: { devMiddleware: false },
           }),
           fileRoutes(),
+          pwaRegister,
         ],
         test: {
           name: "dom",

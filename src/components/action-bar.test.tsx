@@ -184,7 +184,7 @@ describe("<ActionBar />", () => {
     }
   });
 
-  it("marks the headline for results styling only after Deal playback", () => {
+  it("shows the round results headline only after Deal playback", () => {
     const [dealing, setDealing] = createSignal(true);
 
     render(() => (
@@ -198,9 +198,10 @@ describe("<ActionBar />", () => {
       />
     ));
 
-    expect(screen.getByText("End of round 1")).not.toHaveAttribute(
+    expect(screen.getByText("Dealing…")).not.toHaveAttribute(
       "data-round-results"
     );
+    expect(screen.queryByText("End of round 1")).not.toBeInTheDocument();
     setDealing(false);
     flush();
     expect(screen.getByText("End of round 1")).toHaveAttribute(

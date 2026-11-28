@@ -2,6 +2,8 @@ import { Server } from "partyserver";
 import type { Connection, WSMessage } from "partyserver";
 
 import { parseClientMessage } from "../src/game/client-message";
+import type { ClientMessage } from "../src/game/client-message";
+import { findPlayer } from "../src/game/engine";
 import {
   HEARTBEAT_PING,
   HEARTBEAT_PONG,
@@ -11,6 +13,7 @@ import type { ServerMessage } from "../src/game/protocol";
 import { createRoom, deliver, newStoredRoom } from "../src/game/room";
 import type {
   Admission,
+  OpenConnection,
   RoomOutcome,
   RoomPassing,
   RoomTransport,
@@ -18,6 +21,7 @@ import type {
   StoredRoom,
 } from "../src/game/room";
 import { withServerConnectionId } from "./connection-id";
+import { createRoomRequestLimits } from "./room-request-limits";
 import { createRoomStore } from "./room-store";
 
 const UINT32_RANGE = 2 ** 32;
@@ -34,34 +38,39 @@ const deps = {
   random,
 };
 
-const sendFrame = (ws: WebSocket, frame: string) => {
-  try {
-    ws.send(frame);
-  } catch {
-    ws.close(1011, "Send failed");
-  }
+const RETIRED = { retired: true } as const;
+
+type SocketState = Admission | typeof RETIRED;
+
+type RoomConnection = Connection<SocketState>;
+
+const isRetired = (state: SocketState | null) =>
+  state !== null && "retired" in state;
+
+const isOpen = (connection: RoomConnection) =>
+  connection.readyState === WebSocket.OPEN && !isRetired(connection.state);
+
+const logFailure = (event: string, detail: string) => {
+  console.error({ detail, event });
 };
 
-const send = (ws: WebSocket, message: ServerMessage) => {
-  sendFrame(ws, JSON.stringify(message));
-};
+const stageSeats = (open: OpenConnection[]) => {
+  const changes = new Map<string, Admission | null>();
 
-// WARNING: messages share arrays with the live room, so serialize them now to match the broadcast position just saved.
-const framesOf = (outcome: Pick<RoomOutcome, "effects">) => {
-  const frames = new Map<ServerMessage, string>();
+  const seats: Seats = {
+    assign: (id, admission) => {
+      changes.set(id, admission);
+    },
+    connections: () =>
+      open.map((connection) => ({
+        ...connection,
+        admission: changes.has(connection.id)
+          ? (changes.get(connection.id) ?? null)
+          : connection.admission,
+      })),
+  };
 
-  for (const effect of outcome.effects) {
-    if (effect.type === "broadcast" && !frames.has(effect.preview)) {
-      frames.set(effect.preview, JSON.stringify(effect.preview));
-    }
-
-    if (effect.type !== "close" && !frames.has(effect.message)) {
-      frames.set(effect.message, JSON.stringify(effect.message));
-    }
-  }
-
-  return (message: ServerMessage) =>
-    frames.get(message) ?? JSON.stringify(message);
+  return { changes, seats };
 };
 
 export class GameRoom extends Server<Env> {
@@ -71,17 +80,9 @@ export class GameRoom extends Server<Env> {
 
   private readonly store = createRoomStore(this.ctx.storage);
 
-  private readonly seats: Seats = {
-    assign: (connectionId, admission) => {
-      this.getConnection<Admission>(connectionId)?.setState(admission);
-    },
-    connections: () =>
-      Array.from(this.getConnections<Admission>(), (connection) => ({
-        id: connection.id,
-        lastPing: this.ctx.getWebSocketAutoResponseTimestamp(connection),
-        admission: connection.state ?? null,
-      })),
-  };
+  private readonly departures: Admission[] = [];
+
+  private readonly requestLimits = createRoomRequestLimits();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -102,8 +103,9 @@ export class GameRoom extends Server<Env> {
       return false;
     }
 
-    this.stored = newStoredRoom(code, Date.now());
-    await this.carryOut(this.room()?.reconcile());
+    await this.apply((room) => room.reconcile(), {
+      stored: newStoredRoom(code, Date.now()),
+    });
 
     return true;
   }
@@ -127,108 +129,311 @@ export class GameRoom extends Server<Env> {
   }
 
   override async onStart() {
-    await this.carryOut(this.room()?.reconcile());
+    await this.apply((room) => room.reconcile());
+    await this.flushDepartures();
   }
 
-  override onConnect(connection: Connection) {
-    const room = this.room();
+  override onConnect(connection: RoomConnection) {
+    if (!this.stored) {
+      this.close(connection, ROOM_MISSING_CLOSE_CODE, "Room closed");
 
-    if (room) {
-      send(connection, room.viewFor(connection.id));
+      return;
     }
+
+    const { seats } = stageSeats(this.openConnections());
+    const room = createRoom(this.stored, seats, deps);
+
+    this.send(connection, JSON.stringify(room.viewFor(connection.id)));
   }
 
-  override async onMessage(ws: Connection<Admission>, data: WSMessage) {
-    const room = this.room();
+  override async onMessage(ws: RoomConnection, data: WSMessage) {
+    await this.tryFlushDepartures();
 
-    if (!room || data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+    if (
+      !this.stored ||
+      !isOpen(ws) ||
+      ArrayBuffer.isView(data) ||
+      data instanceof ArrayBuffer
+    ) {
       return;
     }
 
     const message = parseClientMessage(data);
 
     if (!message) {
-      send(ws, { message: "That message wasn't understood.", type: "error" });
+      this.reply(ws, {
+        message: "That message wasn't understood.",
+        type: "error",
+      });
 
       return;
     }
 
-    await this.carryOut(room.receive(ws.id, message), ws.id);
+    if (this.limited(ws, message, this.stored)) {
+      return;
+    }
+
+    try {
+      await this.apply((room) => room.receive(ws.id, message), {
+        sender: ws.id,
+      });
+    } catch (error) {
+      logFailure("room_message_failed", String(error));
+
+      // WARNING: Only a request ID can settle a pending move safely. An error reply to join makes the browser forget its token.
+      if ("requestId" in message && message.requestId !== undefined) {
+        this.reply(ws, {
+          message: "That move couldn't be saved. Try again.",
+          requestId: message.requestId,
+          type: "rejected",
+        });
+      }
+    }
+
+    await this.tryFlushDepartures();
   }
 
-  override async onClose(ws: Connection<Admission>) {
-    await this.disconnect(ws);
+  override async onClose(ws: RoomConnection) {
+    // WARNING: PartyServer can call onClose after the socket disappears from getConnections.
+    this.retire(ws);
+    await this.flushDepartures();
   }
 
-  override async onError(ws: Connection<Admission>) {
-    await this.disconnect(ws);
+  override async onError(ws: RoomConnection) {
+    this.close(ws, 1011, "Connection failed");
+    await this.flushDepartures();
   }
 
   override async onAlarm() {
     await this.store.refreshAlarm();
-    await this.carryOut(this.room()?.alarm());
+    await this.flushDepartures();
+    await this.apply((room) => room.alarm());
+    await this.flushDepartures();
   }
 
-  private room() {
-    return this.stored ? createRoom(this.stored, this.seats, deps) : null;
+  private openConnections() {
+    const open: OpenConnection[] = [];
+
+    for (const connection of this.getConnections<SocketState>()) {
+      const { state } = connection;
+
+      if (connection.readyState === WebSocket.OPEN && !isRetired(state)) {
+        open.push({
+          admission: state,
+          id: connection.id,
+          lastPing: this.ctx.getWebSocketAutoResponseTimestamp(connection),
+        });
+      }
+    }
+
+    return open;
   }
 
-  private async disconnect(ws: Connection<Admission>) {
-    const admission = ws.state ?? null;
-    ws.setState(null);
-    await this.carryOut(this.room()?.disconnect(admission));
-  }
+  private retire(connection: RoomConnection) {
+    this.requestLimits.disconnect(connection.id);
+    const { state } = connection;
 
-  private async carryOut(
-    result: RoomOutcome | RoomPassing | undefined,
-    sender?: string
-  ) {
-    const { stored } = this;
-
-    if (!result || !stored) {
+    if (isRetired(state)) {
       return;
     }
 
-    const frameOf = framesOf(result);
-
-    if (result.save && result.expired) {
-      this.stored = null;
-      await this.store.clear();
-    } else if (result.save) {
-      await this.store.save(stored, result.alarmAt);
+    try {
+      // WARNING: A failed close can leave the socket OPEN, including across hibernation.
+      connection.setState(RETIRED);
+    } catch (error) {
+      logFailure("socket_retire_failed", String(error));
     }
 
-    deliver(result, {
-      seats: this.seats,
+    if (state && this.stored) {
+      this.departures.push(state);
+    }
+  }
+
+  private async flushDepartures() {
+    while (this.departures.length > 0) {
+      const pending = [...this.departures];
+      // oxlint-disable-next-line eslint/no-await-in-loop, react-doctor/async-await-in-loop -- A presence broadcast can retire more sockets. Commit each batch before processing the next.
+      await this.apply((room) => room.disconnect(pending));
+      this.departures.splice(0, pending.length);
+    }
+  }
+
+  private async tryFlushDepartures() {
+    try {
+      await this.flushDepartures();
+    } catch (error) {
+      logFailure("departures_flush_failed", String(error));
+    }
+  }
+
+  private async apply(
+    plan: (room: ReturnType<typeof createRoom>) => RoomOutcome | RoomPassing,
+    {
       sender,
-      transport: this.transport(frameOf),
-    });
+      stored = this.stored,
+    }: { sender?: string; stored?: StoredRoom | null } = {}
+  ) {
+    if (!stored) {
+      return;
+    }
+
+    const draft = structuredClone(stored);
+    const { changes, seats } = stageSeats(this.openConnections());
+    const result = plan(createRoom(draft, seats, deps));
+
+    if (result.save) {
+      if (result.expired) {
+        await this.store.clear();
+        this.stored = null;
+      } else {
+        await this.store.save(draft, result.alarmAt);
+        this.stored = draft;
+      }
+    }
+
+    this.commitSeats(changes);
+    deliver(result, { seats, sender, transport: this.transport() });
 
     if (result.save && result.expired) {
       this.closeRoomConnections();
     }
   }
 
-  private closeRoomConnections() {
-    for (const connection of this.getConnections()) {
-      if (connection.readyState === WebSocket.OPEN) {
-        connection.close(ROOM_MISSING_CLOSE_CODE, "Room closed");
+  private commitSeats(changes: ReadonlyMap<string, Admission | null>) {
+    for (const [id, admission] of changes) {
+      const connection = this.getConnection<SocketState>(id);
+
+      if (connection) {
+        try {
+          connection.setState(admission);
+        } catch (error) {
+          logFailure("socket_admission_failed", String(error));
+          this.close(connection, 1011, "Connection failed");
+
+          if (admission && this.stored) {
+            this.departures.push(admission);
+          }
+        }
+      } else if (admission && this.stored) {
+        this.departures.push(admission);
       }
     }
   }
 
-  private transport(frameOf: (message: ServerMessage) => string) {
+  private transport() {
+    const frames = new Map<ServerMessage, string>();
+
+    const open = (id: string) => {
+      const connection = this.getConnection<SocketState>(id);
+
+      return connection && isOpen(connection) ? connection : null;
+    };
+
     return {
-      close: (connectionId, code, reason) => {
-        this.getConnection(connectionId)?.close(code, reason);
-      },
-      send: (connectionId, message) => {
-        const connection = this.getConnection(connectionId);
+      close: (id, code, reason) => {
+        const connection = this.getConnection<SocketState>(id);
 
         if (connection) {
-          sendFrame(connection, frameOf(message));
+          this.close(connection, code, reason);
         }
       },
+      send: (id, message) => {
+        const connection = open(id);
+
+        if (!connection) {
+          return;
+        }
+
+        let frame = frames.get(message);
+
+        if (frame === undefined) {
+          frame = JSON.stringify(message);
+          frames.set(message, frame);
+        }
+
+        this.send(connection, frame);
+      },
     } satisfies RoomTransport;
+  }
+
+  private limited(
+    ws: RoomConnection,
+    message: ClientMessage,
+    stored: StoredRoom
+  ) {
+    const admission = ws.state;
+
+    const player =
+      admission && "playerId" in admission
+        ? findPlayer(stored.game, admission.playerId)
+        : undefined;
+
+    const exceeded = this.requestLimits.exceeded(
+      message.type,
+      ws.id,
+      admission !== null,
+      player,
+      Date.now()
+    );
+
+    if (exceeded === "sync") {
+      this.close(ws, 1013, "Too many room updates requested");
+
+      return true;
+    }
+
+    if (
+      (message.type !== "chat" && message.type !== "react") ||
+      (player && !exceeded)
+    ) {
+      return false;
+    }
+
+    const notices = {
+      chat: "You're sending messages too quickly. Try again in a moment.",
+      react: "You're reacting too quickly. Try again in a moment.",
+    };
+
+    const notice = player ? notices[message.type] : "Join the room first.";
+
+    if (message.type === "react" && message.requestId !== undefined) {
+      this.reply(ws, {
+        message: notice,
+        requestId: message.requestId,
+        type: "rejected",
+      });
+    } else {
+      this.reply(ws, { message: notice, type: "error" });
+    }
+
+    return true;
+  }
+
+  private reply(connection: RoomConnection, message: ServerMessage) {
+    this.send(connection, JSON.stringify(message));
+  }
+
+  private closeRoomConnections() {
+    for (const connection of this.getConnections<SocketState>()) {
+      this.close(connection, ROOM_MISSING_CLOSE_CODE, "Room closed");
+    }
+  }
+
+  private close(connection: RoomConnection, code: number, reason: string) {
+    this.retire(connection);
+
+    try {
+      connection.close(code, reason);
+    } catch {
+      // WARNING: The transport can throw after the socket has been retired.
+    }
+  }
+
+  private send(connection: RoomConnection, frame: string) {
+    try {
+      connection.send(frame);
+    } catch {
+      this.close(connection, 1011, "Send failed");
+    }
   }
 }

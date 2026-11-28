@@ -9,6 +9,8 @@ export interface ListUpdate<T> {
    */
   after: number | null;
   entries: T[];
+  /** The first retained sequence, or `seq + 1` for an empty list. */
+  first: number;
   /** The list's sequence number when this was sent. */
   seq: number;
 }
@@ -35,10 +37,11 @@ export interface ListSpec<T> {
   limit: number;
 }
 
-export const fullList = <T>(list: SequencedList<T>) => {
+const fullList = <T>(list: SequencedList<T>, first: number) => {
   const update: ListUpdate<T> = {
     after: null,
     entries: [...list.entries],
+    first,
     seq: list.seq,
   };
 
@@ -55,19 +58,22 @@ export const listUpdateSince = <T>(
   since: number | undefined,
   spec: Pick<ListSpec<T>, "seqOf">
 ) => {
-  if (since === undefined || since <= list.clearedAt || since > list.seq) {
-    return fullList(list);
-  }
+  const [oldest] = list.entries;
+  const first = oldest === undefined ? list.seq + 1 : spec.seqOf(oldest);
 
-  const [first] = list.entries;
-
-  if (first !== undefined && spec.seqOf(first) > since + 1) {
-    return fullList(list);
+  if (
+    since === undefined ||
+    since <= list.clearedAt ||
+    since > list.seq ||
+    first > since + 1
+  ) {
+    return fullList(list, first);
   }
 
   const update: ListUpdate<T> = {
     after: since,
     entries: list.entries.filter((entry) => spec.seqOf(entry) > since),
+    first,
     seq: list.seq,
   };
 
@@ -78,8 +84,8 @@ export const listUpdateSince = <T>(
  * Applies an update to the receiver's copy. Returns null when the update
  * doesn't follow on from the copy, or comes from a list behind it, so the
  * receiver needs the whole list.
- * Entries the copy already has are skipped, and only the newest `limit` are
- * kept. The copy is returned unchanged when nothing is new.
+ * Entries the copy already has are skipped. Entries older than `first` are
+ * dropped, and at most the newest `limit` are kept.
  */
 export const applyListUpdate = <T>(
   current: ReceivedList<T> | null,
@@ -99,19 +105,26 @@ export const applyListUpdate = <T>(
     return null;
   }
 
+  const [oldest] = current.entries;
+  const trimmed = oldest !== undefined && spec.seqOf(oldest) < update.first;
+
+  const retained = trimmed
+    ? current.entries.filter((entry) => spec.seqOf(entry) >= update.first)
+    : current.entries;
+
   const fresh = update.entries.filter(
     (entry) => spec.seqOf(entry) > current.seq
   );
 
-  if (fresh.length === 0 && update.seq <= current.seq) {
+  if (fresh.length === 0 && !trimmed && update.seq <= current.seq) {
     return current;
   }
 
   const appended: ReceivedList<T> = {
     entries:
       fresh.length === 0
-        ? current.entries
-        : [...current.entries, ...fresh].slice(-spec.limit),
+        ? retained
+        : [...retained, ...fresh].slice(-spec.limit),
     seq: update.seq,
   };
 

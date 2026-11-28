@@ -223,6 +223,49 @@ describe("<Table />", () => {
     expect(within(popover).getByRole("radio", { name: "Fast" })).toBeChecked();
   });
 
+  it("lets the host inspect read-only settings while disconnected and edit after reconnecting", async () => {
+    const send = vi.fn<RoomConnection["send"]>();
+    const [offline, setOffline] = createSignal(false);
+    render(() => (
+      <Table
+        room={withBot()}
+        playerId="a"
+        send={send}
+        chat={chatControls()}
+        typing={[]}
+        offline={offline()}
+      />
+    ));
+
+    setOffline(true);
+    flush();
+    fireEvent.click(screen.getByRole("button", { name: "Room settings" }));
+
+    const popover = await screen.findByRole("dialog", {
+      name: "Room settings",
+    });
+
+    const lock = within(popover).getByRole("switch", { name: /Lock room/u });
+    const fast = within(popover).getByRole("radio", { name: "Fast" });
+
+    expect(
+      within(popover).getByRole("radio", { name: "Normal" })
+    ).toBeChecked();
+    expect(lock).not.toBeChecked();
+    fireEvent.click(lock);
+    fireEvent.click(fast);
+    expect(send).not.toHaveBeenCalled();
+
+    setOffline(false);
+    flush();
+    fireEvent.click(lock);
+    fireEvent.click(fast);
+    expect(send.mock.calls).toStrictEqual([
+      [{ locked: true, type: "configure" }],
+      [{ botSpeed: "fast", type: "configure" }],
+    ]);
+  });
+
   it("offers invite, settings, and leave from the phone menu", async () => {
     render(() => (
       <Table
@@ -339,6 +382,7 @@ describe("<Table />", () => {
 
     expect(result.error).toBeUndefined();
     const sheet = await screen.findByRole("dialog", { name: "Scores" });
+    expect(sheet).toHaveAttribute("data-driver", "pointer");
     const standings = within(sheet).getByRole("table", { name: "Scores" });
     expect(
       within(standings).getByRole("cell", { name: "7 points, in play" })
@@ -373,6 +417,9 @@ describe("<Table />", () => {
       flush();
 
       expect(document.querySelectorAll(".log-scroll")).toHaveLength(1);
+      expect(document.querySelectorAll(".leaderboard")).toHaveLength(
+        sheet === true ? 0 : 1
+      );
     } finally {
       vi.unstubAllGlobals();
     }
@@ -463,7 +510,9 @@ describe("<Table />", () => {
 
   it("animates both round-score displays toward the points they receive", () => {
     // oxlint-disable-next-line landmines-testing/no-test-doubles -- jsdom lacks matchMedia.
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("prefers-reduced-motion"),
+    }));
     vi.useFakeTimers({
       toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
     });
@@ -888,8 +937,8 @@ describe("<Table />", () => {
       flush();
       expect(labels()).toStrictEqual(["1m", "1m"]);
 
-      vi.setSystemTime(at + 3_599_000);
-      vi.advanceTimersByTime(1000);
+      vi.setSystemTime(at + 3_540_000);
+      vi.advanceTimersByTime(60_000);
       flush();
 
       const clock = new Intl.DateTimeFormat(undefined, {

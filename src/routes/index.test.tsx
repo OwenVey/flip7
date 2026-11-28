@@ -215,6 +215,28 @@ describe(Home, () => {
     });
   });
 
+  it("fills five rejoin slots when a recent room is gone", async () => {
+    const codes = ["ABCDE", "FGHJK", "KLMNP", "PQRST", "UVWXY", "XYZAB"];
+
+    for (const [index, code] of codes.entries()) {
+      localStorage.setItem(tokenKey(code), `token-${code}`);
+      rememberRoom(localStorage, code, Date.now() - (codes.length - index));
+    }
+
+    configureServerFunctionsClient({
+      fetch: (_, request) => rpcResponse(request.body !== "XYZAB"),
+    });
+    renderHome();
+
+    await expect(
+      screen.findByRole("button", { name: "Rejoin room ABCDE" })
+    ).resolves.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: /^Rejoin room/u })
+    ).toHaveLength(5);
+    expect(localStorage.getItem(tokenKey("XYZAB"))).toBeNull();
+  });
+
   it("focuses the room code from the Join room home screen shortcut", async () => {
     const history = renderHome("/?action=join");
     const code = screen.getByRole("textbox", { name: "Room code" });

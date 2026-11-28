@@ -4,15 +4,18 @@ import type { Card } from "./cards";
 import {
   chat,
   DEAL_HISTORY_LIMIT,
-  isChat,
   MAX_PLAYERS,
   nextRound,
   startGame,
 } from "./engine";
-import type { DealEvent, LogEntry } from "./engine";
+import type { DealEvent } from "./engine";
+import { CHAT_MAX_LENGTH, isChat } from "./game-log";
+import type { LogEntry } from "./game-log";
 import { MAX_SPECTATORS } from "./moves";
 import {
   HEARTBEAT_STALE_MS,
+  NO_LISTS,
+  receiveState,
   ROOM_REMOVED_CLOSE_CODE,
   TYPING_RELAY_MS,
 } from "./protocol";
@@ -76,7 +79,7 @@ const harness = () => {
       const seat = open.get(connectionId)?.admission ?? null;
       open.delete(connectionId);
 
-      return room.disconnect(seat);
+      return room.disconnect(seat ? [seat] : []);
     },
     now: () => clock,
     ping: (connectionId: string) => {
@@ -628,11 +631,30 @@ describe("clocks", () => {
     expect(h.stored.game.turnId).toBe(ben.playerId);
   });
 
-  it("expires an idle room only once nobody is connected", () => {
+  it("does not extend idle expiry for rejected requests", () => {
+    const h = harness();
+    joinAs(h, "host", "Host");
+    h.room.command("host", { locked: true, type: "configure" });
+    h.drop("host");
+    h.connect("visitor");
+    h.advance(IDLE_EXPIRY_MS - 1);
+
+    h.room.receive("visitor", { name: "Visitor", token: null, type: "join" });
+    h.room.receive("visitor", { text: "Hello", type: "chat" });
+    h.room.receive("visitor", { type: "start" });
+    h.room.receive("visitor", { type: "watch" });
+    h.room.receive("visitor", { type: "sync" });
+
+    expect(h.stored.lastActiveAt).toBe(START);
+    h.advance(1);
+    expect(h.room.alarm().expired).toBeTruthy();
+  });
+
+  it("expires an idle room with only unadmitted or silent connections", () => {
     const open = harness();
     open.connect("lurker");
     open.advance(IDLE_EXPIRY_MS);
-    expect(open.room.alarm().expired).toBeFalsy();
+    expect(open.room.alarm().expired).toBeTruthy();
 
     const silent = harness();
     joinAs(silent, "tab", "Ana");
@@ -834,13 +856,26 @@ describe("sending the log", () => {
     expect(h.stored.game.chatReactions.size).toBe(0);
   });
 
-  it("keeps a reaction when the Host kicks its author", () => {
+  it("keeps offline players' reactions until they are evicted", () => {
     const h = harness();
-    joinAs(h, "ana-tab", "Ana");
+    const ana = joinAs(h, "ana-tab", "Ana");
     const ben = joinAs(h, "ben-tab", "Ben");
     h.room.chat("ana-tab", "hello");
     const messageId = h.stored.game.logSeq;
+    h.room.receive("ana-tab", { emoji: "❤️", messageId, type: "react" });
     h.room.receive("ben-tab", { emoji: "🎉", messageId, type: "react" });
+    h.room.chat("ana-tab", "another message");
+    const secondId = h.stored.game.logSeq;
+    h.room.receive("ben-tab", {
+      emoji: "🎉",
+      messageId: secondId,
+      type: "react",
+    });
+
+    expect(broadcastOf(h.drop("ben-tab")).room.reactions).toStrictEqual({
+      [messageId]: { [ana.playerId]: "❤️", [ben.playerId]: "🎉" },
+      [secondId]: { [ben.playerId]: "🎉" },
+    });
 
     const kicked = h.room.command("ana-tab", {
       playerId: ben.playerId,
@@ -848,8 +883,9 @@ describe("sending the log", () => {
     });
 
     expect(broadcastOf(kicked).room.reactions).toStrictEqual({
-      [messageId]: { [ben.playerId]: "🎉" },
+      [messageId]: { [ana.playerId]: "❤️" },
     });
+    expect(h.stored.game.chatReactions.has(secondId)).toBeFalsy();
   });
 
   it("sends the whole log to a tab that opens, and to one that rejoins", () => {
@@ -861,6 +897,7 @@ describe("sending the log", () => {
     expect(h.room.snapshot().lists.log).toStrictEqual({
       after: null,
       entries: h.stored.game.log,
+      first: 1,
       seq: h.stored.game.logSeq,
     });
 
@@ -873,6 +910,42 @@ describe("sending the log", () => {
     expect(logTexts(opened)).toStrictEqual(["joined", "hello"]);
   });
 
+  it("applies trimmed log deltas and rejoins with the retained log and last move", () => {
+    const h = harness();
+    const ana = joinAs(h, "ana-tab", "Ana");
+    joinAs(h, "ben-tab", "Ben");
+    h.room.command("ana-tab", { requestId: "start-move", type: "start" });
+    let current = receiveState(NO_LISTS, h.room.snapshot());
+    const initialFirst = current.room.log[0]?.id ?? 0;
+    const text = `界${"\u0301".repeat(31)}`.repeat(CHAT_MAX_LENGTH);
+
+    for (let count = 0; count < 25; count += 1) {
+      const delta = broadcastOf(h.room.chat("ben-tab", text));
+      expect(delta.lists.log.after).toBe(current.lists.log?.seq);
+      current = receiveState(current.lists, delta);
+      expect(current.gaps).toStrictEqual([]);
+    }
+
+    expect(current.room.log).toStrictEqual(h.stored.game.log);
+    expect(current.room.log[0]?.id).toBeGreaterThan(initialFirst);
+    h.drop("ana-tab");
+    h.connect("new-tab");
+    const rejoined = h.room.join("new-tab", "", ana.token);
+
+    expect(welcomeOf(rejoined)).toMatchObject({
+      lastRequestId: "start-move",
+      playerId: ana.playerId,
+      token: ana.token,
+    });
+    expect(replies(rejoined)).toContainEqual(h.room.snapshot());
+    expect(h.room.snapshot().lists.log).toStrictEqual({
+      after: null,
+      entries: current.room.log,
+      first: current.room.log[0]?.id,
+      seq: h.stored.game.logSeq,
+    });
+  });
+
   it("broadcasts only the entries added since the last broadcast", () => {
     const h = harness();
     joinAs(h, "ana-tab", "Ana");
@@ -883,6 +956,7 @@ describe("sending the log", () => {
     expect(sent.lists.log).toStrictEqual({
       after: seqAfterJoin,
       entries: [expect.objectContaining({ text: "hi" })],
+      first: 1,
       seq: seqAfterJoin + 1,
     });
     expect(sent.room).not.toHaveProperty("log");
@@ -1013,6 +1087,7 @@ describe("sending Deal playback history", () => {
     expect(h.room.snapshot().lists.dealHistory).toStrictEqual({
       after: null,
       entries: h.stored.game.dealHistory,
+      first: h.stored.game.dealHistory[0]?.seq,
       seq: h.stored.game.dealSeq,
     });
 
@@ -1041,6 +1116,7 @@ describe("sending Deal playback history", () => {
       entries: [
         expect.objectContaining({ card: num(903, 8), seq: before + 1 }),
       ],
+      first: h.stored.game.dealHistory[0]?.seq,
       seq: before + 1,
     });
     expect(sent.room).not.toHaveProperty("dealHistory");
@@ -1056,6 +1132,7 @@ describe("sending Deal playback history", () => {
     expect(sent.lists.dealHistory).toStrictEqual({
       after: h.stored.game.dealSeq,
       entries: [],
+      first: h.stored.game.dealHistory[0]?.seq,
       seq: h.stored.game.dealSeq,
     });
   });
@@ -1126,6 +1203,7 @@ describe("sending Deal playback history", () => {
     expect(sent.lists.dealHistory).toStrictEqual({
       after: null,
       entries: h.stored.game.dealHistory,
+      first: h.stored.game.dealHistory[0]?.seq,
       seq: dealSeq,
     });
   });
@@ -1166,6 +1244,7 @@ describe("sending Deal playback history", () => {
     expect(broadcastOf(woken.reconcile()).lists.dealHistory).toStrictEqual({
       after: before,
       entries: [drawn(before + 1, 7001)],
+      first: saved.game.dealHistory[0]?.seq,
       seq: before + 1,
     });
   });

@@ -5,17 +5,15 @@ import type { Card } from "./cards";
 import {
   addPlayer,
   backToLobby,
-  CHAT_MAX_LENGTH,
   chat,
-  LOG_LIMIT,
   choose,
   createGame,
   GameError,
-  isChat,
   hit,
   kick,
   makeHost,
   leave,
+  leaveToWatch,
   nextRound,
   playFor,
   playForAbsent,
@@ -25,6 +23,7 @@ import {
   stay,
 } from "./engine";
 import type { GameState } from "./engine";
+import { CHAT_MAX_LENGTH, isChat, LOG_LIMIT } from "./game-log";
 import { waitingOn } from "./moves";
 import { parseServerMessage, toRoomView, toStateMessage } from "./protocol";
 import { DEFAULT_SETTINGS } from "./settings";
@@ -455,6 +454,56 @@ describe("winning and leaving", () => {
 });
 
 describe("evicting a player", () => {
+  it("keeps abandonment in its round and puts subsequent lobby entries before the game", () => {
+    const state = setup(["a", "b"], [num(1), num(2)]);
+
+    leave(state, "b", random);
+    chat(state, "a", "Anyone for another game?");
+    addPlayer(state, "c", "c", 1);
+
+    expect(state.round).toBe(0);
+    expect(state.log.slice(-4)).toMatchObject([
+      { event: { how: "left", type: "evicted" }, round: 1 },
+      { event: { type: "gameAbandoned" }, round: 1 },
+      { round: 0, text: "Anyone for another game?" },
+      { event: { type: "joined" }, round: 0 },
+    ]);
+  });
+
+  it("logs a kick before resuming the opening deal and resolving its next action card", () => {
+    const chance = secondChance();
+    const state = setup(["a", "b", "c"], [num(1), freeze(), chance]);
+    expect(state.choice?.chooserId).toBe("b");
+
+    kick(state, "a", "b", random);
+
+    expect(lastEvent(state, 2)).toMatchObject({
+      how: "kicked",
+      type: "evicted",
+    });
+    expect(lastEvent(state)).toMatchObject({
+      player: { id: "c" },
+      type: "secondChanceKept",
+    });
+    expect(player(state, "c").hand).toContainEqual(chance);
+  });
+
+  it("logs switching to Spectator before settling the round", () => {
+    const state = setup(["a", "b", "c"], [num(1), num(2), num(3)]);
+    stay(state, "a", random);
+    stay(state, "b", random);
+
+    leaveToWatch(state, "c", random);
+
+    expect(state.log.slice(-2)).toMatchObject([
+      { event: { how: "leftToWatch", type: "evicted" }, round: 1 },
+      {
+        event: { scores: [{ points: 1 }, { points: 2 }], type: "roundOver" },
+        round: 1,
+      },
+    ]);
+  });
+
   it("holds frozen and busted players' table cards until round cleanup", () => {
     const frozenNumber = num(3);
     const bustedNumber = num(8);

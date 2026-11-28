@@ -1,7 +1,6 @@
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 export const NAME_TEXT_LIMIT = { graphemes: 20, units: 640 } as const;
-export const CHAT_TEXT_LIMIT = { graphemes: 200, units: 6400 } as const;
 
 /** Counts characters as people see them, matching `clipText`. */
 export const textLength = (text: string) => {

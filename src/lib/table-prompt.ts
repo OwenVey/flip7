@@ -1,7 +1,8 @@
 import { cardLabel } from "../game/cards";
 import type { ActionCard, Card } from "../game/cards";
-import { FLIP_THREE_COUNT, isChat } from "../game/engine";
+import { FLIP_THREE_COUNT } from "../game/engine";
 import type { Player } from "../game/engine";
+import { isChat } from "../game/game-log";
 import { availableMoves } from "../game/moves";
 import type { AvailableMoves } from "../game/moves";
 import { isOnlineHuman } from "../game/player";
@@ -436,6 +437,14 @@ const promptFor = (
     return { controls: NONE, ...momentPrompt(room, playerId, moment) };
   }
 
+  if (dealing) {
+    return {
+      ...(room.choice && { card: room.choice.card }),
+      controls: NONE,
+      headline: dealingLabel(room, playerId, step),
+    };
+  }
+
   if (room.phase === "gameOver") {
     return gameOverPrompt(room, moves);
   }
@@ -445,17 +454,7 @@ const promptFor = (
   }
 
   if (room.choice) {
-    return dealing
-      ? {
-          card: room.choice.card,
-          controls: NONE,
-          headline: dealingLabel(room, playerId, step),
-        }
-      : choicePrompt(room, moves, room.choice);
-  }
-
-  if (dealing) {
-    return { controls: NONE, headline: dealingLabel(room, playerId, step) };
+    return choicePrompt(room, moves, room.choice);
   }
 
   return turnPrompt(room, playerId, moves, roundPoints);

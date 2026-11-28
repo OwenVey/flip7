@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { withServerConnectionId } from "./connection-id";
 
 describe(withServerConnectionId, () => {
-  it("replaces the connection ID the client asked for", () => {
+  it("keeps only the server-generated connection ID", () => {
     const request = new Request(
-      "https://flip7.test/parties/game-room/ABCDE?_pk=someone-else&x=1",
+      "https://flip7.test/parties/game-room/ABCDE?_pk=someone-else&_pk=another-id&x=1",
       { headers: { Upgrade: "websocket" } }
     );
 
@@ -13,7 +13,7 @@ describe(withServerConnectionId, () => {
     const url = new URL(rewritten.url);
 
     expect(url.searchParams.getAll("_pk")).toStrictEqual(["server-id"]);
-    expect(url.searchParams.get("x")).toBe("1");
+    expect(url.search).toBe("?_pk=server-id");
     expect(rewritten.headers.get("Upgrade")).toBe("websocket");
   });
 

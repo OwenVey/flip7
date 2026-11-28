@@ -35,6 +35,7 @@ const room = () => {
     drawSeq: 0,
     dealHistory: [],
     flips: [],
+    games: 1,
     held: [],
     hostId: "a",
     log: [],

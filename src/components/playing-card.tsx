@@ -45,14 +45,19 @@ export default function PlayingCard(props: {
   card: Card;
   size?: CardSize;
   bust?: boolean;
+  decorative?: boolean;
   /** The card a bust card duplicates. */
   dupe?: boolean;
 }) {
   const tooltips = useCardTooltips();
   const hint = () => CARD_HINTS[props.card.kind];
 
+  const controller = () =>
+    props.decorative === true || hint() === "" ? null : tooltips;
+
+  const name = () => cardName(props.card, props.bust === true);
+
   const attributes = () => ({
-    "aria-label": cardName(props.card, props.bust === true),
     class: "card",
     "data-bust": props.bust === true ? "" : undefined,
     "data-card-id": props.card.id,
@@ -70,7 +75,7 @@ export default function PlayingCard(props: {
           {cardLabel(props.card)}
         </span>
       </Show>
-      <span class="card-face">
+      <span class="card-face" aria-hidden={controller() ? "true" : undefined}>
         <Show when={isActionCard(props.card)}>
           <ActionIcon kind={props.card.kind} />
         </Show>
@@ -85,19 +90,18 @@ export default function PlayingCard(props: {
   );
 
   return (
-    <Show
-      when={tooltips !== null && hint() !== "" ? tooltips : undefined}
-      fallback={<li {...attributes()}>{face()}</li>}
-    >
-      {(controller) => (
-        <TooltipTrigger
-          controller={controller()}
-          payload={hint()}
-          render={(trigger) => <li {...trigger} {...attributes()} />}
-        >
-          {face()}
-        </TooltipTrigger>
-      )}
-    </Show>
+    <li {...attributes()} aria-label={controller() ? undefined : name()}>
+      {face()}
+      <Show when={controller()}>
+        {(tooltip) => (
+          <TooltipTrigger
+            aria-label={name()}
+            class="card-hint"
+            controller={tooltip()}
+            payload={hint()}
+          />
+        )}
+      </Show>
+    </li>
   );
 }

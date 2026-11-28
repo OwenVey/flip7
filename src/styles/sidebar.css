@@ -82,10 +82,17 @@
   font-weight: 600;
   white-space: nowrap;
 
-  & > span {
-    display: inline-flex;
+  /*
+   * Block-level, so the cell holds one numeral line whatever sits in it. An
+   * inline box's icon or button height would grow the row when a player locks
+   * in, busts or scores.
+   */
+  & > :is(span, .round-breakdown-trigger) {
+    display: flex;
     gap: 0.25rem;
     align-items: center;
+    inline-size: fit-content;
+    margin-inline-start: auto;
   }
 
   &[data-round-state="banked"] {
@@ -101,6 +108,10 @@
 
 /* The scored round points, which open how they add up. */
 .leaderboard-round > .round-breakdown-trigger {
+  /* As tall as the plain numeral, with the padding giving the tap target its height back. */
+  min-height: 0;
+  margin-block: -0.25rem;
+  padding-block: 0.25rem;
   border-radius: var(--radius-sm);
   text-decoration: underline dotted;
   text-decoration-thickness: 1px;
@@ -169,7 +180,8 @@
   line-height: var(--leading-none);
 }
 
-[data-slot="dialog-content"]:is(.table-sheet, .rules-dialog) {
+.table-sheet,
+[data-slot="dialog-content"].rules-dialog {
   gap: 0;
   max-height: min(85dvh, calc(var(--visual-viewport-height, 100dvh) - 1rem));
   padding: 0;
@@ -245,25 +257,26 @@
   }
 }
 
-[data-slot="dialog-content"]:is(
-  .table-sheet,
-  .rules-dialog[data-presentation="sheet"]
-) {
+[data-slot="dialog-content"].rules-dialog[data-presentation="sheet"] {
   --sheet-backdrop: var(--ui-overlay);
+}
+
+.table-sheet,
+[data-slot="dialog-content"].rules-dialog[data-presentation="sheet"] {
   width: 100%;
   padding-bottom: env(safe-area-inset-bottom);
   border: 0;
   border-radius: 1.5rem 1.5rem 0 0;
 }
 
-:is(
-  [data-slot="dialog-content"]:is(
-    .table-sheet,
-    .rules-dialog[data-presentation="sheet"]
-  ),
-  [data-slot="drawer-content"].chat-sheet
-) {
+.table-sheet,
+[data-slot="dialog-content"].rules-dialog[data-presentation="sheet"],
+[data-slot="drawer-content"].chat-sheet {
   box-shadow: var(--shadow-sheet);
+}
+
+.table-sheet {
+  max-width: none;
 }
 
 .table-sheet-header {
@@ -280,7 +293,7 @@
     padding-top: var(--dialog-inset);
   }
 
-  [data-presentation="sheet"] &::before {
+  :is(.table-sheet, [data-presentation="sheet"]) &::before {
     position: absolute;
     inset: 0.375rem auto auto 50%;
     width: 2rem;
@@ -293,15 +306,25 @@
 }
 
 .table-sheet-body {
+  contain: layout;
+  user-select: text;
   padding: 0.75rem var(--dialog-inset) var(--dialog-inset);
 }
 
 /*
- * The chat drawer keeps one height. At half height its foot pads by the part
- * below the screen's edge, so the newest messages and the message box stay in
- * view. The padding follows a drag between the two heights, a layout per frame
- * traded for never hiding the box.
+ * The shell keeps one height. A third grid track reserves the off-screen part
+ * of the sheet as the drawer moves, so only the chat body resizes and the
+ * newest messages and composer stay above the viewport edge. Keeping
+ * --chat-sheet-hidden non-inheriting and on the shell keeps drag updates out
+ * of the log rows (and avoids WebKit failing to update `inherit` on a
+ * non-inheriting @property).
  */
+@property --chat-sheet-hidden {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 [data-slot="drawer-content"].chat-sheet {
   --chat-sheet-height: min(
     85dvh,
@@ -316,12 +339,12 @@
       )
   );
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) var(--chat-sheet-hidden);
   gap: 0;
   max-width: none;
   height: var(--chat-sheet-height);
   max-height: none;
-  padding: 0 0 calc(env(safe-area-inset-bottom) + var(--chat-sheet-hidden));
+  padding: 0 0 env(safe-area-inset-bottom);
   border: 0;
   border-radius: 1.5rem 1.5rem 0 0;
   background: var(--paper);
@@ -370,11 +393,14 @@
 }
 
 .chat-sheet-body {
+  /* Contain layout and stop ui-sdk's drag user-select toggle from recalculating styles across log rows. */
   display: grid;
+  contain: layout;
   min-block-size: 0;
   padding: 0.75rem var(--dialog-inset) var(--dialog-inset);
 
   overflow-y: auto;
+  user-select: text;
 
   & > .stack {
     grid-template-rows: auto minmax(4rem, 1fr) auto;
