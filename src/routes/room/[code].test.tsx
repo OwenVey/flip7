@@ -17,8 +17,9 @@ import {
 } from "../../game/engine";
 import { waitingOn } from "../../game/moves";
 import type { ServerMessage } from "../../game/protocol";
-import { toStateMessage } from "../../game/protocol";
+import { toRoomPreview, toStateMessage } from "../../game/protocol";
 import { MOTION_PREFERENCE_QUERY } from "../../lib/motion";
+import { NAME_KEY, tokenKey } from "../../lib/recent-rooms";
 import { gameAtFirstTurn, random } from "../../test/deal-game";
 import RoomPage from "./[code]";
 
@@ -97,6 +98,80 @@ describe(RoomPage, () => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
+
+  it.each([tokenKey(roomCode), "flip7:recent", `flip7:watch:${roomCode}`])(
+    "finishes joining and reconnects when writing %s fails",
+    async (blockedKey) => {
+      stubRoomBrowser();
+      localStorage.setItem(NAME_KEY, "Ada");
+      let refuseWrites = false;
+
+      const setLocalItem = localStorage.setItem.bind(localStorage);
+      const setSessionItem = sessionStorage.setItem.bind(sessionStorage);
+      // oxlint-disable-next-line landmines-testing/no-test-doubles -- jsdom needs a simulated quota failure for the admission write.
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(
+        function setItem(this: Storage, key, value) {
+          if (refuseWrites && key === blockedKey) {
+            throw new DOMException(
+              "Storage quota exceeded",
+              "QuotaExceededError"
+            );
+          }
+
+          const write = this === localStorage ? setLocalItem : setSessionItem;
+          write(key, value);
+        }
+      );
+
+      renderRoom(memoryHistory(`/room/${roomCode}`));
+      await advanceTime(0);
+      const socket = TestSocket.current;
+
+      if (socket === undefined) {
+        throw new Error("Expected the room to connect");
+      }
+
+      socket.dispatchEvent(new Event("open"));
+      const game = createGame();
+      receive(socket, toRoomPreview(roomCode, game, 0));
+      flush();
+
+      screen.getByRole("button", { name: "Join room" }).click();
+      flush();
+      expect(screen.getByRole("button", { name: "Joining…" })).toBeDisabled();
+
+      addPlayer(game, "ada", "Ada", 1);
+      addPlayer(game, "ben", "Ben", 2);
+      refuseWrites = true;
+      receive(socket, {
+        playerId: "ada",
+        token: "test-token",
+        type: "welcome",
+      });
+      receive(socket, toStateMessage(roomCode, game));
+      await advanceTime(0);
+      expect(screen.getByRole("button", { name: "Start game" })).toBeVisible();
+      expect(localStorage.getItem(tokenKey(roomCode))).toBe(
+        blockedKey === tokenKey(roomCode) ? null : "test-token"
+      );
+
+      socket.close();
+      socket.dispatchEvent(new CloseEvent("close", { code: 1006 }));
+      await advanceTime(1500);
+      const reconnected = TestSocket.current;
+
+      if (reconnected === undefined || reconnected === socket) {
+        throw new Error("Expected the room to reconnect");
+      }
+
+      reconnected.dispatchEvent(new Event("open"));
+      expect(parseClientMessage(reconnected.sent.at(-1) ?? "")).toStrictEqual({
+        name: "",
+        token: "test-token",
+        type: "join",
+      });
+    }
+  );
 
   it("keeps the room title and favicon in sync as the move alert blinks", async () => {
     stubRoomBrowser();

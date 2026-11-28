@@ -301,19 +301,19 @@ main > :is(h1, p) {
  * felt to the table without a flash of loading text.
  */
 /* Every full-page room status: connecting, removed, no such room. */
-.room-status {
+.status-screen {
   display: grid;
   justify-items: center;
   padding-block: clamp(3rem, 14vh, 8rem) 3rem;
   text-align: center;
 }
 
-.room-status[data-delayed] {
+.status-screen[data-delayed] {
   animation: scene-in 240ms ease-out 400ms both;
 }
 
 /* The deck sits on the panel's top edge, as if set down on the card. */
-.room-status-art {
+.status-screen-art {
   position: relative;
   z-index: 1;
   display: grid;
@@ -339,7 +339,7 @@ main > :is(h1, p) {
 }
 
 /* The lobby's invite card in miniature: gold-ruled title, the code, then a line of help. */
-.room-status-panel {
+.status-screen-panel {
   justify-items: center;
   width: min(22rem, 100%);
   padding-block-start: calc(2.75rem + 0.75rem);
@@ -356,7 +356,7 @@ main > :is(h1, p) {
   }
 }
 
-.room-status-art {
+.status-screen-art {
   /* No table: a dashed slot where the deck would be, solid enough to cover the panel's edge. */
   & .card-back[data-empty] {
     border-width: 2px;
@@ -365,7 +365,7 @@ main > :is(h1, p) {
   }
 }
 
-.room-notice-message {
+.status-screen-message {
   max-width: 30ch;
   margin: 0;
   text-wrap: pretty;
@@ -380,7 +380,7 @@ main > :is(h1, p) {
   position: absolute;
 }
 
-.room-status-actions {
+.status-screen-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -403,14 +403,14 @@ main > :is(h1, p) {
     animation: dots-fill 1.6s steps(4, jump-none) infinite;
   }
 
-  .room-status-art .card-back[data-dealt] {
+  .status-screen-art .card-back[data-dealt] {
     animation: deal-loop 1.6s cubic-bezier(0.3, 0.7, 0.3, 1) 400ms infinite;
   }
 }
 
 /* Without motion, the deck breathes instead of dealing. */
 @media (prefers-reduced-motion: reduce) {
-  .room-status[data-delayed] .room-status-art {
+  .status-screen[data-delayed] .status-screen-art {
     animation: deck-breathe 2s ease-in-out infinite alternate;
   }
 

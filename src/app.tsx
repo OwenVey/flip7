@@ -1,8 +1,9 @@
 import { Title } from "@solidjs/meta";
-import { Loading, onSettled } from "solid-js";
+import { onSettled } from "solid-js";
 
+import RouteContent from "./components/route-content";
 import { listenForInstallPrompt } from "./lib/install-prompt";
-import { Router } from "./router";
+import { paths, Router } from "./router";
 
 import "@ui-sdk/core/web.css";
 import "./app.css";
@@ -26,7 +27,7 @@ export default function App() {
       {(props) => (
         <>
           <Title>Flip 7</Title>
-          <Loading fallback={<main>Loading…</main>}>{props.children}</Loading>
+          <RouteContent home={paths()}>{props.children}</RouteContent>
         </>
       )}
     </Router>

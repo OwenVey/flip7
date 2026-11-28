@@ -3,7 +3,7 @@ import { createSignal, onSettled, Show } from "solid-js";
 
 import { paths } from "../router";
 import CardBackMark from "./card-back-mark";
-import RoomStatus from "./room-status";
+import StatusScreen from "./status-screen";
 
 export const SLOW_CONNECTION_MS = 8000;
 
@@ -57,7 +57,7 @@ const RoomConnecting = (props: {
   };
 
   return (
-    <RoomStatus
+    <StatusScreen
       title="Finding your table"
       code={props.code}
       delayed
@@ -79,7 +79,7 @@ const RoomConnecting = (props: {
         </span>
       </output>
       <Show when={exitsStayOffered()}>
-        <div class="room-status-actions connecting-actions">
+        <div class="status-screen-actions connecting-actions">
           <a class="link" href={paths()}>
             Back to home
           </a>
@@ -92,7 +92,7 @@ const RoomConnecting = (props: {
           </Button>
         </div>
       </Show>
-    </RoomStatus>
+    </StatusScreen>
   );
 };
 
