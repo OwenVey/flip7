@@ -9,7 +9,7 @@ import {
   toRoomView,
   toStateMessage,
 } from "./protocol";
-import type { RoomView } from "./protocol";
+import type { RoomView, ServerMessage } from "./protocol";
 
 const game = createGame();
 
@@ -118,6 +118,107 @@ describe(parseServerMessage, () => {
     });
   });
 
+  const requestId = "0e70d672-ab43-4010-b12b-8d44bdbe9fd8";
+
+  it.each([
+    { playerId: "a", token: "room-token", type: "welcome" },
+    {
+      lastRequestId: requestId,
+      playerId: "a",
+      token: "room-token",
+      type: "welcome",
+    },
+    { requestId, type: "accepted" },
+    { message: "Cannot hit", requestId, type: "rejected" },
+    { message: "Room is locked", type: "watchError" },
+    { type: "watching" },
+    { active: true, playerId: "a", type: "typing" },
+    { message: "Unknown command", type: "error" },
+  ] satisfies ServerMessage[])("accepts a valid $type message", (message) => {
+    expect(parseServerMessage(JSON.stringify(message))).toStrictEqual(message);
+  });
+
+  it.each([
+    { playerId: "a", type: "welcome" },
+    { playerId: "a", token: "", type: "welcome" },
+    {
+      lastRequestId: null,
+      playerId: "a",
+      token: "room-token",
+      type: "welcome",
+    },
+    { requestId: "", type: "accepted" },
+    { requestId, type: "rejected" },
+    { message: 4, type: "error" },
+    { message: null, type: "watchError" },
+    { active: "yes", playerId: "a", type: "typing" },
+    { type: "unknown" },
+  ])("rejects a malformed $type message", (message) => {
+    expect(parseServerMessage(JSON.stringify(message))).toBeNull();
+  });
+
+  it.each([
+    {
+      choice: {
+        card: { id: 1, kind: "freeze" },
+        chooserId: "a",
+        options: [null],
+      },
+    },
+    { code: "abcde" },
+    { dealerId: 0 },
+    { deckCount: -1 },
+    { discardCount: 1.5 },
+    { flips: [{ remaining: 4, targetId: "a" }] },
+    { held: [{ card: { id: 1, kind: "number", value: 1 }, ownerId: "a" }] },
+    { turnId: undefined },
+    { winnerIds: null },
+  ])("rejects a malformed Room field in %j", (change) => {
+    const message = state();
+
+    expect(
+      parseServerMessage(
+        JSON.stringify({
+          ...message,
+          room: { ...message.room, ...change },
+        })
+      )
+    ).toBeNull();
+  });
+
+  it.each([
+    { avatar: 0 },
+    { bustCard: { id: 1, kind: "number", value: 13 } },
+    { hand: [{ id: 1, kind: "modifier", value: 3 }] },
+    { lastRound: { total: 8 } },
+    { score: -1 },
+    { status: "waiting" },
+  ])("rejects a malformed player field in %j", (change) => {
+    const message = state();
+
+    expect(
+      parseServerMessage(
+        JSON.stringify({
+          ...message,
+          room: {
+            ...message.room,
+            players: message.room.players.map((player) => ({
+              ...player,
+              ...change,
+            })),
+          },
+        })
+      )
+    ).toBeNull();
+  });
+
+  it("preserves incremental list updates", () => {
+    const message = toStateMessage("ABCDE", game, { log: 1 });
+
+    expect(message.lists.log.after).toBe(1);
+    expect(parseServerMessage(JSON.stringify(message))).toStrictEqual(message);
+  });
+
   it("rejects a held action resolution without a target", () => {
     const message = state();
 
@@ -131,6 +232,7 @@ describe(parseServerMessage, () => {
           type: "heldAction",
         },
       ],
+      first: 1,
       seq: 1,
     };
 

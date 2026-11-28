@@ -2,6 +2,7 @@ import { Server } from "partyserver";
 import type { Connection, WSMessage } from "partyserver";
 
 import { parseClientMessage } from "../src/game/client-message";
+import { findPlayer } from "../src/game/engine";
 import {
   HEARTBEAT_PING,
   HEARTBEAT_PONG,
@@ -18,6 +19,7 @@ import type {
   StoredRoom,
 } from "../src/game/room";
 import { withServerConnectionId } from "./connection-id";
+import { createRoomRequestLimits } from "./room-request-limits";
 import { createRoomStore } from "./room-store";
 
 const UINT32_RANGE = 2 ** 32;
@@ -77,6 +79,8 @@ export class GameRoom extends Server<Env> {
   private stored: StoredRoom | null = null;
 
   private readonly store = createRoomStore(this.ctx.storage);
+
+  private readonly requestLimits = createRoomRequestLimits();
 
   private readonly seats: Seats = {
     assign: (connectionId, admission) => {
@@ -146,9 +150,9 @@ export class GameRoom extends Server<Env> {
   }
 
   override async onMessage(ws: Connection<Admission>, data: WSMessage) {
-    const room = this.room();
+    const { stored } = this;
 
-    if (!room || data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+    if (!stored || data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
       return;
     }
 
@@ -160,6 +164,51 @@ export class GameRoom extends Server<Env> {
       return;
     }
 
+    const admission = ws.state ?? null;
+
+    const player =
+      admission && "playerId" in admission
+        ? findPlayer(stored.game, admission.playerId)
+        : undefined;
+
+    const limited = this.requestLimits.exceeded(
+      message.type,
+      ws.id,
+      admission !== null,
+      player,
+      Date.now()
+    );
+
+    if (limited === "sync") {
+      ws.close(1013, "Too many room updates requested");
+
+      return;
+    }
+
+    const chatRequest = message.type === "chat" || message.type === "react";
+
+    if (chatRequest && (!player || limited)) {
+      const notices = {
+        chat: "You're sending messages too quickly. Try again in a moment.",
+        react: "You're reacting too quickly. Try again in a moment.",
+      };
+
+      const notice = player ? notices[message.type] : "Join the room first.";
+
+      if (message.type === "react" && message.requestId !== undefined) {
+        send(ws, {
+          message: notice,
+          requestId: message.requestId,
+          type: "rejected",
+        });
+      } else {
+        send(ws, { message: notice, type: "error" });
+      }
+
+      return;
+    }
+
+    const room = createRoom(stored, this.seats, deps);
     await this.carryOut(room.receive(ws.id, message), ws.id);
   }
 
@@ -181,6 +230,7 @@ export class GameRoom extends Server<Env> {
   }
 
   private async disconnect(ws: Connection<Admission>) {
+    this.requestLimits.disconnect(ws.id);
     const admission = ws.state ?? null;
     ws.setState(null);
     await this.carryOut(this.room()?.disconnect(admission));
@@ -196,9 +246,11 @@ export class GameRoom extends Server<Env> {
       return;
     }
 
-    const hasVisitors = [...this.getConnections<Admission>()].some(
-      (connection) => (connection.state ?? null) === null
-    );
+    const hasVisitors =
+      result.effects.some((effect) => effect.type === "broadcast") &&
+      [...this.getConnections<Admission>()].some(
+        (connection) => (connection.state ?? null) === null
+      );
 
     const frameOf = framesOf(result, hasVisitors);
 

@@ -138,7 +138,7 @@ const FlipTracker = (props: {
       <Show when={props.card}>
         {(card) => (
           <ul class="flip-run-card" aria-hidden="true">
-            <PlayingCard card={card()} size="mini" />
+            <PlayingCard card={card()} size="mini" decorative />
           </ul>
         )}
       </Show>
