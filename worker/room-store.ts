@@ -7,14 +7,18 @@ import { StoredRoomSchema } from "./stored-room-schema";
 
 const ROOM_KEY = "room";
 
+interface RoomWrites {
+  put: (key: string, value: StoredRoom) => Promise<void>;
+  setAlarm: (scheduledTime: number) => Promise<void>;
+}
+
 /** The part of Durable Object storage the room uses. */
-export interface RoomStorage {
+export interface RoomStorage extends RoomWrites {
   // oxlint-disable-next-line anti-slop/no-unknown-returns -- Storage values are untrusted until load parses them.
   get: (key: string) => Promise<unknown>;
-  put: (key: string, value: StoredRoom) => Promise<void>;
   deleteAll: () => Promise<void>;
   getAlarm: () => Promise<number | null>;
-  setAlarm: (scheduledTime: number) => Promise<void>;
+  transaction: (write: (txn: RoomWrites) => Promise<void>) => Promise<void>;
 }
 
 /**
@@ -74,24 +78,32 @@ export const createRoomStore = (storage: RoomStorage) => {
     },
 
     async save(room: StoredRoom, alarmAt: number) {
-      const writes: Promise<void>[] = [];
-      let snapshot = savedSnapshot;
+      const snapshot = isDeepStrictEqual(room, savedSnapshot)
+        ? null
+        : structuredClone(room);
 
-      if (!isDeepStrictEqual(room, savedSnapshot)) {
-        snapshot = structuredClone(room);
-        writes.push(storage.put(ROOM_KEY, snapshot));
+      const alarmChanged = alarmAt !== pendingAlarm;
+
+      if (snapshot && alarmChanged) {
+        await storage.transaction(async (txn) => {
+          await txn.put(ROOM_KEY, snapshot);
+          await txn.setAlarm(alarmAt);
+        });
+      } else if (snapshot) {
+        await storage.put(ROOM_KEY, snapshot);
+      } else if (alarmChanged) {
+        await storage.setAlarm(alarmAt);
       }
 
-      if (alarmAt !== pendingAlarm) {
-        writes.push(storage.setAlarm(alarmAt));
+      if (snapshot) {
+        savedSnapshot = snapshot;
       }
 
-      await Promise.all(writes);
-      savedSnapshot = snapshot;
       pendingAlarm = alarmAt;
     },
 
     async clear() {
+      // WARNING: Clearing the alarm here relies on delete_all_deletes_alarm.
       await storage.deleteAll();
       savedSnapshot = null;
       pendingAlarm = null;
