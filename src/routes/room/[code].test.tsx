@@ -18,7 +18,11 @@ import {
 } from "../../game/engine";
 import { waitingOn } from "../../game/moves";
 import type { ServerMessage } from "../../game/protocol";
-import { ROOM_REMOVED_CLOSE_CODE, toStateMessage } from "../../game/protocol";
+import {
+  ROOM_REMOVED_CLOSE_CODE,
+  toRoomPreview,
+  toStateMessage,
+} from "../../game/protocol";
 import { MOTION_PREFERENCE_QUERY } from "../../lib/motion";
 import { PwaUpdates } from "../../lib/pwa-updates";
 import { gameAtFirstTurn, random } from "../../test/deal-game";
@@ -190,19 +194,74 @@ describe(RoomPage, () => {
       flush();
 
       const requestsAfterLeaving = update.apply.mock.calls.length;
+      flush();
+      const requestsAfterSettling = update.apply.mock.calls.length;
       update.announce();
+      update.activate();
       update.activate();
       expect({
         requestsAfterLeaving,
-        activationRequests: update.apply.mock.calls.length,
+        requestsAfterSettling,
+        requestsAfterNewerWorker: update.apply.mock.calls.length,
         reloads: update.reload.mock.calls.length,
       }).toStrictEqual({
         requestsAfterLeaving: 1,
-        activationRequests: 1,
+        requestsAfterSettling: 1,
+        requestsAfterNewerWorker: 2,
         reloads: 1,
       });
     }
   );
+
+  it("holds an update while a half-typed name waits on the join screen", async () => {
+    stubRoomBrowser();
+    const update = pwaUpdateBrowser();
+    renderRoom(memoryHistory(`/room/${roomCode}`), update.browser);
+    await advanceTime(0);
+    const socket = TestSocket.current;
+
+    if (socket === undefined) {
+      throw new Error("Expected the room to connect");
+    }
+
+    socket.dispatchEvent(new Event("open"));
+    receive(socket, toRoomPreview(roomCode, createGame(), 0));
+    await advanceTime(0);
+
+    const input = screen.getByPlaceholderText("What should we call you?");
+    fireEvent.input(input, { target: { value: "Half a na" } });
+    flush();
+    update.announce();
+
+    expect({
+      activationRequests: update.apply.mock.calls.length,
+      sameInput:
+        screen.getByPlaceholderText("What should we call you?") === input,
+    }).toStrictEqual({ activationRequests: 0, sameInput: true });
+    expect(input).toHaveValue("Half a na");
+  });
+
+  it("applies a held update once the next Room is removed after a Room-to-Room navigation", async () => {
+    stubRoomBrowser();
+    const update = pwaUpdateBrowser();
+    const history = memoryHistory(`/room/${roomCode}`);
+    renderRoom(history, update.browser);
+    await advanceTime(0);
+    update.announce();
+
+    history.set({ replace: false, scroll: false, value: "/room/FGHJK" });
+    await advanceTime(0);
+    const held = update.apply.mock.calls.length;
+    TestSocket.current?.dispatchEvent(
+      new CloseEvent("close", { code: ROOM_REMOVED_CLOSE_CODE })
+    );
+    flush();
+
+    expect({
+      held,
+      afterRemoval: update.apply.mock.calls.length,
+    }).toStrictEqual({ afterRemoval: 1, held: 0 });
+  });
 
   it("applies an update immediately on the home page and reloads after activation", () => {
     const update = pwaUpdateBrowser();
