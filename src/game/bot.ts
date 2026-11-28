@@ -18,10 +18,9 @@ export const BOT_CATCH_UP_RISK = 0.4;
 /** How far behind the leader a bot must be to play catch-up. */
 export const BOT_CATCH_UP_GAP = 50;
 
-/** The leader's score at which a game counts as late. */
-export const BOT_LATE_GAME_SCORE = 150;
+const BOT_LATE_GAME_FRACTION = 0.75;
 
-const CATCH_UP_STATUSES = new Set<RoundStatus>(["active", "stayed"]);
+const CATCH_UP_STATUSES = new Set<RoundStatus>(["active", "stayed", "frozen"]);
 
 const countNumberCopies = (cards: readonly Card[]) => {
   const copies = new Map<number, number>();
@@ -104,7 +103,9 @@ const acceptedRisk = (view: BotView, bot: BotPlayer) => {
 
   const behind = leader - standing(bot) >= BOT_CATCH_UP_GAP;
 
-  return behind && leader >= BOT_LATE_GAME_SCORE ? BOT_CATCH_UP_RISK : BOT_RISK;
+  return behind && leader >= view.targetScore * BOT_LATE_GAME_FRACTION
+    ? BOT_CATCH_UP_RISK
+    : BOT_RISK;
 };
 
 const HIT = { type: "hit" } satisfies PlayMove;

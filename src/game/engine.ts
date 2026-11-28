@@ -37,6 +37,7 @@ import {
   clearGameLog,
   initialGameLog,
   recordGameEvent,
+  removeChatReactions,
   setChatReaction,
 } from "./game-log";
 import type { GameLogState } from "./game-log";
@@ -896,6 +897,7 @@ export const removePlayer = (
   }
 
   state.players.splice(index, 1);
+  removeChatReactions(state, playerId);
 
   const tableCards =
     state.phase === "lobby" ? state.discard : state.evictedCards;
@@ -932,6 +934,7 @@ export const removePlayer = (
     clearRoundTable(state, "out");
 
     recordGameEvent(state, { type: "gameAbandoned" });
+    state.round = 0;
 
     return;
   }
@@ -951,8 +954,8 @@ const evict = (
     throw new GameError("That player already left.");
   }
 
-  removePlayer(state, playerId, random);
   recordGameEvent(state, { how, player: named(player), type: "evicted" });
+  removePlayer(state, playerId, random);
 };
 
 /** The host removes another player from the room. */

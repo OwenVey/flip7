@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bustChance, decideBotMove } from "./bot";
+import { BOT_CATCH_UP_GAP, bustChance, decideBotMove } from "./bot";
 import type { BotView } from "./bot";
 import { buildDeck } from "./cards";
 import type { ActionCard, Card } from "./cards";
@@ -118,6 +118,48 @@ describe(decideBotMove, () => {
       type: "hit",
     });
   });
+
+  it.each([100, 200, 300])(
+    "uses 75% of the winning score in a %i-point Room",
+    (targetScore) => {
+      const lateScore = targetScore * 0.75;
+      const bot = seat("bot", [num(12), num(11), num(10)]);
+      const botStanding = 12 + 11 + 10;
+
+      const firstCatchUpScore = Math.max(
+        lateScore,
+        botStanding + BOT_CATCH_UP_GAP
+      );
+
+      const before = seat("ana", [], firstCatchUpScore - 1, "stayed");
+      const at = seat("ana", [], firstCatchUpScore, "stayed");
+
+      expect(
+        decideBotMove({ ...table([bot, before]), targetScore }, "bot")
+      ).toStrictEqual({ type: "stay" });
+      expect(
+        decideBotMove({ ...table([bot, at]), targetScore }, "bot")
+      ).toStrictEqual({ type: "hit" });
+    }
+  );
+
+  it.each([100, 200, 300])(
+    "counts Frozen points toward the catch-up gap in a %i-point Room",
+    (targetScore) => {
+      const leaderScore = targetScore - 10;
+      const bot = seat("bot", [num(12), num(11), num(10)], leaderScore - 73);
+      const leader = seat("ana", [num(10)], leaderScore, "frozen");
+      const view = { ...table([bot, leader]), targetScore };
+
+      expect(decideBotMove(view, "bot")).toStrictEqual({ type: "hit" });
+      expect(
+        decideBotMove(
+          { ...view, players: [bot, { ...leader, status: "busted" }] },
+          "bot"
+        )
+      ).toStrictEqual({ type: "stay" });
+    }
+  );
 
   it("freezes the leader rather than itself", () => {
     const view = table(

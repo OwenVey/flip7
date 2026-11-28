@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { addPlayer, chat, reactToChat, startGame } from "../src/game/engine";
+import { CHAT_MAX_LENGTH } from "../src/game/game-log";
 import { newStoredRoom } from "../src/game/room";
 import { createRoomStore } from "./room-store";
 import type { RoomStorage } from "./room-store";
@@ -153,18 +154,28 @@ describe(createRoomStore, () => {
     });
   });
 
-  it("restores an in-progress room with deal history, log entries, and reactions", async () => {
+  it("saves and restores an in-progress room after trimming Chat & Log", async () => {
     const room = newStoredRoom("ABCDE", NOW);
     addPlayer(room.game, "host", "Host", 1);
     addPlayer(room.game, "guest", "Guest", 2);
     startGame(room.game, "host", () => 0.5);
     chat(room.game, "guest", "Good luck!");
-    reactToChat(room.game, "host", room.game.logSeq, "👍");
+    const oldest = room.game.logSeq;
+    reactToChat(room.game, "host", oldest, "👍");
 
-    const { storage } = fakeStorage({ room });
+    const text = `界${"\u0301".repeat(31)}`.repeat(CHAT_MAX_LENGTH);
+
+    for (let count = 0; count < 25; count += 1) {
+      chat(room.game, "guest", text);
+    }
+
+    reactToChat(room.game, "host", room.game.logSeq, "❤️");
+    const { storage } = fakeStorage();
+    await createRoomStore(storage).save(room, NOW + 500);
 
     expect(room.game.dealHistory.length).toBeGreaterThan(0);
-    expect(room.game.log.length).toBeGreaterThan(0);
+    expect(room.game.log[0]?.id).toBeGreaterThan(oldest);
+    expect(room.game.chatReactions.has(oldest)).toBeFalsy();
     await expect(createRoomStore(storage).load()).resolves.toStrictEqual(room);
   });
 

@@ -23,7 +23,7 @@ export default function CardTooltips(props: { children: JSX.Element }) {
   return (
     <CardTooltipsContext value={controller}>
       {props.children}
-      <Tooltip controller={controller} delay={0}>
+      <Tooltip controller={controller} delay={0} toggleable>
         <TooltipContent<string> data-agent-hidden="" sideOffset={8}>
           {(state) => <>{state.payload}</>}
         </TooltipContent>

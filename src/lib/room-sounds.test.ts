@@ -134,6 +134,40 @@ describe(createRoomSounds, () => {
     expect(recorder.loaded.length).toBeGreaterThan(1);
     sounds.dispose();
   });
+
+  it.each([0, 100])(
+    "requests music on the first unmute with effects volume %i",
+    (effectsVolume) => {
+      localStorage.setItem("flip7:sound-muted", "true");
+      localStorage.setItem("flip7:effects-volume", String(effectsVolume));
+      const musicRequests: (() => number)[] = [];
+
+      const sounds = setup((options) => {
+        const audio = createAudio(options);
+        const createSound = audio.sound.bind(audio);
+
+        audio.sound = (soundOptions) => {
+          const sound = createSound(soundOptions);
+
+          if (soundOptions.loop === true) {
+            const play = vi.spyOn(sound, "play");
+            musicRequests.push(() => play.mock.calls.length);
+          }
+
+          return sound;
+        };
+
+        return audio;
+      });
+
+      sounds.setSeated(true, sounds.musicVolume(), true);
+      expect(musicRequests).toHaveLength(0);
+      sounds.toggle();
+
+      expect(musicRequests.map((count) => count())).toStrictEqual([1]);
+      sounds.dispose();
+    }
+  );
 });
 
 describe(pickVariant, () => {

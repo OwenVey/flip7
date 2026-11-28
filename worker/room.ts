@@ -2,6 +2,8 @@ import { Server } from "partyserver";
 import type { Connection, WSMessage } from "partyserver";
 
 import { parseClientMessage } from "../src/game/client-message";
+import type { ClientMessage } from "../src/game/client-message";
+import { findPlayer } from "../src/game/engine";
 import {
   HEARTBEAT_PING,
   HEARTBEAT_PONG,
@@ -19,6 +21,7 @@ import type {
   StoredRoom,
 } from "../src/game/room";
 import { withServerConnectionId } from "./connection-id";
+import { createRoomRequestLimits } from "./room-request-limits";
 import { createRoomStore } from "./room-store";
 
 const UINT32_RANGE = 2 ** 32;
@@ -78,6 +81,8 @@ export class GameRoom extends Server<Env> {
   private readonly store = createRoomStore(this.ctx.storage);
 
   private readonly departures: Admission[] = [];
+
+  private readonly requestLimits = createRoomRequestLimits();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -155,34 +160,34 @@ export class GameRoom extends Server<Env> {
 
     const message = parseClientMessage(data);
 
-    if (message) {
-      try {
-        await this.apply((room) => room.receive(ws.id, message), {
-          sender: ws.id,
-        });
-      } catch (error) {
-        logFailure("room_message_failed", String(error));
+    if (!message) {
+      this.reply(ws, {
+        message: "That message wasn't understood.",
+        type: "error",
+      });
 
-        // WARNING: Only a request ID can settle a pending move safely. An error reply to join makes the browser forget its token.
-        if ("requestId" in message && message.requestId !== undefined) {
-          this.send(
-            ws,
-            JSON.stringify({
-              message: "That move couldn't be saved. Try again.",
-              requestId: message.requestId,
-              type: "rejected",
-            } satisfies ServerMessage)
-          );
-        }
+      return;
+    }
+
+    if (this.limited(ws, message, this.stored)) {
+      return;
+    }
+
+    try {
+      await this.apply((room) => room.receive(ws.id, message), {
+        sender: ws.id,
+      });
+    } catch (error) {
+      logFailure("room_message_failed", String(error));
+
+      // WARNING: Only a request ID can settle a pending move safely. An error reply to join makes the browser forget its token.
+      if ("requestId" in message && message.requestId !== undefined) {
+        this.reply(ws, {
+          message: "That move couldn't be saved. Try again.",
+          requestId: message.requestId,
+          type: "rejected",
+        });
       }
-    } else {
-      this.send(
-        ws,
-        JSON.stringify({
-          message: "That message wasn't understood.",
-          type: "error",
-        })
-      );
     }
 
     await this.tryFlushDepartures();
@@ -225,6 +230,7 @@ export class GameRoom extends Server<Env> {
   }
 
   private retire(connection: RoomConnection) {
+    this.requestLimits.disconnect(connection.id);
     const { state } = connection;
 
     if (isRetired(state)) {
@@ -348,6 +354,63 @@ export class GameRoom extends Server<Env> {
         this.send(connection, frame);
       },
     } satisfies RoomTransport;
+  }
+
+  private limited(
+    ws: RoomConnection,
+    message: ClientMessage,
+    stored: StoredRoom
+  ) {
+    const admission = ws.state;
+
+    const player =
+      admission && "playerId" in admission
+        ? findPlayer(stored.game, admission.playerId)
+        : undefined;
+
+    const exceeded = this.requestLimits.exceeded(
+      message.type,
+      ws.id,
+      admission !== null,
+      player,
+      Date.now()
+    );
+
+    if (exceeded === "sync") {
+      this.close(ws, 1013, "Too many room updates requested");
+
+      return true;
+    }
+
+    if (
+      (message.type !== "chat" && message.type !== "react") ||
+      (player && !exceeded)
+    ) {
+      return false;
+    }
+
+    const notices = {
+      chat: "You're sending messages too quickly. Try again in a moment.",
+      react: "You're reacting too quickly. Try again in a moment.",
+    };
+
+    const notice = player ? notices[message.type] : "Join the room first.";
+
+    if (message.type === "react" && message.requestId !== undefined) {
+      this.reply(ws, {
+        message: notice,
+        requestId: message.requestId,
+        type: "rejected",
+      });
+    } else {
+      this.reply(ws, { message: notice, type: "error" });
+    }
+
+    return true;
+  }
+
+  private reply(connection: RoomConnection, message: ServerMessage) {
+    this.send(connection, JSON.stringify(message));
   }
 
   private closeRoomConnections() {

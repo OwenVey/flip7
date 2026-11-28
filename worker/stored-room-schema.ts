@@ -1,17 +1,17 @@
 import * as v from "valibot";
 
-import { isAvatar } from "../src/game/avatars";
 import { ReactionEmojiSchema } from "../src/game/chat-reactions";
 import { PHASES } from "../src/game/engine";
 import type { GameState } from "../src/game/engine";
-import { ROUND_STATUSES } from "../src/game/player";
 import {
   ActionCardSchema,
   CardSchema,
+  ChoiceSchema,
   DealEventSchema,
   HeldActionCardSchema,
   LogEntrySchema,
-  normalizeCode,
+  PlayerSchema,
+  RoomCodeSchema,
   WinnerSchema,
 } from "../src/game/protocol";
 import type { StoredRoom } from "../src/game/room";
@@ -43,9 +43,7 @@ const GameStateSchema: v.GenericSchema<unknown, GameState> = v.object({
     v.pipe(integer, v.minValue(1)),
     v.map(v.string(), ReactionEmojiSchema)
   ),
-  choice: v.nullable(
-    v.object({ card: ActionCardSchema, chooserId: v.string(), options: idList })
-  ),
+  choice: ChoiceSchema,
   dealHistory: v.array(DealEventSchema),
   dealSeq: nonNegativeInteger,
   dealerIndex: integer,
@@ -70,28 +68,7 @@ const GameStateSchema: v.GenericSchema<unknown, GameState> = v.object({
   openingSlots: idList,
   outOfCards: v.boolean(),
   phase: v.picklist(PHASES),
-  players: v.array(
-    v.object({
-      avatar: v.nullable(v.custom<number>(isAvatar)),
-      bot: v.boolean(),
-      bustCard: v.nullable(CardSchema),
-      connected: v.boolean(),
-      hand: cards,
-      id: v.string(),
-      lastRound: v.nullable(
-        v.object({
-          doubled: v.boolean(),
-          flipSeven: v.boolean(),
-          modifiers: nonNegativeInteger,
-          numbers: nonNegativeInteger,
-          total: nonNegativeInteger,
-        })
-      ),
-      name: v.string(),
-      score: nonNegativeInteger,
-      status: v.picklist(ROUND_STATUSES),
-    })
-  ),
+  players: v.array(PlayerSchema),
   round: nonNegativeInteger,
   settings: RoomSettingsSchema,
   turnAnchor: integer,
@@ -108,10 +85,7 @@ export const StoredRoomSchema: v.GenericSchema<unknown, StoredRoom> = v.object({
     dealHistory: nonNegativeInteger,
     log: nonNegativeInteger,
   }),
-  code: v.pipe(
-    v.string(),
-    v.check((code) => normalizeCode(code) === code)
-  ),
+  code: RoomCodeSchema,
   game: GameStateSchema,
   hostLeftAt: v.nullable(nonNegativeInteger),
   lastActiveAt: nonNegativeInteger,

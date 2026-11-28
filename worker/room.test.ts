@@ -427,4 +427,19 @@ describe(GameRoom, () => {
       { connected: false, name: "Visitor" },
     ]);
   });
+
+  it("keeps a player's chat limit across Room saves", async () => {
+    const { join, message, room } = await harness();
+    await room.create("ABCDE");
+    const host = await join("Host");
+
+    for (const text of ["One", "Two", "Three", "Four"]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop, react-doctor/async-await-in-loop -- Each chat saves before the next is sent.
+      await message(host, { text, type: "chat" });
+    }
+
+    expect(host.frames.at(-1)?.type).toBe("state");
+    await message(host, { text: "Five", type: "chat" });
+    expect(host.frames.at(-1)).toMatchObject({ type: "error" });
+  });
 });

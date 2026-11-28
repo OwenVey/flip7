@@ -156,7 +156,9 @@
 
   .action-bar {
     position: fixed;
-    inset: auto 0.5rem calc(0.5rem + env(safe-area-inset-bottom)) 0.5rem;
+    inset: auto calc(0.5rem + env(safe-area-inset-right))
+      calc(0.5rem + env(safe-area-inset-bottom))
+      calc(0.5rem + env(safe-area-inset-left));
     z-index: 2;
     height: auto;
     max-height: 55dvh;
