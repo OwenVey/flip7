@@ -223,6 +223,49 @@ describe("<Table />", () => {
     expect(within(popover).getByRole("radio", { name: "Fast" })).toBeChecked();
   });
 
+  it("lets the host inspect read-only settings while disconnected and edit after reconnecting", async () => {
+    const send = vi.fn<RoomConnection["send"]>();
+    const [offline, setOffline] = createSignal(false);
+    render(() => (
+      <Table
+        room={withBot()}
+        playerId="a"
+        send={send}
+        chat={chatControls()}
+        typing={[]}
+        offline={offline()}
+      />
+    ));
+
+    setOffline(true);
+    flush();
+    fireEvent.click(screen.getByRole("button", { name: "Room settings" }));
+
+    const popover = await screen.findByRole("dialog", {
+      name: "Room settings",
+    });
+
+    const lock = within(popover).getByRole("switch", { name: /Lock room/u });
+    const fast = within(popover).getByRole("radio", { name: "Fast" });
+
+    expect(
+      within(popover).getByRole("radio", { name: "Normal" })
+    ).toBeChecked();
+    expect(lock).not.toBeChecked();
+    fireEvent.click(lock);
+    fireEvent.click(fast);
+    expect(send).not.toHaveBeenCalled();
+
+    setOffline(false);
+    flush();
+    fireEvent.click(lock);
+    fireEvent.click(fast);
+    expect(send.mock.calls).toStrictEqual([
+      [{ locked: true, type: "configure" }],
+      [{ botSpeed: "fast", type: "configure" }],
+    ]);
+  });
+
   it("offers invite, settings, and leave from the phone menu", async () => {
     render(() => (
       <Table

@@ -132,6 +132,7 @@ export default function RoomSettingsForm(props: {
 /** The host's settings during a game, in a popover from the table header. */
 export const RoomSettingsMenu = (props: {
   room: RoomView;
+  readOnly?: boolean;
   /** Lets another control, like the table's phone menu, open the settings. */
   controller?: PopoverController;
   /** Hides the button on narrow screens, where the table's menu offers the settings instead. */
@@ -159,6 +160,7 @@ export const RoomSettingsMenu = (props: {
           <PopoverTitle>Room settings</PopoverTitle>
           <RoomSettingsForm
             room={props.room}
+            readOnly={props.readOnly}
             targetScore={false}
             onChange={props.onChange}
           />
