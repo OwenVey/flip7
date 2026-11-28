@@ -51,6 +51,8 @@ From the header, choose **Join** to take an available place or **Leave** to stop
 
 Use **Add reaction** or tap an existing emoji count on a message in **Chat & Log**. You can add one reaction per message. Pick a different emoji to replace yours, or pick the same one to remove it. Reactions don’t add unread messages or notifications.
 
+When a player leaves or is kicked, their reactions disappear. Chat & Log drops its oldest entries and their reactions as it fills up. [Room resource limits](docs/room-resource-limits.md)
+
 ### Mobile haptics
 
 On mobile browsers that support vibration, haptics are on by default. Feel taps on game controls, move alerts, and outcomes at your seat such as a bust, a Second Chance save, or a Flip 7. Open **Audio and haptics** to turn them off independently of sound. Your browser remembers the setting across rooms.

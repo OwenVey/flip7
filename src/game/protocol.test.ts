@@ -131,6 +131,7 @@ describe(parseServerMessage, () => {
           type: "heldAction",
         },
       ],
+      first: 1,
       seq: 1,
     };
 

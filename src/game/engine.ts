@@ -37,6 +37,7 @@ import {
   clearGameLog,
   initialGameLog,
   recordGameEvent,
+  removeChatReactions,
   setChatReaction,
 } from "./game-log";
 import type { GameLogState } from "./game-log";
@@ -896,6 +897,7 @@ export const removePlayer = (
   }
 
   state.players.splice(index, 1);
+  removeChatReactions(state, playerId);
 
   const tableCards =
     state.phase === "lobby" ? state.discard : state.evictedCards;
