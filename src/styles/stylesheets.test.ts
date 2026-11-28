@@ -1,6 +1,3 @@
-// oxlint-disable-next-line landmines-style/no-comments -- Fontless reads font files through Node, not jsdom.
-// @vitest-environment node
-
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 

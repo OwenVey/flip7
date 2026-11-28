@@ -2,9 +2,10 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import solid from "@solidjs/vite-plugin";
 import { fileRoutes } from "filesystem-routing/vite";
 import { fontless } from "fontless";
+import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
-import { defineConfig } from "vitest/config";
 
+import { cssOptions } from "./css.config.ts";
 import { fontlessOptions } from "./fonts.config.ts";
 import { pwaOptions } from "./pwa.config.ts";
 
@@ -22,24 +23,12 @@ export default defineConfig({
     fontless(fontlessOptions),
     VitePWA(pwaOptions),
   ],
-  css: {
-    transformer: "lightningcss",
-    lightningcss: {
-      drafts: { customMedia: true },
-      targets: {},
-    },
-  },
+  css: cssOptions,
   optimizeDeps: {
     exclude: ["@ui-sdk/core"],
   },
   server: {
     port: 3000,
-  },
-  test: {
-    environment: "jsdom",
-    globals: false,
-    setupFiles: ["./vitest-setup.ts"],
-    isolate: false,
   },
   build: {
     target: "esnext",

@@ -8,7 +8,7 @@
  * Breakpoints: three sizes, each defined once. --sm and --lg are Tailwind's
  * widths; --short is a phone on its side. Build other queries from them, such
  * as "not (--sm)" or "(--lg) and (not (--short))", instead of writing a size in
- * a media query. Lightning CSS replaces these at build time (vite.config.ts),
+ * a media query. Lightning CSS replaces these at build time (css.config.ts),
  * and breakpoints.test.ts checks them.
  */
 @custom-media --sm (width >= 40rem);

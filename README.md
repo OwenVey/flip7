@@ -83,7 +83,9 @@ Open [localhost:3000](http://localhost:3000), create a room, and copy its link.
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Starts the local app and Worker |
-| `pnpm test --run` | Runs the Vitest suite once. Use `pnpm test` for watch mode |
+| `pnpm test --run` | Runs the Node and jsdom suites once. Use `pnpm test` for watch mode |
+| `pnpm test:agent <path>` | Runs focused tests with compact failure output |
+| `pnpm test:browser` | Runs native Chromium component tests. First run `pnpm exec playwright install --only-shell chromium` |
 | `pnpm check` | Checks lint and formatting with Ultracite |
 | `pnpm fix` | Applies Ultracite fixes |
 | `pnpm typecheck` | Regenerates Worker types and checks both TypeScript projects |
@@ -107,7 +109,7 @@ pnpm deploy
 
 ## Contributing
 
-Report bugs and propose changes in [GitHub Issues](https://github.com/OwenVey/flip7/issues). For player-facing bugs, include the steps to reproduce and what you expected to happen. Before opening a pull request, run `pnpm check`, `pnpm typecheck`, and `pnpm test --run`. Installing dependencies also sets up the Lefthook pre-commit hook, which formats and fixes supported staged files.
+Report bugs and propose changes in [GitHub Issues](https://github.com/OwenVey/flip7/issues). For player-facing bugs, include the steps to reproduce and what you expected to happen. Before opening a pull request, run `pnpm check`, `pnpm typecheck`, and the relevant commands in the [test workflow](docs/agents/testing.md). Installing dependencies also sets up the Lefthook pre-commit hook, which formats and fixes supported staged files.
 
 ## License
 
