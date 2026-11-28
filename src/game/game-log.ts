@@ -7,9 +7,15 @@ import { clipText } from "./text";
 
 /** The most log entries a Room keeps within a game. */
 export const LOG_LIMIT = 1000;
+
+/** UTF-8 JSON bytes for retained entries and reactions, including container overhead. */
+export const LOG_BYTE_LIMIT = 256 * 1024;
 export const CHAT_TEXT_LIMIT = { graphemes: 200, units: 6400 } as const;
 export const CHAT_MAX_LENGTH = CHAT_TEXT_LIMIT.graphemes;
 const WHITESPACE = /\s+/gu;
+const encoder = new TextEncoder();
+const entryBytes = new WeakMap<LogEntry, number>();
+const reactionBucketBytes = new WeakMap<Map<string, ReactionEmoji>, number>();
 
 export interface LogEntryBase {
   /** Epoch milliseconds. */
@@ -64,6 +70,57 @@ export const clearGameLog = (state: GameLogState) => {
   state.logClearedAt = state.logSeq;
 };
 
+const retainedBytes = (state: GameLogState, entry: LogEntry) => {
+  const cached = entryBytes.get(entry);
+  const bytes = cached ?? encoder.encode(JSON.stringify(entry)).byteLength;
+
+  if (cached === undefined) {
+    entryBytes.set(entry, bytes);
+  }
+
+  const reactions = state.chatReactions.get(entry.id);
+
+  if (!reactions) {
+    return bytes + 1;
+  }
+
+  let reactionBytes = reactionBucketBytes.get(reactions);
+
+  if (reactionBytes === undefined) {
+    reactionBytes = encoder.encode(
+      JSON.stringify({ [entry.id]: Object.fromEntries(reactions) })
+    ).byteLength;
+    reactionBucketBytes.set(reactions, reactionBytes);
+  }
+
+  return bytes + 1 + reactionBytes;
+};
+
+const trimLog = (state: GameLogState) => {
+  let bytes = "[]{}".length;
+  let kept = 0;
+
+  while (kept < LOG_LIMIT) {
+    const entry = state.log.at(-1 - kept);
+
+    if (!entry) {
+      break;
+    }
+
+    bytes += retainedBytes(state, entry);
+
+    if (bytes > LOG_BYTE_LIMIT) {
+      break;
+    }
+
+    kept += 1;
+  }
+
+  for (const removed of state.log.splice(0, state.log.length - kept)) {
+    state.chatReactions.delete(removed.id);
+  }
+};
+
 const record = (
   state: LogContext,
   entry: Pick<ChatEntry, "from" | "text"> | Pick<EventEntry, "event">
@@ -77,11 +134,7 @@ const record = (
     round: state.round,
   });
 
-  if (state.log.length > LOG_LIMIT) {
-    for (const removed of state.log.splice(0, state.log.length - LOG_LIMIT)) {
-      state.chatReactions.delete(removed.id);
-    }
-  }
+  trimLog(state);
 };
 
 /** Records a game event in the log. */
@@ -122,4 +175,24 @@ export const setChatReaction = (
   }
 
   setReaction(state.chatReactions, messageId, playerId, emoji);
+  const reactions = state.chatReactions.get(messageId);
+
+  if (reactions) {
+    reactionBucketBytes.delete(reactions);
+  }
+
+  trimLog(state);
+};
+
+/** An evicted player can no longer change or keep reactions in the Room. */
+export const removeChatReactions = (state: GameLogState, playerId: string) => {
+  for (const [messageId, byPlayer] of state.chatReactions) {
+    if (byPlayer.delete(playerId)) {
+      reactionBucketBytes.delete(byPlayer);
+    }
+
+    if (byPlayer.size === 0) {
+      state.chatReactions.delete(messageId);
+    }
+  }
 };

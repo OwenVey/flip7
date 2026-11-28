@@ -195,6 +195,7 @@ const listUpdateSchema = <EntrySchema extends v.GenericSchema>(
   v.object({
     after: v.nullable(nonNegativeInteger),
     entries: v.array(entry),
+    first: v.pipe(nonNegativeInteger, v.minValue(1)),
     seq: nonNegativeInteger,
   });
 

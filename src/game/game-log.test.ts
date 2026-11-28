@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import { toReactionsView } from "./chat-reactions";
 import { GameError } from "./game-error";
 import {
   appendChat,
   CHAT_MAX_LENGTH,
   clearGameLog,
   initialGameLog,
+  LOG_BYTE_LIMIT,
   LOG_LIMIT,
   recordGameEvent,
   setChatReaction,
@@ -124,5 +126,63 @@ describe("Chat & Log", () => {
     expect(state.chatReactions).toStrictEqual(
       new Map([[retainedId, new Map([[ana.id, "🎉"]])]])
     );
+  });
+
+  it("keeps a consecutive suffix within the combined UTF-8 budget", () => {
+    const state = makeLog();
+    const text = `界${"\u0301".repeat(31)}`.repeat(CHAT_MAX_LENGTH);
+
+    appendChat(state, ana, "oldest");
+    const oldestId = state.logSeq;
+    setChatReaction(state, ben.id, oldestId, "🎉");
+
+    for (let count = 0; count < 30; count += 1) {
+      appendChat(state, ana, text);
+      setChatReaction(state, ben.id, state.logSeq, "❤️");
+    }
+
+    const encoder = new TextEncoder();
+    const reactions = toReactionsView(state.chatReactions);
+
+    const combined = encoder.encode(
+      JSON.stringify(state.log) + JSON.stringify(reactions)
+    ).byteLength;
+
+    expect(combined).toBeLessThanOrEqual(LOG_BYTE_LIMIT);
+    expect(combined + encoder.encode(text).byteLength).toBeGreaterThan(
+      LOG_BYTE_LIMIT
+    );
+    expect(Object.keys(reactions).map(Number)).toStrictEqual(
+      state.log.map(({ id }) => id)
+    );
+    expect(state.log.map(({ id }) => id)).toStrictEqual(
+      Array.from(
+        { length: state.log.length },
+        (_, index) => state.logSeq - state.log.length + 1 + index
+      )
+    );
+    expect(state).toMatchObject({ logClearedAt: 0, logSeq: 31 });
+  });
+
+  it("trims entries when reactions alone push history over budget", () => {
+    const state = makeLog();
+    const text = `界${"\u0301".repeat(31)}`.repeat(CHAT_MAX_LENGTH);
+
+    for (let count = 0; count < 20; count += 1) {
+      appendChat(state, ana, text);
+    }
+
+    expect(state.log[0]?.id).toBe(1);
+    setChatReaction(state, ana.id, 1, "👍");
+
+    for (let count = 0; count < 16; count += 1) {
+      const playerId = `12345678-1234-4123-8123-${String(count).padStart(12, "0")}`;
+      setChatReaction(state, playerId, 20, "❤️");
+    }
+
+    expect(state).toMatchObject({ logClearedAt: 0, logSeq: 20 });
+    expect(state.log[0]?.id).toBe(2);
+    expect(state.chatReactions.has(1)).toBeFalsy();
+    expect(state.chatReactions.get(20)?.size).toBe(16);
   });
 });
