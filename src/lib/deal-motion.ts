@@ -78,11 +78,17 @@ export const createDealMotion: (
 
       to.dataset.incoming = "";
 
-      if (header) {
-        openSlot(to, header, signal);
-      }
+      const clearIncoming = () => {
+        delete to.dataset.incoming;
+      };
+
+      signal.addEventListener("abort", clearIncoming, { once: true });
 
       try {
+        if (header) {
+          openSlot(to, header, signal);
+        }
+
         await flyCard({
           duration,
           emphasize: step.from === "choice" || step.from === "held",
@@ -97,7 +103,11 @@ export const createDealMotion: (
           to.dataset.flown = "";
         }
       } finally {
-        delete to.dataset.incoming;
+        signal.removeEventListener("abort", clearIncoming);
+
+        if (!signal.aborted) {
+          clearIncoming();
+        }
       }
     };
   },
@@ -117,7 +127,10 @@ export const createDealMotion: (
 
       if (card) {
         await absorbCard(card, discardDuration, signal);
-        pop(card.closest(".flip-run") ?? undefined, 1.12);
+
+        if (!signal.aborted) {
+          pop(card.closest(".flip-run") ?? undefined, 1.12);
+        }
       }
 
       return;

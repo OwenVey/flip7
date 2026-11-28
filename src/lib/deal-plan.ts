@@ -421,18 +421,25 @@ export const dealFrame = (
 
   const seats = new Map(
     current.players.map((player) => {
-      const earlier = newRound ? undefined : before.get(player.id);
+      const earlier = before.get(player.id);
+      const priorGame = current.games === previous.games ? earlier : undefined;
 
-      const base = earlier
-        ? { ...earlier, connected: player.connected }
-        : {
-            ...player,
-            status: waiting.has(player.id) ? "active" : player.status,
-          };
+      const base =
+        !newRound && earlier
+          ? { ...earlier, connected: player.connected }
+          : {
+              ...player,
+              lastRound: newRound
+                ? (priorGame?.lastRound ?? null)
+                : player.lastRound,
+              score: newRound ? (priorGame?.score ?? 0) : player.score,
+              status:
+                newRound || waiting.has(player.id) ? "active" : player.status,
+            };
 
       const seat: Seat = {
-        bustCard: earlier?.bustCard ?? null,
-        hand: earlier ? [...earlier.hand] : [],
+        bustCard: newRound ? null : (earlier?.bustCard ?? null),
+        hand: !newRound && earlier ? [...earlier.hand] : [],
         player: base,
       };
 
@@ -463,6 +470,7 @@ export const dealFrame = (
       current.deckCount +
       remaining.filter((step) => step.from === "deck").length,
     held: frame.held,
+    phase: newRound ? "playing" : previous.phase,
     players: [...seats.values()].map(({ player, hand, bustCard }) => ({
       ...player,
       bustCard,

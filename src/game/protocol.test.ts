@@ -78,8 +78,8 @@ describe(roundStarted, () => {
   it("is true when the host plays again straight from game over", () => {
     expect(
       roundStarted(
-        view({ phase: "gameOver", round: 1 }),
-        view({ phase: "playing", round: 1 })
+        view({ games: 1, phase: "gameOver", round: 1 }),
+        view({ games: 2, phase: "playing", round: 1 })
       )
     ).toBeTruthy();
   });

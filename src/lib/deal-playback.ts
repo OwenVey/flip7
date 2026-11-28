@@ -60,6 +60,14 @@ interface PlaybackInput {
   room: RoomView;
 }
 
+const rejoinedInNewGame = (
+  previous: PlaybackInput | null,
+  next: PlaybackInput
+) =>
+  previous !== null &&
+  previous.syncId !== next.syncId &&
+  previous.room.games !== next.room.games;
+
 interface Frame {
   dealing: boolean;
   incomingCardId: number | null;
@@ -409,7 +417,7 @@ export const createDealPlayback = (
   };
 
   const playTransition = async (transition: Transition) => {
-    const { beats, previous, signal, steps } = transition;
+    const { beats, current, previous, signal, steps } = transition;
     show({ dealing: true, moment: null });
 
     if (beats.newRound) {
@@ -422,6 +430,10 @@ export const createDealPlayback = (
       if (signal.aborted) {
         return;
       }
+    }
+
+    if (beats.newRound) {
+      show({ room: dealFrame(previous, current, steps, 0) });
     }
 
     if (beats.reshuffle) {
@@ -540,6 +552,10 @@ export const createDealPlayback = (
         sounds,
         outcome
       );
+
+      if (caughtUp || signal.aborted) {
+        return;
+      }
     }
   };
 
@@ -557,6 +573,22 @@ export const createDealPlayback = (
     frame = emptyFrame;
   };
 
+  const catchUp = (room: RoomView) => {
+    stopRun();
+    settled = room;
+    show({ ...emptyFrame, room });
+  };
+
+  const play = async (controller: AbortController) => {
+    try {
+      await drain(controller.signal);
+    } catch {
+      if (run === controller && latest) {
+        catchUp(latest.room);
+      }
+    }
+  };
+
   return {
     dispose: reset,
     syncMotion: () => {
@@ -564,9 +596,7 @@ export const createDealPlayback = (
         return;
       }
 
-      stopRun();
-      settled = latest.room;
-      show({ ...emptyFrame, room: settled });
+      catchUp(latest.room);
     },
     update: (next: PlaybackInput | null) => {
       if (!next) {
@@ -589,6 +619,12 @@ export const createDealPlayback = (
       const previous = latest;
       latest = next;
       const live = previous?.syncId === next.syncId && next.hapticsVisible;
+
+      if (rejoinedInNewGame(previous, next)) {
+        catchUp(next.room);
+
+        return;
+      }
 
       if (previous?.room === next.room) {
         if (previous.canAct !== next.canAct && run === null) {
@@ -614,7 +650,7 @@ export const createDealPlayback = (
 
       if (!run) {
         run = new AbortController();
-        void drain(run.signal);
+        void play(run);
       }
     },
   };

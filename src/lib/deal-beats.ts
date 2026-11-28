@@ -324,6 +324,7 @@ const flipThreeHaptic = (
 };
 
 const reshuffled = (previous: RoomView, current: RoomView) =>
+  current.games === previous.games &&
   current.round === previous.round &&
   current.deckCount > previous.deckCount &&
   current.discardCount < previous.discardCount;

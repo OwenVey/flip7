@@ -31,6 +31,7 @@ import { turnYieldsToOutcome } from "./room-haptics";
 import type { RoomHapticCue } from "./room-haptics";
 import { createRoomTable } from "./room-table";
 import type { RoomTablePage } from "./room-table";
+import { tablePrompt } from "./table-prompt";
 
 const freeze = { id: 1003, kind: "freeze" } as const;
 const number = { id: 1004, kind: "number", value: 7 } as const;
@@ -56,7 +57,11 @@ const wait = async (ms: number, signal: AbortSignal) => {
 const playback = (
   animate = true,
   playerId = "a",
-  delays: { landMs?: number; reshuffleMs?: number } = {}
+  options: {
+    firstFlight?: (signal: AbortSignal) => Promise<void>;
+    landMs?: number;
+    reshuffleMs?: number;
+  } = {}
 ) => {
   let motionEnabled = animate;
   let reshuffles = 0;
@@ -72,15 +77,22 @@ const playback = (
     captureFlight: (step, duration) => async (signal) => {
       flights.push({ cardId: step.card.id, duration });
       steps.push(step);
+
+      if (steps.length === 1 && options.firstFlight) {
+        await options.firstFlight(signal);
+
+        return;
+      }
+
       await wait(duration, signal);
     },
     land: async (step, _discardDuration, signal) => {
       lands.push(step.card.id);
-      await wait(delays.landMs ?? 0, signal);
+      await wait(options.landMs ?? 0, signal);
     },
     reshuffle: async (signal) => {
       reshuffles += 1;
-      await wait(delays.reshuffleMs ?? 0, signal);
+      await wait(options.reshuffleMs ?? 0, signal);
     },
     sweep: async () => {},
   };
@@ -583,6 +595,133 @@ describe(createRoomTable, () => {
     ]);
   });
 
+  it("recovers to the latest Move when a flight rejects with a Room update queued", async () => {
+    const game = gameAtFirstTurn();
+    const flight = Promise.withResolvers<undefined>();
+    let aborted = false;
+
+    const table = playback(true, "b", {
+      firstFlight: async (signal) => {
+        signal.addEventListener(
+          "abort",
+          () => {
+            aborted = true;
+          },
+          { once: true }
+        );
+
+        await flight.promise;
+      },
+    });
+
+    await table.show(view(game));
+    game.deck = [freeze, number];
+    hit(game, "a", random);
+    await table.show(view(game), false);
+    hit(game, "b", random);
+    const latest = view(game);
+    await table.show(latest);
+    expect(table.shown).toMatchObject({
+      actionsDisabled: true,
+      dealing: true,
+      step: { card: number },
+    });
+
+    flight.reject(new Error("Flight failed"));
+    await vi.runAllTimersAsync();
+    expect({ ...table.shown, aborted }).toMatchObject({
+      aborted: true,
+      actionsDisabled: false,
+      dealing: false,
+      moment: null,
+      myMove: true,
+      room: latest,
+      roundPoints: new Map([
+        ["a", 12],
+        ["b", 3],
+      ]),
+      step: null,
+    });
+    expect([table.cues, table.haptics, table.readinessAtTurnCue]).toStrictEqual(
+      [["turn"], ["turn"], [true]]
+    );
+
+    choose(game, "b", "a", random);
+    const afterChoice = view(game);
+    await table.show(afterChoice);
+    expect(table.shown).toMatchObject({
+      actionsDisabled: true,
+      step: { card: freeze, from: "choice" },
+    });
+    await vi.runAllTimersAsync();
+    expect({ ...table.shown, flights: table.flights }).toMatchObject({
+      actionsDisabled: false,
+      dealing: false,
+      flights: [{ cardId: number.id }, { cardId: freeze.id }],
+      room: afterChoice,
+    });
+  });
+
+  it("clears swept hands before a reshuffle can deal the same cards back", async () => {
+    const game = gameAtFirstTurn();
+    const table = playback(true, "a", { reshuffleMs: 50 });
+    stay(game, "a", random);
+    stay(game, "b", random);
+    const before = view(game);
+    await table.show(before);
+
+    game.discard = [];
+    nextRound(game, "a", random);
+    const after = view(game);
+    expect(after.players.map(({ hand }) => hand)).toStrictEqual(
+      before.players.map(({ hand }) => hand)
+    );
+    await table.show(after);
+    expect(table.shown.room?.players.map(({ hand }) => hand)).toStrictEqual([
+      [],
+      [],
+    ]);
+    await vi.runAllTimersAsync();
+    expect(table.shown.room).toStrictEqual(after);
+  });
+
+  it.each([0, 199])(
+    "holds the end headline until the opening card lands with %i points banked",
+    async (score) => {
+      const game = gameAtFirstTurn();
+      stay(game, "a", random);
+      stay(game, "b", random);
+
+      for (const player of game.players) {
+        player.hand = [];
+        player.score = score;
+      }
+
+      game.deck = [number];
+      game.discard = [];
+      const table = playback();
+      await table.show(view(game));
+
+      nextRound(game, "a", random);
+      const after = view(game);
+      const phase = score === 0 ? "roundOver" : "gameOver";
+      expect(after.phase).toBe(phase);
+      await table.show(after);
+      await vi.advanceTimersByTimeAsync(1);
+
+      const headline = () =>
+        table.shown.room && tablePrompt(table.shown.room, "a", table.shown).bar;
+
+      expect(headline()?.headline).toBe("Dealing to Ben…");
+
+      await vi.runAllTimersAsync();
+      expect(table.shown.room?.phase).toBe(phase);
+      expect(headline()?.headline).toBe(
+        score === 0 ? "Ben takes the lead" : "Ben wins!"
+      );
+    }
+  );
+
   it("catches up to a queued choice when motion is disabled mid-flight", async () => {
     const game = gameAtFirstTurn();
     const table = playback(true, "b");
@@ -622,9 +761,16 @@ describe(createRoomTable, () => {
     });
   });
 
-  it("resumes playback for a new update without reviving the canceled run", async () => {
+  it("keeps the new playback running when a canceled flight rejects late", async () => {
     const game = gameAtFirstTurn();
-    const table = playback(true, "b");
+    const flight = Promise.withResolvers<undefined>();
+
+    const table = playback(true, "b", {
+      firstFlight: async () => {
+        await flight.promise;
+      },
+    });
+
     await table.show(view(game));
     game.deck = [freeze, number];
     hit(game, "a", random);
@@ -643,6 +789,7 @@ describe(createRoomTable, () => {
     const choice = view(game);
     await table.show(choice);
 
+    flight.reject(new Error("Canceled flight failed"));
     await vi.advanceTimersByTimeAsync(1);
     expect(table.shown).toMatchObject({
       actionsDisabled: true,
@@ -1417,6 +1564,45 @@ describe("Deal playback from history sent as new entries", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("snaps to the new game when reconnecting into the same round number", async () => {
+    const game = gameAtFirstTurn();
+    const table = playback();
+    const browser = browserCopy();
+
+    for (const player of game.players) {
+      player.score = 199;
+    }
+
+    const before = browser.receive(toStateMessage("ABCDE", game));
+    await table.show(before);
+
+    game.deck = [number];
+    hit(game, "a", random);
+    stay(game, "b", random);
+    stay(game, "a", random);
+    expect(game.phase).toBe("gameOver");
+    startGame(game, "a", random);
+    browser.reconnect();
+    const after = browser.receive(toStateMessage("ABCDE", game));
+    expect(after.round).toBe(before.round);
+
+    await table.show(after, true, 2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect({
+      cues: table.cues,
+      dealing: table.shown.dealing,
+      flights: table.flights,
+      haptics: table.haptics,
+      room: table.shown.room,
+    }).toStrictEqual({
+      cues: ["turn"],
+      dealing: false,
+      flights: [],
+      haptics: [],
+      room: after,
+    });
   });
 
   it("plays the same deals as full history across a reconnect, new rounds and a new game", async () => {

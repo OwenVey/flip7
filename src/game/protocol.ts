@@ -98,6 +98,7 @@ export interface RoomView
       | "dealHistory"
       | "dealSeq"
       | "drawSeq"
+      | "games"
       | "hostId"
       | "log"
       | "phase"
@@ -122,7 +123,7 @@ export interface RoomView
 export const roundStarted = (previous: RoomView, current: RoomView) =>
   current.phase !== "lobby" &&
   (previous.phase === "lobby" ||
-    (previous.phase === "gameOver" && current.phase !== "gameOver") ||
+    current.games !== previous.games ||
     current.round !== previous.round);
 
 /** The parts of the room view that are sent as new entries rather than in full. */
@@ -402,6 +403,7 @@ const StateMessageSchema = v.looseObject({
     code: v.string(),
     dealSeq: nonNegativeInteger,
     drawSeq: nonNegativeInteger,
+    games: nonNegativeInteger,
     hostId: v.nullable(v.string()),
     phase: v.picklist(PHASES),
     players: v.array(
@@ -486,6 +488,7 @@ export const toRoomView = (
     dealHistory: state.dealHistory,
     dealSeq: state.dealSeq,
     drawSeq: state.drawSeq,
+    games: state.games,
     flips,
     held,
     hostId: state.hostId,

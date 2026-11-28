@@ -15,6 +15,7 @@ export const room = (overrides: Partial<RoomView> = {}) => {
     drawSeq: 0,
     dealHistory: [],
     flips: [],
+    games: 1,
     held: [],
     hostId: "a",
     log: [

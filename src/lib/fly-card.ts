@@ -119,12 +119,37 @@ const settle = async (
       ),
       promise,
     ]);
-  } catch {
+  } catch (error) {
     cancel();
+
+    if (!signal.aborted) {
+      throw error;
+    }
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", cancel);
   }
+};
+
+const animateLeaving = (
+  card: Element,
+  keyframes: Keyframe[],
+  options: KeyframeAnimationOptions,
+  signal: AbortSignal
+) => {
+  const animation = card.animate(keyframes, { ...options, fill: "forwards" });
+  signal.addEventListener(
+    "abort",
+    () => {
+      animation.cancel();
+    },
+    { once: true }
+  );
+  void animation.finished.catch(() => {
+    animation.cancel();
+  });
+
+  return animation;
 };
 
 const moved = (from: DOMRect, to: DOMRect) =>
@@ -395,6 +420,21 @@ const closeSlots = (
 
   for (const { card, originLeft, originTop, rect, width } of spots) {
     cancelSlotSlide(card);
+    const { left, margin, position, top, width: oldWidth } = card.style;
+    signal.addEventListener(
+      "abort",
+      () => {
+        delete card.dataset.leaving;
+        Object.assign(card.style, {
+          left,
+          margin,
+          position,
+          top,
+          width: oldWidth,
+        });
+      },
+      { once: true }
+    );
     card.dataset.leaving = "";
     Object.assign(card.style, {
       left: `${rect.left - originLeft}px`,
@@ -425,7 +465,8 @@ export const discardCards = async (
   }
 
   const lifts = cards.map((card) =>
-    card.animate(
+    animateLeaving(
+      card,
       [
         { opacity: 1, transform: "none" },
         {
@@ -438,7 +479,8 @@ export const discardCards = async (
           transform: "translateY(-1.25rem) rotate(-10deg) scale(0.85)",
         },
       ],
-      { duration, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" }
+      { duration, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+      signal
     )
   );
 
@@ -455,13 +497,15 @@ export const absorbCard = async (
 ) => {
   await settle(
     [
-      card.animate(
+      animateLeaving(
+        card,
         [
           { opacity: 1, scale: "1" },
           { offset: 0.4, opacity: 1, scale: "0.8" },
           { opacity: 0, scale: "0.35" },
         ],
-        { duration, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" }
+        { duration, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+        signal
       ),
     ],
     duration,
@@ -513,7 +557,8 @@ export const sweepCards = async (
   const animations = cards.map((card, index) => {
     const start = centre(card.getBoundingClientRect());
 
-    return card.animate(
+    return animateLeaving(
+      card,
       [
         { opacity: 1, transform: "none" },
         {
@@ -530,8 +575,8 @@ export const sweepCards = async (
         delay: index * step,
         duration: SWEEP_MS,
         easing: "cubic-bezier(0.77, 0, 0.175, 1)",
-        fill: "forwards",
-      }
+      },
+      signal
     );
   });
 
