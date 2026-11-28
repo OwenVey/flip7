@@ -197,6 +197,56 @@ const playback = (
   };
 };
 
+const stalledFirstFlight = () => {
+  const { promise, reject } = Promise.withResolvers<undefined>();
+  let aborted = false;
+
+  return {
+    get aborted() {
+      return aborted;
+    },
+    firstFlight: async (signal: AbortSignal) => {
+      signal.addEventListener(
+        "abort",
+        () => {
+          aborted = true;
+        },
+        { once: true }
+      );
+      await promise;
+    },
+    reject,
+  };
+};
+
+const failFlight = async (
+  flight: ReturnType<typeof stalledFirstFlight>,
+  error: Error
+) => {
+  const logged = vi.spyOn(console, "error");
+  flight.reject(error);
+  await vi.runAllTimersAsync();
+  const logs = [...logged.mock.calls];
+  logged.mockRestore();
+
+  return logs;
+};
+
+const queueFreezeChoice = async (
+  game: GameState,
+  table: ReturnType<typeof playback>
+) => {
+  await table.show(view(game));
+  game.deck = [freeze, number];
+  hit(game, "a", random);
+  await table.show(view(game), false);
+  hit(game, "b", random);
+  const choice = view(game);
+  await table.show(choice);
+
+  return choice;
+};
+
 describe(createRoomTable, () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -597,43 +647,18 @@ describe(createRoomTable, () => {
 
   it("recovers to the latest Move when a flight rejects with a Room update queued", async () => {
     const game = gameAtFirstTurn();
-    const flight = Promise.withResolvers<undefined>();
-    let aborted = false;
-
-    const table = playback(true, "b", {
-      firstFlight: async (signal) => {
-        signal.addEventListener(
-          "abort",
-          () => {
-            aborted = true;
-          },
-          { once: true }
-        );
-
-        await flight.promise;
-      },
-    });
-
-    await table.show(view(game));
-    game.deck = [freeze, number];
-    hit(game, "a", random);
-    await table.show(view(game), false);
-    hit(game, "b", random);
-    const latest = view(game);
-    await table.show(latest);
+    const flight = stalledFirstFlight();
+    const table = playback(true, "b", flight);
+    const latest = await queueFreezeChoice(game, table);
     expect(table.shown).toMatchObject({
       actionsDisabled: true,
       dealing: true,
       step: { card: number },
     });
 
-    const logged = vi.spyOn(console, "error");
     const failure = new Error("Flight failed");
-    flight.reject(failure);
-    await vi.runAllTimersAsync();
-    const logs = logged.mock.calls;
-    logged.mockRestore();
-    expect({ ...table.shown, aborted, logs }).toMatchObject({
+    const logs = await failFlight(flight, failure);
+    expect({ ...table.shown, aborted: flight.aborted, logs }).toMatchObject({
       aborted: true,
       logs: [["Deal playback failed; showing the latest Room.", failure]],
       actionsDisabled: false,
@@ -671,20 +696,9 @@ describe(createRoomTable, () => {
     "ignores a flight that rejects after the viewer %s",
     async (exit) => {
       const game = gameAtFirstTurn();
-      const flight = Promise.withResolvers<undefined>();
-
-      const table = playback(true, "b", {
-        firstFlight: async () => {
-          await flight.promise;
-        },
-      });
-
-      await table.show(view(game));
-      game.deck = [freeze, number];
-      hit(game, "a", random);
-      await table.show(view(game), false);
-      hit(game, "b", random);
-      await table.show(view(game));
+      const flight = stalledFirstFlight();
+      const table = playback(true, "b", flight);
+      await queueFreezeChoice(game, table);
 
       if (exit === "leaves") {
         await table.leave();
@@ -694,14 +708,10 @@ describe(createRoomTable, () => {
 
       const exited = table.shown;
       const cues = [...table.cues];
-      const logged = vi.spyOn(console, "error");
-      flight.reject(new Error("Flight failed"));
-      await vi.runAllTimersAsync();
-      const calls = logged.mock.calls.length;
-      logged.mockRestore();
+      const logs = await failFlight(flight, new Error("Flight failed"));
 
-      expect({ calls, cues: table.cues, shown: table.shown }).toStrictEqual({
-        calls: 0,
+      expect({ cues: table.cues, logs, shown: table.shown }).toStrictEqual({
+        logs: [],
         cues,
         shown: exited,
       });
@@ -809,13 +819,8 @@ describe(createRoomTable, () => {
 
   it("keeps the new playback running when a canceled flight rejects late", async () => {
     const game = gameAtFirstTurn();
-    const flight = Promise.withResolvers<undefined>();
-
-    const table = playback(true, "b", {
-      firstFlight: async () => {
-        await flight.promise;
-      },
-    });
+    const flight = stalledFirstFlight();
+    const table = playback(true, "b", flight);
 
     await table.show(view(game));
     game.deck = [freeze, number];
