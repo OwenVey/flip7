@@ -8,7 +8,11 @@ export const AVATAR_KEY = "flip7:avatar";
 
 const TOKEN_PREFIX = "flip7:token:";
 const RECENT_KEY = "flip7:recent";
-const RECENT_LIMIT = 5;
+
+/** How many Recent Rooms the home page shows. */
+export const RECENT_LIMIT = 5;
+
+const SAVED_LIMIT = 50;
 
 export const tokenKey = (code: string) => `${TOKEN_PREFIX}${code}`;
 
@@ -37,7 +41,7 @@ const writeTimes = (storage: ItemStorage, times: Record<string, number>) => {
   storage.setItem(RECENT_KEY, JSON.stringify(times));
 };
 
-/** Rooms with a saved rejoin token and join time, most recently joined first. */
+/** Every room with a saved rejoin token and join time, most recently joined first. */
 export const readRecentRooms = (storage: ItemStorage) =>
   Object.entries(readTimes(storage))
     .flatMap(([code, joinedAt]) =>
@@ -46,15 +50,23 @@ export const readRecentRooms = (storage: ItemStorage) =>
         ? [{ code, joinedAt } satisfies RecentRoom]
         : []
     )
-    .toSorted((a, b) => b.joinedAt - a.joinedAt)
-    .slice(0, RECENT_LIMIT);
+    .toSorted((a, b) => b.joinedAt - a.joinedAt);
 
 export const rememberRoom = (
   storage: ItemStorage,
   code: string,
   now: number
 ) => {
-  writeTimes(storage, { ...readTimes(storage), [code]: now });
+  const newestFirst = Object.entries({
+    ...readTimes(storage),
+    [code]: now,
+  }).toSorted(([, a], [, b]) => b - a);
+
+  for (const [dropped] of newestFirst.slice(SAVED_LIMIT)) {
+    storage.removeItem(tokenKey(dropped));
+  }
+
+  writeTimes(storage, Object.fromEntries(newestFirst.slice(0, SAVED_LIMIT)));
 };
 
 /** Drops the room's join time and rejoin token, for a room that is gone or a seat that was lost. */

@@ -35,6 +35,7 @@ const FRESH_PARAM = "fresh";
 
 export const createRoomConnection = (code: string) => {
   const profileStorage = browserStorage(() => localStorage);
+  const tabStorage = browserStorage(() => sessionStorage);
 
   const [savedName, setSavedName] = makePersisted(
     createSignal("", { ownedWrite: true }),
@@ -60,9 +61,7 @@ export const createRoomConnection = (code: string) => {
     import.meta.env.DEV &&
     new URLSearchParams(globalThis.location?.search).has(FRESH_PARAM);
 
-  const tokenStorage = fresh
-    ? browserStorage(() => sessionStorage)
-    : profileStorage;
+  const tokenStorage = fresh ? tabStorage : profileStorage;
 
   const roomTokenKey = tokenKey(code);
   const savedToken = tokenStorage.getItem(roomTokenKey);
@@ -74,7 +73,7 @@ export const createRoomConnection = (code: string) => {
       deserialize: (data) => data === "watch",
       name: `flip7:watch:${code}`,
       serialize: (watching) => (watching ? "watch" : ""),
-      storage: browserStorage(() => sessionStorage),
+      storage: tabStorage,
     }
   );
 

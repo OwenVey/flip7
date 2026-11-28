@@ -17,7 +17,7 @@ const Home = () => (
 
 const Example = () => <h1>Example route</h1>;
 
-const failingRoute = (failure: "load" | "render") => {
+const failingRoute = (failure: (typeof failures)[number]) => {
   let failed = true;
 
   const Page = () => {
@@ -100,4 +100,27 @@ describe(RouteContent, () => {
       expect(history.get()).toBe("/");
     }
   );
+
+  it("offers no way home when the home route itself fails", async () => {
+    const { load } = failingRoute("render");
+    const history = memoryHistory("/");
+
+    const Router = createRouter({
+      history,
+      routes: fileRoutes([
+        { $component: { import: load, src: "/" }, path: "/" },
+      ]),
+    });
+
+    render(() => (
+      <Router>
+        {(props) => <RouteContent home="/">{props.children}</RouteContent>}
+      </Router>
+    ));
+
+    await screen.findByRole("heading", { name: "Something went wrong" });
+    expect(
+      screen.queryByRole("link", { name: "Back to home" })
+    ).not.toBeInTheDocument();
+  });
 });

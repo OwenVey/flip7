@@ -1,9 +1,15 @@
 export type ItemStorage = Pick<Storage, "getItem" | "removeItem" | "setItem">;
 
-export const browserStorage = (pick: () => Storage) => {
+/**
+ * Wraps browser storage so a refusal never breaks the page. Reading
+ * `localStorage` or `sessionStorage` can throw (blocked site data, some
+ * private windows), and writes can throw when storage is full, so each
+ * operation reads `null` or does nothing instead.
+ */
+export const browserStorage = (getStorage: () => Storage) => {
   const access = <T>(operation: (storage: Storage) => T) => {
     try {
-      return operation(pick());
+      return operation(getStorage());
     } catch {
       return null;
     }
