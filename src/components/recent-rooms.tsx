@@ -3,12 +3,12 @@ import { useNavigate } from "@solidjs/router";
 import { Button } from "@ui-sdk/solid/button";
 import { createSignal, For, onSettled, Show } from "solid-js";
 
+import { browserStorage } from "../lib/browser-storage";
+import type { ItemStorage } from "../lib/browser-storage";
 import { forgetRoom, readRecentRooms } from "../lib/recent-rooms";
 import type { RecentRoom } from "../lib/recent-rooms";
 import { roomExists } from "../lib/room-functions";
 import { paths } from "../router";
-
-const SHOWN_ROOMS = 3;
 
 const relativeTime = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
@@ -30,16 +30,8 @@ const joinedAgo = (joinedAt: number, now: number) => {
   return relativeTime.format(-Math.floor(elapsed / size), unit);
 };
 
-const usableLocalStorage = () => {
-  try {
-    return localStorage;
-  } catch {
-    return null;
-  }
-};
-
-const rejoinableRooms = async (storage: Storage) => {
-  const saved = readRecentRooms(storage).slice(0, SHOWN_ROOMS);
+const rejoinableRooms = async (storage: ItemStorage) => {
+  const saved = readRecentRooms(storage);
 
   const checked = await Promise.all(
     saved.map(async (room) => ({
@@ -69,13 +61,7 @@ const createRecentRooms = () => {
     let disposed = false;
 
     const load = async () => {
-      const storage = usableLocalStorage();
-
-      if (storage === null) {
-        return;
-      }
-
-      const found = await rejoinableRooms(storage);
+      const found = await rejoinableRooms(browserStorage(() => localStorage));
 
       if (!disposed) {
         setRooms(found);

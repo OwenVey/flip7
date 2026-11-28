@@ -1,4 +1,4 @@
-import { makeObjectStorage, makePersisted } from "@solid-primitives/storage";
+import { makePersisted } from "@solid-primitives/storage";
 import { PartySocket } from "partysocket";
 import { createMemo, createSignal, onSettled, untrack } from "solid-js";
 
@@ -11,6 +11,7 @@ import {
   ROOM_PARTY,
   ROOM_REMOVED_CLOSE_CODE,
 } from "../game/protocol";
+import { browserStorage } from "./browser-storage";
 import { makeSteadyHeartbeat } from "./heartbeat";
 import {
   AVATAR_KEY,
@@ -30,40 +31,18 @@ const HEARTBEAT = {
   wait: 5000,
 };
 
-const STORAGE_PROBE = "flip7:probe";
-
 const FRESH_PARAM = "fresh";
 
-const pickTokenStorage = () =>
-  import.meta.env.DEV && new URLSearchParams(location.search).has(FRESH_PARAM)
-    ? sessionStorage
-    : localStorage;
-
-// WARNING: private windows can throw on any storage access, so fall back to memory.
-const usableStorage = (pick: () => Storage) => {
-  try {
-    const storage = pick();
-    storage.setItem(STORAGE_PROBE, STORAGE_PROBE);
-    storage.removeItem(STORAGE_PROBE);
-
-    return storage;
-  } catch {
-    return makeObjectStorage({});
-  }
-};
-
-const plainText = {
-  deserialize: (data: string) => data,
-  serialize: (data: string | null) => data ?? "",
-};
-
 export const createRoomConnection = (code: string) => {
+  const profileStorage = browserStorage(() => localStorage);
+
   const [savedName, setSavedName] = makePersisted(
     createSignal("", { ownedWrite: true }),
     {
-      ...plainText,
+      deserialize: (name) => name,
       name: NAME_KEY,
-      storage: usableStorage(() => localStorage),
+      serialize: (name) => name,
+      storage: profileStorage,
     }
   );
 
@@ -73,20 +52,21 @@ export const createRoomConnection = (code: string) => {
       deserialize: parseSavedAvatar,
       name: AVATAR_KEY,
       serialize: (avatar: number | null) => String(avatar ?? ""),
-      storage: usableStorage(() => localStorage),
+      storage: profileStorage,
     }
   );
 
-  const tokenStorage = usableStorage(pickTokenStorage);
+  const fresh =
+    import.meta.env.DEV &&
+    new URLSearchParams(globalThis.location?.search).has(FRESH_PARAM);
 
-  const [token, setToken] = makePersisted(
-    createSignal<string | null>(null, { ownedWrite: true }),
-    {
-      ...plainText,
-      name: tokenKey(code),
-      storage: tokenStorage,
-    }
-  );
+  const tokenStorage = fresh
+    ? browserStorage(() => sessionStorage)
+    : profileStorage;
+
+  const roomTokenKey = tokenKey(code);
+  const savedToken = tokenStorage.getItem(roomTokenKey);
+  let token = savedToken === "" ? null : savedToken;
 
   const [watchPreference, setWatchPreference] = makePersisted(
     createSignal(false, { ownedWrite: true }),
@@ -94,7 +74,7 @@ export const createRoomConnection = (code: string) => {
       deserialize: (data) => data === "watch",
       name: `flip7:watch:${code}`,
       serialize: (watching) => (watching ? "watch" : ""),
-      storage: usableStorage(() => sessionStorage),
+      storage: browserStorage(() => sessionStorage),
     }
   );
 
@@ -137,13 +117,14 @@ export const createRoomConnection = (code: string) => {
       },
     },
     token: {
-      get: () => untrack(token),
+      get: () => token,
       set: (next) => {
-        setToken(next);
+        token = next;
 
         if (next === null) {
           forgetRoom(tokenStorage, code);
         } else {
+          tokenStorage.setItem(roomTokenKey, next);
           rememberRoom(tokenStorage, code, Date.now());
         }
       },

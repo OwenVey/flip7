@@ -44,6 +44,25 @@ describe(readRecentRooms, () => {
     expect(readRecentRooms(localStorage)).toStrictEqual([]);
   });
 
+  it("keeps the rejoin token for a room outside the five most recent rooms", () => {
+    const codes = ["ABCDE", "FGHJK", "KLMNP", "PQRST", "UVWXY", "XYZAB"];
+
+    for (const [index, code] of codes.entries()) {
+      seat(code);
+      rememberRoom(localStorage, code, index);
+    }
+
+    expect(readRecentRooms(localStorage).map(({ code }) => code)).toStrictEqual(
+      codes.slice(1).toReversed()
+    );
+    expect(localStorage.getItem(tokenKey("ABCDE"))).toBe("token-ABCDE");
+
+    forgetRoom(localStorage, "XYZAB");
+    expect(readRecentRooms(localStorage).map(({ code }) => code)).toStrictEqual(
+      codes.slice(0, -1).toReversed()
+    );
+  });
+
   it("forgets a room's join time and token together", () => {
     seat("ABCDE");
     rememberRoom(localStorage, "ABCDE", 1000);
