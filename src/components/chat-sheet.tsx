@@ -26,10 +26,8 @@ const SNAP_POINTS: SnapPoint[] = [HALF, "content"];
  * watch.
  */
 export default function ChatSheet(props: { chatLog: RoomChatLog }) {
-  const reads = () => props.chatLog.reads;
-
   const triggerLabel = () => {
-    const unread = reads().unreadChats();
+    const unread = props.chatLog.unreadChats();
 
     return unread > 0
       ? `${CHAT_AND_GAME_LOG_TITLE}, ${unread} new ${unread === 1 ? "message" : "messages"}`
@@ -66,9 +64,9 @@ export default function ChatSheet(props: { chatLog: RoomChatLog }) {
         )}
       >
         <MessageCircle size={16} aria-hidden="true" />
-        <Show when={reads().unreadChats() > 0}>
+        <Show when={props.chatLog.unreadChats() > 0}>
           <span class="unread-count" aria-hidden="true">
-            {reads().unreadChats()}
+            {props.chatLog.unreadChats()}
           </span>
         </Show>
         <span class="button-label" aria-hidden="true">
