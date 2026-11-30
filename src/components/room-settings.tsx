@@ -70,7 +70,7 @@ export default function RoomSettingsForm(props: {
               }
             }}
           >
-            <SegmentedControlIndicator followHover={props.readOnly !== true} />
+            <SegmentedControlIndicator />
             <For each={TARGET_SCORES}>
               {(score) => (
                 <SegmentedControlItem value={String(score)}>
@@ -96,7 +96,7 @@ export default function RoomSettingsForm(props: {
             }
           }}
         >
-          <SegmentedControlIndicator followHover={props.readOnly !== true} />
+          <SegmentedControlIndicator />
           <For each={BOT_SPEEDS}>
             {(speed) => (
               <SegmentedControlItem value={speed}>
