@@ -47,6 +47,7 @@ class TestSocket {
   frames: ServerMessage[] = [];
   closes: number[] = [];
   failSetState = false;
+  failClose = false;
 
   constructor(id: string) {
     this.id = id;
@@ -71,6 +72,10 @@ class TestSocket {
   }
 
   close(code: number) {
+    if (this.failClose) {
+      throw new Error("Close failed");
+    }
+
     this.closes.push(code);
     this.readyState = WebSocket.CLOSED;
   }
@@ -83,7 +88,13 @@ class TestSocket {
 interface TestContext {
   connections: Map<string, TestSocket>;
   upgrades: Request[];
-  storage: RoomStorage;
+  storage: RoomStorage & {
+    kv: {
+      delete: (key: string) => boolean;
+      list: () => Iterable<[string, true]>;
+      put: (key: string, value: true) => void;
+    };
+  };
   blockConcurrencyWhile: (run: () => Promise<void>) => void;
   getWebSocketAutoResponseTimestamp: () => null;
   setWebSocketAutoResponse: () => void;
@@ -104,10 +115,13 @@ const harness = async () => {
   let alarm: number | null = null;
   let initialized: Promise<void> | undefined;
 
+  const retired = new Map<string, true>();
+
   const storage = {
     deleteAll: async () => {
       await Promise.resolve();
       record = undefined;
+      retired.clear();
       alarm = null;
     },
     get: async (_key: string) => structuredClone(await Promise.resolve(record)),
@@ -115,13 +129,18 @@ const harness = async () => {
     put: async (_key: string, next: StoredRoom) => {
       record = await Promise.resolve(structuredClone(next));
     },
+    kv: {
+      delete: (key: string) => retired.delete(key),
+      list: () => retired,
+      put: (key: string, value: true) => retired.set(key, value),
+    },
     setAlarm: async (at: number) => {
       alarm = await Promise.resolve(at);
     },
-    transaction: async (run) => {
+    transaction: async (run: Parameters<RoomStorage["transaction"]>[0]) => {
       await run(storage);
     },
-  } satisfies RoomStorage;
+  };
 
   const ctx: TestContext = {
     blockConcurrencyWhile: (run) => {
@@ -250,24 +269,25 @@ describe(GameRoom, () => {
     expect([host.closes, visitor.closes]).toStrictEqual([[1011], [1011]]);
   });
 
-  it("settles a departure once when the retire mark can't be written", async () => {
-    const { join, message, remove, room } = await harness();
+  it("keeps a connection retired after hibernation when its attachment and close fail", async () => {
+    const { join, message, remove, room, wake } = await harness();
     vi.spyOn(console, "error").mockImplementation(() => {});
     await room().create("ABCDE");
     const host = await join("Host");
     const guest = await join("Guest");
     host.failSetState = true;
+    host.failClose = true;
 
     await room().onError(asConnection(host));
     const afterError = guest.frames.length;
-    await remove(host);
+    const hostFrames = host.frames.length;
+    await wake();
     await message(guest, { text: "Still here", type: "chat" });
 
     expect(guest.latestState()?.players[0]?.connected).toBeFalsy();
     expect(guest.frames.slice(afterError)).toHaveLength(1);
-    expect(host.frames.at(-1)).not.toMatchObject({
-      lists: { log: { entries: [{ text: "Still here" }] } },
-    });
+    expect(host.frames).toHaveLength(hostFrames);
+    await remove(host);
     expect(console.error).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ event: "socket_retire_failed" })
     );

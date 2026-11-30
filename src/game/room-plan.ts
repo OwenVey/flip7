@@ -45,7 +45,7 @@ import {
 
 const HEARTBEAT_CLOSE_CODE = 1001;
 
-const JOIN_FIRST = "Join the room first.";
+export const JOIN_FIRST = "Join the room first.";
 
 const withoutPlayer = (byPlayer: Partial<Record<string, string>>, id: string) =>
   Object.fromEntries(

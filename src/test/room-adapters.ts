@@ -5,11 +5,7 @@ import type { Admission, StoredRoom } from "../game/stored-room";
 
 const storageFailure = new Error("Storage unavailable");
 
-/**
- * Room storage in memory. `fail` makes the next save or clear throw without
- * changing anything, as a failed Durable Object write would.
- */
-export const memoryStore = () => {
+const memoryStore = () => {
   let record: StoredRoom | null = null;
   let alarm: number | null = null;
   let failure: "save" | "clear" | null = null;
@@ -100,24 +96,20 @@ export const closesOf = (socket: MemorySocket) =>
     isMessage(delivery) ? [] : [delivery.close]
   );
 
-/**
- * Connections in memory. A socket keeps its attachment across a Room restart,
- * as a hibernated WebSocket does.
- */
-export const memoryConnections = () => {
+const memoryConnections = () => {
   const sockets = new Map<string, MemorySocket>();
 
-  const adapter = () => {
-    const retired = new WeakSet<MemorySocket>();
+  const retirementFallbacks = new WeakSet<MemorySocket>();
 
-    const isRetired = (socket: MemorySocket) =>
-      retired.has(socket) || socket.attachment === "retired";
+  const isRetired = (socket: MemorySocket) =>
+    retirementFallbacks.has(socket) || socket.attachment === "retired";
 
-    return {
+  const adapter = () =>
+    ({
       admit: (id, admission) => {
         const socket = sockets.get(id);
 
-        if (socket?.listed !== true || isRetired(socket)) {
+        if (socket?.open !== true || !socket.listed || isRetired(socket)) {
           return "gone";
         }
 
@@ -162,13 +154,23 @@ export const memoryConnections = () => {
 
         const held = socket.attachment === "retired" ? null : socket.attachment;
 
-        retired.add(socket);
-
-        if (!socket.failAttach) {
+        if (socket.failAttach) {
+          retirementFallbacks.add(socket);
+        } else {
           socket.attachment = "retired";
         }
 
         return held;
+      },
+      sender: (id) => {
+        const socket = sockets.get(id);
+
+        return socket?.open === true &&
+          socket.listed &&
+          !isRetired(socket) &&
+          socket.attachment !== "retired"
+          ? { admission: socket.attachment }
+          : null;
       },
       send: (id, message) => {
         const socket = sockets.get(id);
@@ -183,13 +185,11 @@ export const memoryConnections = () => {
 
         socket.deliveries.push(structuredClone(message));
       },
-    } satisfies RoomConnections;
-  };
+    }) satisfies RoomConnections;
 
   return {
     adapter,
     all: () => [...sockets.values()],
-    connections: adapter(),
     open: (id: string) => {
       const socket: MemorySocket = {
         attachment: null,

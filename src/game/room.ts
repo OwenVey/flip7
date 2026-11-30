@@ -3,7 +3,7 @@ import type { ClientMessage } from "./client-message";
 import { findPlayer } from "./engine";
 import { ROOM_MISSING_CLOSE_CODE } from "./protocol";
 import type { PreviewMessage, ServerMessage } from "./protocol";
-import { planRoom } from "./room-plan";
+import { JOIN_FIRST, planRoom } from "./room-plan";
 import type {
   OpenConnection,
   PlanDeps,
@@ -33,6 +33,8 @@ export interface ListedConnection extends OpenConnection {
 
 /** The Room's reach into its connections. */
 export interface RoomConnections {
+  /** The sender's admission, or null for a closed, missing or retired connection. */
+  sender: (id: string) => { admission: Admission | null } | null;
   /** Every OPEN connection, retired or not. */
   open: () => Iterable<ListedConnection>;
   /** Writes a connection's admission. Throws when the write fails; "gone" when the connection is. */
@@ -132,7 +134,8 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   const send = (id: string, message: ServerMessage) => {
     try {
       connections.send(id, message);
-    } catch {
+    } catch (error) {
+      deps.report("send_failed", String(error));
       close(id, CONNECTION_FAILED, "Send failed");
     }
   };
@@ -286,12 +289,8 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     id: string,
     admission: Admission | null,
     message: ClientMessage,
-    room: StoredRoom
+    player: ReturnType<typeof findPlayer>
   ) => {
-    const player = isSeat(admission)
-      ? findPlayer(room.game, admission.playerId)
-      : undefined;
-
     const exceeded = limits.exceeded(
       message.type,
       id,
@@ -318,14 +317,13 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   const receive = async (id: string, frame: RoomFrame) => {
     await tryFlush();
 
-    const connection = listOpen().find((open) => open.id === id);
+    if (!stored || ArrayBuffer.isView(frame) || frame instanceof ArrayBuffer) {
+      return;
+    }
 
-    if (
-      !stored ||
-      !connection ||
-      ArrayBuffer.isView(frame) ||
-      frame instanceof ArrayBuffer
-    ) {
+    const connection = connections.sender(id);
+
+    if (!connection) {
       return;
     }
 
@@ -338,7 +336,19 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
         return;
       }
 
-      if (limited(id, connection.admission, message, stored)) {
+      const { admission } = connection;
+
+      const player = isSeat(admission)
+        ? findPlayer(stored.game, admission.playerId)
+        : undefined;
+
+      if (!player && (message.type === "chat" || message.type === "react")) {
+        reject(id, message, JOIN_FIRST);
+
+        return;
+      }
+
+      if (limited(id, admission, message, player)) {
         return;
       }
 

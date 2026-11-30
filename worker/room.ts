@@ -28,6 +28,7 @@ const deps: RoomDeps = {
   report: logFailure,
 };
 
+const RETIRED_KEY_PREFIX = "retired:";
 const RETIRED = { retired: true } as const;
 
 type SocketState = Admission | typeof RETIRED;
@@ -50,6 +51,13 @@ export class GameRoom extends Server<Env> {
   private readonly store = createRoomStore(this.ctx.storage);
 
   private readonly handling = new Map<string, RoomConnection>();
+
+  private readonly retirementFallbacks = new Set(
+    Array.from(
+      this.ctx.storage.kv.list({ prefix: RETIRED_KEY_PREFIX }),
+      ([key]) => key
+    )
+  );
 
   private readonly room = createRoom({
     connections: this.roomConnections(),
@@ -108,7 +116,19 @@ export class GameRoom extends Server<Env> {
   override async onClose(connection: RoomConnection) {
     // WARNING: PartyServer can call onClose after the socket disappears from getConnections.
     await this.handle(connection, async () => {
-      await this.room.closed(connection.id);
+      try {
+        await this.room.closed(connection.id);
+      } finally {
+        const key = RETIRED_KEY_PREFIX + connection.id;
+
+        if (
+          connection.readyState !== WebSocket.OPEN &&
+          this.retirementFallbacks.has(key)
+        ) {
+          this.ctx.storage.kv.delete(key);
+          this.retirementFallbacks.delete(key);
+        }
+      }
     });
   }
 
@@ -144,16 +164,19 @@ export class GameRoom extends Server<Env> {
 
   private roomConnections() {
     const frames = new WeakMap<ServerMessage, string>();
-    const retired = new WeakSet<RoomConnection>();
 
     const retiredConnection = (connection: RoomConnection) =>
-      retired.has(connection) || isRetired(connection.state);
+      isRetired(connection.state) ||
+      this.retirementFallbacks.has(RETIRED_KEY_PREFIX + connection.id);
 
     return {
       admit: (id, admission) => {
         const connection = this.getConnection<SocketState>(id);
 
-        if (!connection || retiredConnection(connection)) {
+        if (
+          connection?.readyState !== WebSocket.OPEN ||
+          retiredConnection(connection)
+        ) {
           return "gone";
         }
 
@@ -192,16 +215,27 @@ export class GameRoom extends Server<Env> {
         }
 
         const held = admissionOf(connection.state);
-        retired.add(connection);
 
         try {
           // WARNING: A failed close can leave the socket OPEN, including across hibernation.
           connection.setState(RETIRED);
         } catch (error) {
           logFailure("socket_retire_failed", String(error));
+
+          const key = RETIRED_KEY_PREFIX + id;
+          this.retirementFallbacks.add(key);
+          this.ctx.storage.kv.put(key, true);
         }
 
         return held;
+      },
+      sender: (id) => {
+        const connection = this.getConnection<SocketState>(id);
+
+        return connection?.readyState === WebSocket.OPEN &&
+          !retiredConnection(connection)
+          ? { admission: admissionOf(connection.state) }
+          : null;
       },
       send: (id, message) => {
         const connection = this.socket(id);

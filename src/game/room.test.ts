@@ -464,8 +464,13 @@ describe("commands", () => {
     h.connect("lurker");
 
     const seated = await h.send("ana-tab", { text: "hi", type: "chat" });
+    let saved = false;
+    h.store.onNextSave(() => {
+      saved = true;
+    });
     const lurking = await h.send("lurker", { text: "hi", type: "chat" });
 
+    expect(saved).toBeFalsy();
     expect(typesTo(seated, "lurker")).toStrictEqual(["preview"]);
     expect(lurking).toStrictEqual({
       lurker: [{ message: "Join the room first.", type: "error" }],
@@ -1108,11 +1113,16 @@ describe("sending the log", () => {
         connection
       );
 
+    let saved = false;
+    h.store.onNextSave(() => {
+      saved = true;
+    });
     await expect(
       react("spectator-tab", h.stored().game.logSeq)
     ).resolves.toMatchObject([
       { message: "Join the room first.", type: "rejected" },
     ]);
+    expect(saved).toBeFalsy();
     await expect(react("ana-tab", joinedId)).resolves.toMatchObject([
       { type: "rejected" },
     ]);
@@ -2080,6 +2090,7 @@ describe("a failed step", () => {
     await h.send("guest", { text: "Hello", type: "chat" });
 
     expect(closesOf(h.socket("host"))).toStrictEqual([1011]);
+    expect(h.reports).toStrictEqual(["send_failed"]);
     expect(latestState(h, "sibling").lists.log.entries).toMatchObject([
       { text: "Hello" },
     ]);
@@ -2161,6 +2172,8 @@ describe("a failed step", () => {
     await h.traffic(async () => {
       await h.room().errored("host");
     });
+
+    await h.restart();
 
     const repeat = await h.traffic(async () => {
       await h.room().closed("host");
