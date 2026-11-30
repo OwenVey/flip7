@@ -355,6 +355,9 @@ describe("<Table />", () => {
   });
 
   it("opens the Scores sheet during play and returns focus on close", async () => {
+    // oxlint-disable-next-line landmines-testing/no-test-doubles -- jsdom lacks matchMedia.
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+
     render(() => (
       <Table
         room={room()}

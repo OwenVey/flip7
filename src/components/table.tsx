@@ -1,16 +1,15 @@
 import Trophy from "@lucide/solid/icons/trophy";
 import { createAlertDialogController } from "@ui-sdk/solid/alert-dialog";
 import { createPopoverController } from "@ui-sdk/solid/popover";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, For, Show } from "solid-js";
 
-import { availableMoves } from "../game/moves";
 import type { RoomView } from "../game/protocol";
 import { pointsOf } from "../lib/deal-playback";
 import type { RoomChatLog } from "../lib/room-chat-log";
 import { passDealerChip } from "../lib/table-motion";
 import type { ChipSpot } from "../lib/table-motion";
-import { tablePrompt } from "../lib/table-prompt";
-import type { PromptPlayback } from "../lib/table-prompt";
+import type { PromptPlayback, TablePrompt } from "../lib/table-prompt";
+import type { TableSheets } from "../lib/table-sheets";
 import ActionBar from "./action-bar";
 import CardTooltips from "./card-tooltips";
 import ChatSheet from "./chat-sheet";
@@ -33,8 +32,12 @@ import TableSheet from "./table-sheet";
 export default function Table(
   props: TableProps & {
     /** Deal playback, as the room route receives it. */
-    playback: PromptPlayback;
+    playback: Pick<PromptPlayback, "roundPoints" | "step">;
+    /** The Table prompt for this room and playback, from the Room table. */
+    prompt: TablePrompt;
     chatLog: RoomChatLog;
+    /** Whether the Scores sheet is open. */
+    sheets: Pick<TableSheets, "scoresOpen" | "setScoresOpen">;
     /**
      * The room as last confirmed, ahead of deal playback. Settings read it so
      * a change shows as soon as the room accepts it, not after the deal.
@@ -44,12 +47,6 @@ export default function Table(
     spectator?: Spectator;
   }
 ) {
-  const moves = createMemo(() => availableMoves(props.room, props.playerId));
-
-  const prompt = createMemo(() =>
-    tablePrompt(props.room, props.playerId, props.playback)
-  );
-
   const playerIds = createMemo(() => props.room.players.map(({ id }) => id), {
     equals: samePlayerIds,
   });
@@ -66,7 +63,7 @@ export default function Table(
   };
 
   const chooseTarget = (targetId: string) => {
-    const pick = prompt().players.get(targetId)?.pick;
+    const pick = props.prompt.players.get(targetId)?.pick;
 
     if (props.actionsDisabled === true || pick === null || pick === undefined) {
       return;
@@ -89,22 +86,6 @@ export default function Table(
     }
   );
 
-  const [scoresOpen, setScoresOpen] = createSignal(false);
-
-  const sheetResultsRound = createMemo(() => {
-    const round = prompt().resultsRound;
-
-    return round !== null && props.chatLog.inSheet() ? round : null;
-  });
-
-  createEffect(sheetResultsRound, (round, previous) => {
-    if (round !== null) {
-      setScoresOpen(true);
-    } else if (previous !== null && previous !== undefined) {
-      setScoresOpen(false);
-    }
-  });
-
   return (
     <CardTooltips>
       <div class="table" data-phase={props.room.phase}>
@@ -116,9 +97,9 @@ export default function Table(
               watching={props.playerId === null}
             />
             <TableSheet
-              open={scoresOpen()}
+              open={props.sheets.scoresOpen()}
               onOpenChange={(open) => {
-                setScoresOpen(open);
+                props.sheets.setScoresOpen(open);
               }}
               title={SCORES_TITLE}
               triggerLabel={SCORES_TITLE}
@@ -133,7 +114,7 @@ export default function Table(
             </TableSheet>
             <ChatSheet chatLog={props.chatLog} />
             <InviteButton brief collapsible />
-            <Show when={moves().host.configure}>
+            <Show when={props.prompt.host.configure}>
               <RoomSettingsMenu
                 room={props.latestRoom ?? props.room}
                 readOnly={props.offline}
@@ -169,7 +150,7 @@ export default function Table(
               <TableMoreMenu
                 leave={leave}
                 leaveDisabled={props.offline}
-                settings={moves().host.configure ? settings : undefined}
+                settings={props.prompt.host.configure ? settings : undefined}
               />
             </Show>
           </div>
@@ -179,9 +160,9 @@ export default function Table(
           room={props.room}
           send={props.send}
           actionsDisabled={props.actionsDisabled}
-          prompt={prompt().bar}
-          gameOver={prompt().gameOver}
-          roundResults={prompt().resultsRound !== null}
+          prompt={props.prompt.bar}
+          gameOver={props.prompt.gameOver}
+          roundResults={props.prompt.resultsRound !== null}
         />
 
         <div class="table-body">
@@ -190,7 +171,7 @@ export default function Table(
               {(id, index) => (
                 <Show when={props.room.players[index()]}>
                   {(player) => (
-                    <Show when={prompt().players.get(id)}>
+                    <Show when={props.prompt.players.get(id)}>
                       {(playerPrompt) => (
                         <RoundPlayer
                           player={player()}
@@ -200,7 +181,7 @@ export default function Table(
                           hostActionsDisabled={props.offline}
                           roundPoints={pointsOf(props.playback.roundPoints, id)}
                           prompt={playerPrompt()}
-                          host={moves().host}
+                          host={props.prompt.host}
                           dealStep={props.playback.step}
                           onPick={chooseTarget}
                           onRemove={removePlayer}
@@ -236,13 +217,13 @@ export default function Table(
         </div>
         <div class="flight-layer" data-flight-layer="" aria-hidden="true" />
         <div class="flight-layer" data-chip-layer="" aria-hidden="true" />
-        <Show when={prompt().gameOver}>
+        <Show when={props.prompt.gameOver}>
           <Confetti />
           <GameOverDialog
             room={props.room}
             playerId={props.playerId}
-            canPlayAgain={moves().host.start}
-            canReturnToLobby={moves().host.lobby}
+            canPlayAgain={props.prompt.host.start}
+            canReturnToLobby={props.prompt.host.lobby}
             actionsDisabled={props.actionsDisabled}
             onPlayAgain={() => {
               void props.send({ type: "start" });

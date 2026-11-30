@@ -5,6 +5,7 @@ import type { LogEntry } from "../game/game-log";
 import type { RoomView } from "../game/protocol";
 import { itemAt } from "../test/item-at";
 import { createRoomChatLog } from "./room-chat-log";
+import { createTableSheets } from "./table-sheets";
 
 const setup = () => {
   const answers: ((accepted: boolean) => void)[] = [];
@@ -24,12 +25,11 @@ const setup = () => {
         send: () => true,
         typing: () => {},
       },
-      inSheet: () => false,
+      sheets: createTableSheets({ inSheet: () => false, prompt: () => null }),
       log,
       playerId: () => "a",
       players: () => [],
       reactions: confirmed,
-      resultsRound: () => null,
       round,
       typing: () => [],
     })
