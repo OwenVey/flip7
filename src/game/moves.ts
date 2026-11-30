@@ -217,15 +217,7 @@ const rejectMakeHost = (
 
 type HostMove = Exclude<Move, { type: PlayMove["type"] }>;
 
-const rejectHostMove = (
-  view: MovesView,
-  viewerId: string | null,
-  move: HostMove
-) => {
-  if (viewerId === null) {
-    return "Join the room first.";
-  }
-
+const rejectHostMove = (view: MovesView, viewerId: string, move: HostMove) => {
   if (move.type === "kick") {
     return rejectKick(view, viewerId, move.playerId);
   }
@@ -317,7 +309,7 @@ export const availableMoves = (view: MovesView, viewerId: string | null) => {
     owed && view.choice ? { forId, targets: [...view.choice.options] } : null;
 
   const allows = (move: HostMove) =>
-    rejectHostMove(view, viewerId, move) === null;
+    viewerId !== null && rejectHostMove(view, viewerId, move) === null;
 
   const targetsFor = (type: "kick" | "makeHost") =>
     isHost

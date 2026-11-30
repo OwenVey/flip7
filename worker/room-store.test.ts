@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { addPlayer, chat, reactToChat, startGame } from "../src/game/engine";
 import { CHAT_MAX_LENGTH } from "../src/game/game-log";
-import { newStoredRoom } from "../src/game/room";
+import { newStoredRoom } from "../src/game/stored-room";
 import { createRoomStore } from "./room-store";
 import type { RoomStorage } from "./room-store";
 

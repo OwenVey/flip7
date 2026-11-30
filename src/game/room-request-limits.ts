@@ -1,5 +1,5 @@
-import type { ClientMessage } from "../src/game/client-message";
-import type { Player } from "../src/game/player";
+import type { ClientMessage } from "./client-message";
+import type { Player } from "./player";
 
 const WINDOW_MS = 5000;
 const REQUEST_LIMITS = { chat: 4, react: 12, sync: 3 } as const;
