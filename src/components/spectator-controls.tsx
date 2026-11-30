@@ -1,20 +1,10 @@
 import Eye from "@lucide/solid/icons/eye";
 import LogOut from "@lucide/solid/icons/log-out";
 import UserPlus from "@lucide/solid/icons/user-plus";
-import X from "@lucide/solid/icons/x";
-import {
-  AlertDialog,
-  AlertDialogBackdrop,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@ui-sdk/solid/alert-dialog";
+import { AlertDialogTrigger } from "@ui-sdk/solid/alert-dialog";
 import { Button } from "@ui-sdk/solid/button";
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogTitle,
   DialogTrigger,
@@ -24,6 +14,8 @@ import { Show } from "solid-js";
 import { MAX_PLAYERS } from "../game/engine";
 import { rejectWatchInstead } from "../game/moves";
 import type { RoomView } from "../game/protocol";
+import { DialogCloseButton } from "./close-button";
+import ConfirmDialog from "./confirm-dialog";
 import JoinForm from "./join-form";
 import type { JoinFormProps } from "./join-form";
 import ScrollFade from "./scroll-fade";
@@ -50,8 +42,6 @@ export const WatchInstead = (props: {
   pending?: boolean;
   onWatch: () => void;
 }) => {
-  let confirmed = false;
-
   const blocked = () =>
     rejectWatchInstead(props.room, props.playerId, props.room.spectatorCount) ??
     "";
@@ -60,78 +50,54 @@ export const WatchInstead = (props: {
     blocked() !== "" || props.disabled === true || props.pending === true;
 
   return (
-    <AlertDialog
-      onOpenChange={(open, details) => {
-        if (open && (confirmed || unavailable())) {
-          details.cancel();
-        } else if (!open) {
-          confirmed = details.returnValue === "confirm";
-        }
-      }}
-      onOpenChangeComplete={(open) => {
-        if (!open && confirmed) {
-          confirmed = false;
-
-          if (!unavailable()) {
-            props.onWatch();
-          }
-        }
-      }}
-    >
-      <Tooltip
-        content={blocked() || "Watch instead"}
-        type={blocked() ? "description" : "label"}
-        compactOnly={!blocked()}
-        side="bottom"
-        trigger={(hint) => (
-          <AlertDialogTrigger
-            {...hint}
-            class="spectator-action"
-            aria-label="Watch instead"
-            aria-disabled={unavailable() ? "true" : undefined}
-            onClick={(event) => {
-              if (unavailable()) {
-                event.preventDefault();
-              }
-            }}
-          />
-        )}
-      >
-        <Eye size={16} aria-hidden="true" />
-        <span class="button-label" aria-hidden="true">
-          {props.pending === true ? "Switching…" : "Watch instead"}
-        </span>
-      </Tooltip>
-      <AlertDialogBackdrop />
-      <AlertDialogContent>
-        <ScrollFade>
-          <div class="alert-dialog-body">
-            <div class="alert-dialog-copy">
-              <AlertDialogTitle>Give up your seat and watch?</AlertDialogTitle>
-              <AlertDialogDescription>
-                You leave the player list in every tab and keep watching.
-                {props.room.hostId === props.playerId
-                  ? " Another player becomes the host."
-                  : ""}{" "}
-                You can take a seat again while there's room.
-              </AlertDialogDescription>
-            </div>
-            <div data-slot="row">
-              <AlertDialogClose>Cancel</AlertDialogClose>
-              <AlertDialogClose
-                disabled={unavailable()}
-                value="confirm"
-                data-variant="solid"
-                data-agent-confirm="Gives up your seat in this room and keeps watching"
-              >
-                <Eye size={16} aria-hidden="true" />
-                <span>Give up seat and watch</span>
-              </AlertDialogClose>
-            </div>
-          </div>
-        </ScrollFade>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog
+      disabled={unavailable()}
+      title="Give up your seat and watch?"
+      description={
+        <>
+          You leave the player list in every tab and keep watching.
+          {props.room.hostId === props.playerId
+            ? " Another player becomes the host."
+            : ""}{" "}
+          You can take a seat again while there's room.
+        </>
+      }
+      confirmVariant="solid"
+      confirmAgent="Gives up your seat in this room and keeps watching"
+      confirmLabel={
+        <>
+          <Eye size={16} aria-hidden="true" />
+          <span>Give up seat and watch</span>
+        </>
+      }
+      onConfirm={props.onWatch}
+      trigger={
+        <Tooltip
+          content={blocked() || "Watch instead"}
+          type={blocked() ? "description" : "label"}
+          compactOnly={!blocked()}
+          side="bottom"
+          trigger={(hint) => (
+            <AlertDialogTrigger
+              {...hint}
+              class="spectator-action"
+              aria-label="Watch instead"
+              aria-disabled={unavailable() ? "true" : undefined}
+              onClick={(event) => {
+                if (unavailable()) {
+                  event.preventDefault();
+                }
+              }}
+            />
+          )}
+        >
+          <Eye size={16} aria-hidden="true" />
+          <span class="button-label" aria-hidden="true">
+            {props.pending === true ? "Switching…" : "Watch instead"}
+          </span>
+        </Tooltip>
+      }
+    />
   );
 };
 
@@ -208,20 +174,7 @@ export const SpectatorActions = (props: {
         <DialogContent class="join-dialog">
           <header class="table-sheet-header">
             <DialogTitle>Take a seat</DialogTitle>
-            <Tooltip
-              content="Close"
-              type="label"
-              trigger={(hint) => (
-                <DialogClose
-                  {...hint}
-                  aria-label="Close"
-                  data-size="sm"
-                  data-icon=""
-                />
-              )}
-            >
-              <X size={16} aria-hidden="true" />
-            </Tooltip>
+            <DialogCloseButton />
           </header>
           <ScrollFade viewportClass="table-sheet-body" label="Take a seat">
             <JoinForm

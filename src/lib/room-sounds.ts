@@ -190,6 +190,14 @@ export const createRoomSounds = (
     }
   };
 
+  const ensureAudio = (silent: boolean, effects: number, hasMusic: boolean) => {
+    if (effects > 0) {
+      loadEffects(silent, effects);
+    } else if (hasMusic) {
+      ensureMixer(silent);
+    }
+  };
+
   createEffect(
     () => [ready(), muted(), effectsVolume(), musicVolume() > 0] as const,
     ([canLoad, silent, volume, hasMusic]) => {
@@ -197,11 +205,7 @@ export const createRoomSounds = (
         return;
       }
 
-      if (volume > 0) {
-        loadEffects(silent, volume);
-      } else if (hasMusic) {
-        ensureMixer(silent);
-      }
+      ensureAudio(silent, volume, hasMusic);
     }
   );
 
@@ -290,14 +294,8 @@ export const createRoomSounds = (
         return;
       }
 
-      const effects = effectsVolume();
       const music = musicVolume();
-
-      if (effects > 0) {
-        loadEffects(false, effects);
-      } else if (music > 0) {
-        ensureMixer(false);
-      }
+      ensureAudio(false, effectsVolume(), music > 0);
 
       activated = true;
       mixer?.mute(false);

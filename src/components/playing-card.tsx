@@ -48,6 +48,8 @@ export default function PlayingCard(props: {
   decorative?: boolean;
   /** The card a bust card duplicates. */
   dupe?: boolean;
+  /** Position in a hand, used to stagger Flip 7 shine. */
+  index?: number;
 }) {
   const tooltips = useCardTooltips();
   const hint = () => CARD_HINTS[props.card.kind];
@@ -56,6 +58,14 @@ export default function PlayingCard(props: {
     props.decorative === true || hint() === "" ? null : tooltips;
 
   const name = () => cardName(props.card, props.bust === true);
+
+  const style = () => ({
+    "--card-color":
+      props.card.kind === "number"
+        ? `var(--number-${props.card.value})`
+        : undefined,
+    "--card-index": props.index,
+  });
 
   const attributes = () => ({
     class: "card",
@@ -66,6 +76,7 @@ export default function PlayingCard(props: {
     "data-number": props.card.kind === "number" ? props.card.value : undefined,
     "data-score-modifier": isScoreModifierCard(props.card) ? "" : undefined,
     "data-size": props.size ?? "full",
+    style: style(),
   });
 
   const face = () => (

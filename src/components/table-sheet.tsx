@@ -1,9 +1,7 @@
-import X from "@lucide/solid/icons/x";
 import type { JSX } from "@solidjs/web";
 import {
   Drawer,
   DrawerBackdrop,
-  DrawerClose,
   DrawerContent,
   DrawerTitle,
   DrawerTrigger,
@@ -11,6 +9,7 @@ import {
 import { Show } from "solid-js";
 import type { ParentProps } from "solid-js";
 
+import { DrawerCloseButton } from "./close-button";
 import ScrollFade from "./scroll-fade";
 import Tooltip from "./tooltip";
 
@@ -55,20 +54,7 @@ export default function TableSheet(
       <DrawerContent class="table-sheet">
         <header class="table-sheet-header">
           <DrawerTitle>{props.title}</DrawerTitle>
-          <Tooltip
-            content="Close"
-            type="label"
-            trigger={(hint) => (
-              <DrawerClose
-                {...hint}
-                aria-label="Close"
-                data-size="sm"
-                data-icon=""
-              />
-            )}
-          >
-            <X size={16} aria-hidden="true" />
-          </Tooltip>
+          <DrawerCloseButton />
         </header>
         <ScrollFade
           viewportClass="table-sheet-body"

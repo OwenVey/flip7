@@ -48,9 +48,15 @@
 
 /* Waiting messages where Start game will appear. */
 .lobby-status {
+  display: grid;
+  gap: 0.25rem;
   overflow-wrap: anywhere;
   color: var(--ink-soft);
   text-align: center;
+
+  & p {
+    margin: 0;
+  }
 }
 
 /* A guest's note stands on the felt, so it gets its own paper card. */
@@ -62,15 +68,6 @@
   box-shadow: var(--shadow-print);
   color: var(--ink);
   font-weight: 600;
-}
-
-.lobby-status {
-  display: grid;
-  gap: 0.25rem;
-
-  & p {
-    margin: 0;
-  }
 }
 
 .lobby-settings {

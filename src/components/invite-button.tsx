@@ -7,6 +7,17 @@ import { Match, Show, Switch } from "solid-js";
 import { createInvite } from "../lib/invite";
 import Tooltip from "./tooltip";
 
+export const InviteIcon = (props: { copied: boolean; shares: boolean }) => (
+  <Switch fallback={<Link2 size={16} />}>
+    <Match when={props.copied}>
+      <Check size={16} />
+    </Match>
+    <Match when={props.shares}>
+      <Share2 size={16} />
+    </Match>
+  </Switch>
+);
+
 /** `brief` shows just "Invite" for crowded headers; the tooltip and accessible name keep the full label. */
 export default function InviteButton(props: {
   solid?: boolean;
@@ -14,23 +25,7 @@ export default function InviteButton(props: {
   /** Hides the button on narrow screens, where the table's menu offers the invite instead. */
   collapsible?: boolean;
 }) {
-  const { copied, invite, shares } = createInvite();
-
-  const label = () => {
-    if (copied()) {
-      return "Link copied";
-    }
-
-    return shares() ? "Share invite link" : "Copy invite link";
-  };
-
-  const shortLabel = () => {
-    if (copied()) {
-      return "Copied";
-    }
-
-    return shares() ? "Share" : "Copy link";
-  };
+  const { copied, invite, label, shares, shortLabel } = createInvite();
 
   return (
     <Tooltip
@@ -47,14 +42,7 @@ export default function InviteButton(props: {
         />
       )}
     >
-      <Switch fallback={<Link2 size={16} />}>
-        <Match when={copied()}>
-          <Check size={16} />
-        </Match>
-        <Match when={shares()}>
-          <Share2 size={16} />
-        </Match>
-      </Switch>
+      <InviteIcon copied={copied()} shares={shares()} />
       <Show
         when={props.brief === true}
         fallback={

@@ -265,7 +265,7 @@ const placeNumberCard = (
       recordGameEvent(state, { player: named(player), type: "flipSeven" });
     }
 
-    return;
+    return "kept" satisfies DrawOutcome;
   }
 
   const chance = player.hand.find((held) => held.kind === "secondChance");
@@ -279,7 +279,7 @@ const placeNumberCard = (
       type: "secondChanceUsed",
     });
 
-    return;
+    return "saved" satisfies DrawOutcome;
   }
 
   player.status = "busted";
@@ -289,6 +289,8 @@ const placeNumberCard = (
     player: named(player),
     type: "busted",
   });
+
+  return "bust" satisfies DrawOutcome;
 };
 
 const applyAction = (
@@ -365,21 +367,9 @@ const startAction = (state: GameState, owner: Player, card: ActionCard) => {
   }
 };
 
-const numberOutcome = (player: Player, card: NumberCard) => {
-  if (player.bustCard?.id === card.id) {
-    return "bust" satisfies DrawOutcome;
-  }
-
-  return player.hand.some((held) => held.id === card.id)
-    ? ("kept" satisfies DrawOutcome)
-    : ("saved" satisfies DrawOutcome);
-};
-
 const placeDealtCard = (state: GameState, player: Player, card: Card) => {
   if (card.kind === "number") {
-    placeNumberCard(state, player, card);
-
-    return numberOutcome(player, card);
+    return placeNumberCard(state, player, card);
   }
 
   if (!isActionCard(card)) {
@@ -620,6 +610,25 @@ const startRound = (state: GameState, random: Random) => {
   advance(state, random);
 };
 
+const newPlayer = (
+  id: string,
+  name: string,
+  avatar: number | null,
+  bot: boolean
+) =>
+  ({
+    avatar,
+    bot,
+    bustCard: null,
+    connected: true,
+    hand: [],
+    id,
+    lastRound: null,
+    name,
+    score: 0,
+    status: "out",
+  }) satisfies Player;
+
 export const addPlayer = (
   state: GameState,
   id: string,
@@ -640,18 +649,7 @@ export const addPlayer = (
     throw new GameError(`Someone here is already called ${name}.`);
   }
 
-  state.players.push({
-    avatar,
-    bot: false,
-    bustCard: null,
-    connected: true,
-    hand: [],
-    id,
-    lastRound: null,
-    name,
-    score: 0,
-    status: "out",
-  });
+  state.players.push(newPlayer(id, name, avatar, false));
   state.hostId ??= id;
 
   const next = state.phase === "gameOver" ? "game" : "round";
@@ -711,18 +709,7 @@ export const addBot = (
 
   const name = botName(state, random);
 
-  state.players.push({
-    avatar: null,
-    bot: true,
-    bustCard: null,
-    connected: true,
-    hand: [],
-    id,
-    lastRound: null,
-    name,
-    score: 0,
-    status: "out",
-  });
+  state.players.push(newPlayer(id, name, null, true));
   recordGameEvent(state, { player: { id, name }, type: "botAdded" });
 
   return name;
@@ -860,10 +847,6 @@ export const choose = (
   random: Random
 ) => {
   assertMove(state, playerId, { targetId, type: "choose" });
-
-  if (!state.choice) {
-    return;
-  }
 
   const card = chooseActionCard(state, targetId, (event) => {
     recordGameEvent(state, event);
@@ -1056,6 +1039,38 @@ const sayMovedFor = (
 };
 
 /**
+ * Plays a Hit, Stay or Choose for `playerId`. `by` says who moved for them
+ * while they were offline; a caller passing it has already checked the move.
+ */
+export const playMove = (
+  state: GameState,
+  playerId: string,
+  move: PlayMove,
+  random: Random,
+  by?: OfflineMover
+) => {
+  if (by) {
+    const player = getPlayer(state, playerId);
+
+    if (move.type === "stay") {
+      stayAndBankPoints(state, player, random, by);
+
+      return;
+    }
+
+    sayMovedFor(state, player, move.type, by);
+  }
+
+  if (move.type === "choose") {
+    choose(state, playerId, move.targetId, random);
+  } else if (move.type === "hit") {
+    hit(state, playerId, random);
+  } else {
+    stay(state, playerId, random);
+  }
+};
+
+/**
  * Moves the game on for a player who went offline while it waited on them:
  * Plays their Action card on another active player when possible.
  * On a regular turn, chooses Stay if they have a card in front of them and Hit otherwise.
@@ -1068,32 +1083,25 @@ export const playForAbsent = (state: GameState, random: Random) => {
   }
 
   const player = getPlayer(state, waiting.playerId);
-
   const { choice } = state;
+
+  let move: PlayMove;
 
   if (choice) {
     const others = choice.options.filter((option) => option !== player.id);
     const pool = others.length > 0 ? others : choice.options;
-    const target = pool[Math.floor(random() * pool.length)];
+    const targetId = pool[Math.floor(random() * pool.length)];
 
-    if (target === undefined) {
+    if (targetId === undefined) {
       return false;
     }
 
-    sayMovedFor(state, player, "choose", { kind: "game" });
-    choose(state, player.id, target, random);
-
-    return true;
+    move = { targetId, type: "choose" };
+  } else {
+    move = waiting.canStay ? { type: "stay" } : { type: "hit" };
   }
 
-  if (!waiting.canStay) {
-    sayMovedFor(state, player, "hit", { kind: "game" });
-    hit(state, player.id, random);
-
-    return true;
-  }
-
-  stayAndBankPoints(state, player, random, { kind: "game" });
+  playMove(state, player.id, move, random, { kind: "game" });
 
   return true;
 };
@@ -1122,13 +1130,7 @@ export const playForBot = (state: GameState, random: Random) => {
     return false;
   }
 
-  if (move.type === "choose") {
-    choose(state, player.id, move.targetId, random);
-  } else if (move.type === "hit") {
-    hit(state, player.id, random);
-  } else {
-    stay(state, player.id, random);
-  }
+  playMove(state, player.id, move, random);
 
   return true;
 };
@@ -1147,26 +1149,8 @@ export const playFor = (
 ) => {
   assertMove(state, hostId, { ...move, forId: playerId });
 
-  const hostMove = {
+  playMove(state, playerId, move, random, {
     host: named(getPlayer(state, hostId)),
     kind: "host",
-  } satisfies OfflineMover;
-
-  const player = getPlayer(state, playerId);
-
-  if (move.type === "choose") {
-    sayMovedFor(state, player, "choose", hostMove);
-    choose(state, player.id, move.targetId, random);
-
-    return;
-  }
-
-  if (move.type === "hit") {
-    sayMovedFor(state, player, "hit", hostMove);
-    hit(state, player.id, random);
-
-    return;
-  }
-
-  stayAndBankPoints(state, player, random, hostMove);
+  });
 };

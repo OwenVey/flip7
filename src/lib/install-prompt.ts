@@ -1,5 +1,6 @@
 import { createSignal, onSettled } from "solid-js";
 
+import { browserStorage } from "./browser-storage";
 import { isStandalone } from "./standalone";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -48,21 +49,7 @@ export const isIOS = (userAgent: string, maxTouchPoints: number) =>
   /iP(?:hone|ad|od)/u.test(userAgent) ||
   (userAgent.includes("Macintosh") && maxTouchPoints > 1);
 
-const readDismissed = () => {
-  try {
-    return localStorage.getItem(INSTALL_DISMISSED_KEY) === "true";
-  } catch {
-    return false;
-  }
-};
-
-const writeDismissed = () => {
-  try {
-    localStorage.setItem(INSTALL_DISMISSED_KEY, "true");
-  } catch {
-    // WARNING: storage can be blocked; the offer then hides only until the next visit.
-  }
-};
+const storage = browserStorage(() => localStorage);
 
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
 let installed = false;
@@ -112,7 +99,8 @@ export const listenForInstallPrompt = () => {
 
 const currentOffer = () =>
   installOffer({
-    dismissed: dismissedThisVisit || readDismissed(),
+    dismissed:
+      dismissedThisVisit || storage.getItem(INSTALL_DISMISSED_KEY) === "true",
     ios: isIOS(navigator.userAgent, navigator.maxTouchPoints),
     promptReady: deferredPrompt !== null,
     standalone: installed || isStandalone(),
@@ -134,7 +122,7 @@ const install = async () => {
 
 const dismiss = () => {
   dismissedThisVisit = true;
-  writeDismissed();
+  storage.setItem(INSTALL_DISMISSED_KEY, "true");
   notify();
 };
 

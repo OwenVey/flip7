@@ -1,8 +1,11 @@
+import * as v from "valibot";
+
 import { setReaction } from "./chat-reactions";
 import type { ChatReactions, ReactionEmoji } from "./chat-reactions";
 import { GameError } from "./game-error";
-import type { GameEvent, LogPlayer } from "./game-events";
-import type { Player } from "./player";
+import { GameEventSchema, logPlayerFields } from "./game-events";
+import type { GameEvent } from "./game-events";
+import { AvatarSchema, nonNegativeInteger } from "./schema";
 import { clipText } from "./text";
 
 /** The most log entries a Room keeps within a game. */
@@ -12,32 +15,46 @@ export const LOG_LIMIT = 1000;
 export const LOG_BYTE_LIMIT = 256 * 1024;
 export const CHAT_TEXT_LIMIT = { graphemes: 200, units: 6400 } as const;
 export const CHAT_MAX_LENGTH = CHAT_TEXT_LIMIT.graphemes;
+const LATEST_DATE_MS = 8_640_000_000_000_000;
 const WHITESPACE = /\s+/gu;
 const encoder = new TextEncoder();
 const entryBytes = new WeakMap<LogEntry, number>();
 const reactionBucketBytes = new WeakMap<Map<string, ReactionEmoji>, number>();
 
-export interface LogEntryBase {
-  /** Epoch milliseconds. */
-  at: number;
-  /** Which game in this room, counting from 1; 0 before the first game starts. */
-  game: number;
-  id: number;
-  round: number;
-}
+const logEntryFields = {
+  at: v.pipe(nonNegativeInteger, v.maxValue(LATEST_DATE_MS)),
+  game: nonNegativeInteger,
+  id: nonNegativeInteger,
+  round: nonNegativeInteger,
+};
+
+const ChatEntrySchema = v.object({
+  ...logEntryFields,
+  from: v.object({
+    ...logPlayerFields,
+    avatar: AvatarSchema,
+  }),
+  text: v.string(),
+});
+
+const EventEntrySchema = v.object({
+  ...logEntryFields,
+  event: GameEventSchema,
+});
+
+export const LogEntrySchema = v.union([ChatEntrySchema, EventEntrySchema]);
 
 /** A chat message, with its sender's name and avatar at the time. */
-export interface ChatEntry extends LogEntryBase {
-  from: LogPlayer & Pick<Player, "avatar">;
-  text: string;
-}
+export type ChatEntry = v.InferOutput<typeof ChatEntrySchema>;
 
 /** Something that happened in the game. */
-export interface EventEntry extends LogEntryBase {
-  event: GameEvent;
-}
+export type EventEntry = v.InferOutput<typeof EventEntrySchema>;
 
-export type LogEntry = ChatEntry | EventEntry;
+/**
+ * A chat message or game event. `at` is in epoch milliseconds, and `game`
+ * counts this room's games from 1, with 0 before the first game starts.
+ */
+export type LogEntry = v.InferOutput<typeof LogEntrySchema>;
 
 export const isChat = (entry: LogEntry) => "from" in entry;
 

@@ -31,7 +31,7 @@
   .lobby-page,
   .room-page > .join,
   .status-screen:not([data-delayed]) {
-    animation: scene-in 320ms ease-out;
+    animation: fade-in 320ms ease-out;
   }
 
   /* Bust: the stamp slams down, the duplicate shakes, and the seat flinches. */
@@ -169,36 +169,6 @@
     }
   }
 
-  .hand .card {
-    &:nth-child(2) {
-      --card-index: 1;
-    }
-
-    &:nth-child(3) {
-      --card-index: 2;
-    }
-
-    &:nth-child(4) {
-      --card-index: 3;
-    }
-
-    &:nth-child(5) {
-      --card-index: 4;
-    }
-
-    &:nth-child(6) {
-      --card-index: 5;
-    }
-
-    &:nth-child(7) {
-      --card-index: 6;
-    }
-
-    &:nth-child(8) {
-      --card-index: 7;
-    }
-  }
-
   /*
    * Picking a target: every seat that can take the card breathes its color.
    * The band is its own layer that pulses its opacity, so it runs off the main
@@ -244,25 +214,26 @@
   .leaderboard tr[data-winner] {
     position: relative;
     clip-path: inset(0);
+  }
 
-    /*
-     * Hung on a cell but sized by the row, its containing block. A row's own
-     * pseudo-element counts as an extra column in Chromium and squeezes the
-     * Player column on every row.
-     */
-    & > :last-child::after {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(
-        100deg,
-        transparent 35%,
-        color-mix(in oklab, var(--gold-soft) 85%, transparent) 50%,
-        transparent 65%
-      );
-      pointer-events: none;
-      content: "";
-      animation: winner-shine 4500ms ease-in-out infinite;
-    }
+  /*
+   * The leaderboard shine hangs on the last cell (sized by the row) because a
+   * tr::after counts as an extra column in Chromium.
+   */
+  .leaderboard tr[data-winner] > :last-child::after,
+  .game-over-standings li[data-winner]::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      100deg,
+      transparent 35%,
+      color-mix(in oklab, var(--gold-soft) 85%, transparent) 50%,
+      transparent 65%
+    );
+    pointer-events: none;
+    content: "";
+    animation: winner-shine 4500ms ease-in-out var(--winner-shine-delay, 0s)
+      infinite backwards;
   }
 
   .confetti-piece {
@@ -290,12 +261,6 @@
 @media (prefers-reduced-motion: reduce) {
   .confetti {
     display: none;
-  }
-}
-
-@keyframes scene-in {
-  from {
-    opacity: 0;
   }
 }
 

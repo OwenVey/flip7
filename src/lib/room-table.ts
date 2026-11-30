@@ -15,6 +15,7 @@ import { createMoveAlert } from "./move-alert";
 import type { RoomReaders } from "./room-client";
 import type { RoomCue } from "./room-cues";
 import type { RoomHapticCue } from "./room-haptics";
+import { createTabHidden } from "./tab-hidden";
 import { createTableOpening, nudge, revealOwnSeat } from "./table-motion";
 import { confirmedMoveKey, tablePrompt } from "./table-prompt";
 
@@ -44,25 +45,6 @@ interface RoomTableOptions {
   sound: (cue: RoomCue) => void;
   haptic: (cue: RoomHapticCue) => void;
 }
-
-const createTabHidden = () => {
-  const [hidden, setHidden] = createSignal(false);
-
-  const sync = () => {
-    setHidden(document.visibilityState === "hidden");
-  };
-
-  onSettled(() => {
-    sync();
-    document.addEventListener("visibilitychange", sync);
-
-    return () => {
-      document.removeEventListener("visibilitychange", sync);
-    };
-  });
-
-  return hidden;
-};
 
 /** The Room table's page in the browser: the room page element and its tab. */
 export const createRoomTablePage = (root: () => HTMLElement | undefined) =>

@@ -303,10 +303,18 @@ const RoundPlayer = (props: RoundPlayerProps) => {
       <div class="hand-area">
         <ul class="hand" aria-label={`${props.player.name}'s cards`}>
           <For each={numberCards()} keyed={(card) => card.id}>
-            {(card) => <PlayingCard card={card()} dupe={isDupe(card())} />}
+            {(card, index) => (
+              <PlayingCard
+                card={card()}
+                dupe={isDupe(card())}
+                index={index()}
+              />
+            )}
           </For>
           <Show when={bustCard()}>
-            {(card) => <PlayingCard card={card()} bust />}
+            {(card) => (
+              <PlayingCard card={card()} bust index={numberCards().length} />
+            )}
           </Show>
         </ul>
         <Show when={isDealer()}>

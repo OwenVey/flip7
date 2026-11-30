@@ -278,11 +278,8 @@
   }
 
   & .rules-cards {
-    gap: 0.25rem;
-  }
-
-  & .rules-cards {
     --card-width: 1.75rem;
+    gap: 0.25rem;
   }
 
   /* The deck the next card comes from, a step apart from the hand. */
@@ -313,21 +310,4 @@
   color: var(--ink-soft);
   font-size: var(--text-sm);
   text-align: center;
-}
-
-.home-divider {
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-  color: var(--ink-soft);
-  font-size: var(--text-sm);
-  font-weight: 600;
-
-  &::before,
-  &::after {
-    flex: 1;
-    height: 1px;
-    background: var(--gold-deep);
-    content: "";
-  }
 }
