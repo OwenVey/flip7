@@ -480,10 +480,12 @@
       border-collapse: separate;
       border-spacing: 0;
 
+      /* The scrollbar's offset and the fade's inset below match this height. */
       & thead th {
         position: sticky;
         z-index: 1;
         inset-block-start: 0;
+        height: 2rem;
         background: var(--paper);
       }
     }
@@ -493,13 +495,9 @@
       margin-block-start: 2rem;
     }
 
-    & .leaderboard-body thead th::after {
-      position: absolute;
-      inset: 100% 0 auto;
-      height: var(--scroll-fade-depth);
-      background: var(--scroll-start-fade);
-      pointer-events: none;
-      content: "";
+    /* Rows fade out below the sticky header row. The top edge covers the row's gold rule instead of doubling it. */
+    & .leaderboard-body {
+      --scroll-fade-inset: calc(2rem - 1px);
     }
 
     & .log {
