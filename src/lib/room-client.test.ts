@@ -12,14 +12,8 @@ import {
   TYPING_SHOWN_MS,
 } from "../game/protocol";
 import type { ServerMessage } from "../game/protocol";
-import { createRoom, deliver, newStoredRoom } from "../game/room";
-import type {
-  OpenConnection,
-  RoomOutcome,
-  RoomPassing,
-  RoomTransport,
-  Seats,
-} from "../game/room";
+import type { StoredRoom } from "../game/stored-room";
+import { isMessage, memoryRoom } from "../test/room-adapters";
 import { createRoomClient } from "./room-client";
 import type { RoomClientDeps } from "./room-client";
 
@@ -45,29 +39,19 @@ const hasTraffic = (links: Map<string, Link>) =>
     (link) => link.toServer.length > 0 || link.toClient.length > 0
   );
 
-const network = () => {
+const network = async () => {
   let linkCount = 0;
   let idCount = 0;
-  const connections = new Map<string, Omit<OpenConnection, "id">>();
   const links = new Map<string, Link>();
   const players: TestPlayer[] = [];
   const syncs: string[] = [];
 
-  const seats: Seats = {
-    assign: (connectionId, seat) => {
-      const connection = connections.get(connectionId);
-
-      if (connection) {
-        connection.admission = seat;
-      }
-    },
-    connections: () =>
-      Array.from(connections, ([id, connection]) => ({ id, ...connection })),
-  };
-
-  const stored = newStoredRoom("ABCDE", START);
-
-  const room = createRoom(stored, seats, {
+  const {
+    net: sockets,
+    restart,
+    room,
+    store,
+  } = memoryRoom({
     newId: () => {
       idCount += 1;
 
@@ -75,49 +59,37 @@ const network = () => {
     },
     now: () => START,
     random: () => 0.5,
+    report: () => {},
   });
 
-  const transport: RoomTransport = {
-    close: (connectionId, code) => {
-      connections.delete(connectionId);
-      links.get(connectionId)?.toClient.push({ closeCode: code });
-    },
-    send: (connectionId, message) => {
-      const link = links.get(connectionId);
+  await room().load();
+  await room().create("ABCDE");
 
-      if (link?.open === true) {
-        link.toClient.push(message);
+  const collect = () => {
+    for (const link of links.values()) {
+      for (const delivery of sockets.socket(link.id).deliveries.splice(0)) {
+        link.toClient.push(
+          isMessage(delivery) ? delivery : { closeCode: delivery.close }
+        );
       }
-    },
-  };
-
-  const carryOut = (result: RoomOutcome | RoomPassing, sender?: string) => {
-    deliver(result, { seats, sender, transport });
-  };
-
-  const handleFrame = (link: Link, frame: string) => {
-    const message = parseClientMessage(frame);
-
-    if (!message) {
-      throw new Error(`Unparseable frame ${frame}`);
     }
-
-    if (message.type === "sync") {
-      syncs.push(link.id);
-    }
-
-    carryOut(room.receive(link.id, message), link.id);
   };
 
-  const flushToServer = () => {
+  const flushToServer = async () => {
     for (const link of links.values()) {
       for (const frame of link.toServer.splice(0)) {
-        handleFrame(link, frame);
+        if (parseClientMessage(frame)?.type === "sync") {
+          syncs.push(link.id);
+        }
+
+        await room().receive(link.id, frame);
       }
     }
+
+    collect();
   };
 
-  const flushToClients = () => {
+  const flushToClients = async () => {
     for (const player of players) {
       const { link } = player;
 
@@ -130,18 +102,21 @@ const network = () => {
           link.open = false;
           links.delete(link.id);
           player.link = null;
+          await room().closed(link.id);
           player.client.closed(delivery.closeCode, 0);
         } else {
           player.client.received(delivery);
         }
       }
     }
+
+    collect();
   };
 
-  const flush = () => {
+  const flush = async () => {
     while (hasTraffic(links)) {
-      flushToServer();
-      flushToClients();
+      await flushToServer();
+      await flushToClients();
     }
   };
 
@@ -150,20 +125,17 @@ const network = () => {
 
     const id = `conn-${linkCount}`;
 
-    const link: Link = {
-      id,
-      open: true,
-      toClient: [room.viewFor(id)],
-      toServer: [],
-    };
+    const link: Link = { id, open: true, toClient: [], toServer: [] };
 
     links.set(link.id, link);
-    connections.set(link.id, { admission: null, lastPing: null });
+    sockets.open(id);
+    room().connect(id);
+    collect();
     player.link = link;
     player.client.opened();
   };
 
-  const drop = (player: TestPlayer, retryCount = 0) => {
+  const drop = async (player: TestPlayer, retryCount = 0) => {
     const { link } = player;
 
     if (!link) {
@@ -173,20 +145,36 @@ const network = () => {
     link.open = false;
     links.delete(link.id);
     player.link = null;
-    const seat = connections.get(link.id)?.admission ?? null;
-    connections.delete(link.id);
-    carryOut(room.disconnect(seat ? [seat] : []));
+    sockets.drop(link.id);
+    await room().closed(link.id);
+    collect();
     player.client.closed(DROPPED_CLOSE_CODE, retryCount);
   };
 
-  const join = (name: string) => {
+  const join = async (name: string) => {
     const player = testPlayer(players);
     connect(player);
-    flush();
+    await flush();
     player.client.join(name);
-    flush();
+    await flush();
 
     return player;
+  };
+
+  const stored = () => {
+    const record = store.record();
+
+    if (!record) {
+      throw new Error("Expected a saved Room");
+    }
+
+    return record;
+  };
+
+  const edit = async (change: (saved: StoredRoom) => void) => {
+    store.edit(change);
+    await restart();
+    collect();
   };
 
   return {
@@ -195,6 +183,7 @@ const network = () => {
     flush,
     flushToServer,
     join,
+    edit,
     players,
     stored,
     syncs,
@@ -259,11 +248,11 @@ const testPlayer = (players: TestPlayer[]) => {
 };
 
 describe("joining through the room client", () => {
-  it("asks a new player for a name, then seats them", () => {
-    const net = network();
+  it("asks a new player for a name, then seats them", async () => {
+    const net = await network();
     const ana = net.testPlayer();
     net.connect(ana);
-    net.flush();
+    await net.flush();
 
     expect(ana.client.state).toMatchObject({
       needsName: true,
@@ -272,7 +261,7 @@ describe("joining through the room client", () => {
     });
 
     ana.client.join("Ana");
-    net.flush();
+    await net.flush();
 
     expect(ana.client.state).toMatchObject({
       canAct: true,
@@ -286,11 +275,11 @@ describe("joining through the room client", () => {
     ]);
   });
 
-  it("rejoins with the saved token after a dropped connection", () => {
-    const net = network();
-    const ana = net.join("Ana");
-    net.join("Ben");
-    net.drop(ana);
+  it("rejoins with the saved token after a dropped connection", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
+    await net.drop(ana);
 
     expect(ana.client.state).toMatchObject({
       canAct: false,
@@ -298,27 +287,27 @@ describe("joining through the room client", () => {
     });
 
     net.connect(ana);
-    net.flush();
+    await net.flush();
 
     expect(ana.client.state).toMatchObject({
       playerId: "id-1",
       ready: true,
       status: "open",
     });
-    expect(net.stored.game.players).toHaveLength(2);
+    expect(net.stored().game.players).toHaveLength(2);
   });
 
-  it("lets a player correct a rejected name and retry", () => {
-    const net = network();
-    net.join("Ana");
+  it("lets a player correct a rejected name and retry", async () => {
+    const net = await network();
+    await net.join("Ana");
     const guest = net.testPlayer();
     net.connect(guest);
-    net.flush();
+    await net.flush();
 
     guest.client.join("Ana");
     guest.client.join("Ben");
     expect(guest.client.state.joining).toBeTruthy();
-    net.flush();
+    await net.flush();
 
     expect(guest.client.state).toMatchObject({
       joinError: "Someone here is already called Ana.",
@@ -328,7 +317,7 @@ describe("joining through the room client", () => {
     });
 
     guest.client.join("Ben");
-    net.flush();
+    await net.flush();
     expect(guest.client.state).toMatchObject({
       joinError: "",
       joining: false,
@@ -341,8 +330,8 @@ describe("joining through the room client", () => {
 const logIds = (player: TestPlayer) =>
   player.client.state.room?.log.map((entry) => entry.id);
 
-const serverLogIds = (net: ReturnType<typeof network>) =>
-  net.stored.game.log.map((entry) => entry.id);
+const serverLogIds = (net: Awaited<ReturnType<typeof network>>) =>
+  net.stored().game.log.map((entry) => entry.id);
 
 describe("typing through the room client", () => {
   beforeEach(() => {
@@ -353,27 +342,27 @@ describe("typing through the room client", () => {
     vi.useRealTimers();
   });
 
-  it("shows a player typing to everyone else until they send", () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+  it("shows a player typing to everyone else until they send", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
 
     ana.client.typing(true);
-    net.flush();
+    await net.flush();
 
     expect(ben.client.state.typing).toStrictEqual([ana.client.state.playerId]);
     expect(ana.client.state.typing).toStrictEqual([]);
 
     ana.client.chat("hi");
-    net.flush();
+    await net.flush();
 
     expect(ben.client.state.typing).toStrictEqual([]);
   });
 
-  it("stops showing a player typing when they clear their draft", () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+  it("stops showing a player typing when they clear their draft", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
 
     ana.client.typing(true);
     ana.client.typing(false);
@@ -388,26 +377,26 @@ describe("typing through the room client", () => {
       { active: false, type: "typing" },
     ]);
 
-    net.flush();
+    await net.flush();
 
     expect(ben.client.state.typing).toStrictEqual([]);
   });
 
-  it("stops showing a player typing when they go quiet", () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+  it("stops showing a player typing when they go quiet", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
 
     ana.client.typing(true);
-    net.flush();
+    await net.flush();
     vi.advanceTimersByTime(TYPING_SHOWN_MS);
 
     expect(ben.client.state.typing).toStrictEqual([]);
   });
 
-  it("keeps the typing start cooldown across a chat send", () => {
-    const net = network();
-    const ana = net.join("Ana");
+  it("keeps the typing start cooldown across a chat send", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
 
     const sent = () =>
       ana.link?.toServer.filter((frame) => frame.includes('"typing"')).length;
@@ -444,24 +433,24 @@ describe("the log through the room client", () => {
   });
 
   it("updates reactions in place and treats a player's Seats as one reactor", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
     const otherSeat = net.testPlayer();
     otherSeat.token = ana.token;
     const spectator = net.testPlayer();
     net.connect(otherSeat);
     net.connect(spectator);
-    net.flush();
+    await net.flush();
     spectator.client.watch();
-    net.flush();
+    await net.flush();
     ana.client.chat("hello");
-    net.flush();
-    const { logSeq: messageId } = net.stored.game;
+    await net.flush();
+    const { logSeq: messageId } = net.stored().game;
     const before = ben.client.state.room?.log;
 
     const first = ana.client.react(messageId, "👍");
-    net.flush();
+    await net.flush();
     await expect(first).resolves.toBeTruthy();
     expect(ben.client.state.room?.log).toBe(before);
     const anaId = ana.client.state.playerId ?? "";
@@ -475,7 +464,7 @@ describe("the log through the room client", () => {
 
     const replacement = otherSeat.client.react(messageId, "❤️");
 
-    net.flush();
+    await net.flush();
     await replacement;
     expect(spectator.client.state.room?.reactions).toStrictEqual({
       [messageId]: { [anaId]: "❤️" },
@@ -483,20 +472,20 @@ describe("the log through the room client", () => {
   });
 
   it("restores confirmed reactions after reconnecting without replaying offline taps", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
     ben.client.chat("hello");
-    net.flush();
-    const { logSeq: messageId } = net.stored.game;
+    await net.flush();
+    const { logSeq: messageId } = net.stored().game;
     const initial = ana.client.react(messageId, "❤️");
-    net.flush();
+    await net.flush();
     await initial;
 
-    net.drop(ana);
+    await net.drop(ana);
     await expect(ana.client.react(messageId, "🎉")).resolves.toBeFalsy();
     net.connect(ana);
-    net.flush();
+    await net.flush();
     expect(ana.client.state).toMatchObject({
       notice: null,
       room: {
@@ -505,19 +494,19 @@ describe("the log through the room client", () => {
     });
 
     const removal = ana.client.react(messageId, null);
-    net.flush();
+    await net.flush();
     await expect(removal).resolves.toBeTruthy();
     expect(ben.client.state.room?.reactions).toStrictEqual({});
   });
 
-  it("adds each broadcast's new entries to the log it has", () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+  it("adds each broadcast's new entries to the log it has", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
     const before = ben.client.state.room?.log;
 
     ana.client.chat("hi Ben");
-    net.flush();
+    await net.flush();
 
     expect(logIds(ben)).toStrictEqual(serverLogIds(net));
     expect(ben.client.state.room?.log.slice(0, -1)).toStrictEqual(before);
@@ -525,28 +514,28 @@ describe("the log through the room client", () => {
     expect(net.syncs).toStrictEqual([]);
   });
 
-  it("keeps the same log when a broadcast adds nothing", () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+  it("keeps the same log when a broadcast adds nothing", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
     net.connect(net.testPlayer());
     const before = ana.client.state.room?.log;
 
-    net.drop(ben);
-    net.flush();
+    await net.drop(ben);
+    await net.flush();
 
     expect(ana.client.state.room?.log).toBe(before);
   });
 
   it("replaces the log when a game starts", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
     ben.client.chat("lobby chat");
-    net.flush();
+    await net.flush();
 
     const sent = ana.client.send({ type: "start" });
-    net.flush();
+    await net.flush();
     await sent;
 
     for (const player of [ana, ben]) {
@@ -560,17 +549,17 @@ describe("the log through the room client", () => {
   });
 
   it("catches up on entries missed while reconnecting", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
     const sent = ana.client.send({ type: "start" });
-    net.flushToServer();
-    net.drop(ana);
+    await net.flushToServer();
+    await net.drop(ana);
     ben.client.chat("you there?");
-    net.flush();
+    await net.flush();
 
     net.connect(ana);
-    net.flush();
+    await net.flush();
 
     await expect(sent).resolves.toBeTruthy();
     expect(logIds(ana)).toStrictEqual(serverLogIds(net));
@@ -578,38 +567,38 @@ describe("the log through the room client", () => {
     expect(net.syncs).toStrictEqual([]);
   });
 
-  it("asks for the whole log when it misses a broadcast, then carries on", () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+  it("asks for the whole log when it misses a broadcast, then carries on", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
 
     ben.client.chat("one");
-    net.flushToServer();
+    await net.flushToServer();
     ana.link?.toClient.splice(0);
     ben.client.chat("two");
-    net.flush();
+    await net.flush();
 
     expect(net.syncs).toStrictEqual([ana.link?.id]);
     expect(logIds(ana)).toStrictEqual(serverLogIds(net));
 
     ben.client.chat("three");
-    net.flush();
+    await net.flush();
 
     expect(logIds(ana)).toStrictEqual(serverLogIds(net));
     expect(net.syncs).toHaveLength(1);
   });
 
-  it("asks only once while waiting for the whole log", () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+  it("asks only once while waiting for the whole log", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
 
     ben.client.chat("one");
-    net.flushToServer();
+    await net.flushToServer();
     ana.link?.toClient.splice(0);
     ben.client.chat("two");
     ben.client.chat("three");
-    net.flushToServer();
+    await net.flushToServer();
     const queued = ana.link?.toClient.splice(0) ?? [];
 
     for (const delivery of queued) {
@@ -627,17 +616,17 @@ describe("the log through the room client", () => {
       )
     ).toBeFalsy();
 
-    net.flush();
+    await net.flush();
     expect(logIds(ana)).toStrictEqual(serverLogIds(net));
   });
 });
 
-type Network = ReturnType<typeof network>;
+type Network = Awaited<ReturnType<typeof network>>;
 
 const serverDealHistory = (net: Network) => ({
-  dealSeq: net.stored.game.dealSeq,
-  drawSeq: net.stored.game.drawSeq,
-  dealHistory: net.stored.game.dealHistory,
+  dealSeq: net.stored().game.dealSeq,
+  drawSeq: net.stored().game.drawSeq,
+  dealHistory: net.stored().game.dealHistory,
 });
 
 const dealHistoryOf = (player: TestPlayer) => ({
@@ -647,7 +636,7 @@ const dealHistoryOf = (player: TestPlayer) => ({
 });
 
 const sendNextMove = async (net: Network) => {
-  const { game } = net.stored;
+  const { game } = net.stored();
 
   const byId = (id: string | null | undefined) =>
     net.players.find(
@@ -683,7 +672,7 @@ const sendNextMove = async (net: Network) => {
 
 const moveTableOn = async (net: Network) => {
   const sent = sendNextMove(net);
-  net.flush();
+  await net.flush();
 
   if (!(await sent)) {
     throw new Error("The room didn't accept the move");
@@ -702,23 +691,23 @@ const deliverQueued = (
 };
 
 const missABroadcastWithDraws = async () => {
-  const net = network();
-  const ana = net.join("Ana");
-  net.join("Ben");
+  const net = await network();
+  const ana = await net.join("Ana");
+  await net.join("Ben");
   await moveTableOn(net);
   const shown = ana.client.state.room;
 
   const missed = sendNextMove(net);
-  net.flushToServer();
+  await net.flushToServer();
   deliverQueued(ana, (message) => message.type !== "state");
-  net.flush();
+  await net.flush();
 
-  if (!(await missed) || net.stored.game.drawSeq === shown?.drawSeq) {
+  if (!(await missed) || net.stored().game.drawSeq === shown?.drawSeq) {
     throw new Error("Expected the missed move to draw");
   }
 
   const next = sendNextMove(net);
-  net.flushToServer();
+  await net.flushToServer();
   deliverQueued(ana);
 
   return { ana, net, next, shown };
@@ -734,9 +723,9 @@ describe("Deal playback history through the room client", () => {
   });
 
   it("appends each broadcast's Deal playback events in order", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
     await moveTableOn(net);
 
     for (let move = 0; move < 12; move += 1) {
@@ -760,20 +749,29 @@ describe("Deal playback history through the room client", () => {
   });
 
   it("matches the room's draws across new rounds and a new game", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
-    const { game } = net.stored;
-    const secondRoundOfSecondGame = () => game.games === 2 && game.round >= 2;
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
+
+    const secondRoundOfSecondGame = () => {
+      const { game } = net.stored();
+
+      return game.games === 2 && game.round >= 2;
+    };
+
     await moveTableOn(net);
 
     for (let move = 0; move < 1000 && !secondRoundOfSecondGame(); move += 1) {
+      const { game } = net.stored();
+
       if (
         game.games === 1 &&
         game.phase === "roundOver" &&
         game.dealSeq > DEAL_HISTORY_LIMIT
       ) {
-        game.phase = "gameOver";
+        await net.edit((saved) => {
+          saved.game.phase = "gameOver";
+        });
       }
 
       await moveTableOn(net);
@@ -786,29 +784,29 @@ describe("Deal playback history through the room client", () => {
 
     expect({
       dealHistory: ben.client.state.room?.dealHistory.length,
-      games: game.games,
+      games: net.stored().game.games,
       syncs: net.syncs,
     }).toStrictEqual({ dealHistory: DEAL_HISTORY_LIMIT, games: 2, syncs: [] });
   });
 
   it("catches up on draws made while reconnecting", async () => {
-    const net = network();
-    net.join("Ben");
-    const ana = net.join("Ana");
+    const net = await network();
+    await net.join("Ben");
+    const ana = await net.join("Ana");
     await moveTableOn(net);
     const seen = ana.client.state.room?.drawSeq ?? 0;
 
-    net.drop(ana);
-    net.flush();
+    await net.drop(ana);
+    await net.flush();
 
-    while (net.stored.game.drawSeq < seen + 3) {
+    while (net.stored().game.drawSeq < seen + 3) {
       await moveTableOn(net);
     }
 
     expect(ana.client.state.room?.drawSeq).toBe(seen);
 
     net.connect(ana);
-    net.flush();
+    await net.flush();
 
     expect(dealHistoryOf(ana)).toStrictEqual(serverDealHistory(net));
     expect(net.syncs).toStrictEqual([]);
@@ -825,7 +823,7 @@ describe("Deal playback history through the room client", () => {
 
   it("shows the room with every kept draw once they arrive, then carries on", async () => {
     const { ana, net, next, shown } = await missABroadcastWithDraws();
-    net.flush();
+    await net.flush();
     await expect(next).resolves.toBeTruthy();
 
     expect({ ...dealHistoryOf(ana), syncs: net.syncs }).toStrictEqual({
@@ -853,20 +851,22 @@ describe("a room that goes back to an older save", () => {
   });
 
   it("replaces draws and log it has that the room no longer does", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
     await moveTableOn(net);
-    const older = structuredClone(net.stored);
+    const older = structuredClone(net.stored());
     await moveTableOn(net);
     await moveTableOn(net);
     ben.client.chat("lost");
-    net.flush();
+    await net.flush();
 
-    Object.assign(net.stored.game, older.game);
-    net.stored.broadcastSeqs = older.broadcastSeqs;
+    await net.edit((saved) => {
+      saved.game = older.game;
+      saved.broadcastSeqs = older.broadcastSeqs;
+    });
     ben.client.chat("after the restore");
-    net.flush();
+    await net.flush();
 
     expect({
       ...dealHistoryOf(ana),
@@ -874,7 +874,7 @@ describe("a room that goes back to an older save", () => {
       syncs: net.syncs,
     }).toStrictEqual({
       ...serverDealHistory(net),
-      log: net.stored.game.log,
+      log: net.stored().game.log,
       syncs: [ana.link?.id, ben.link?.id],
     });
   });
@@ -889,9 +889,9 @@ describe("recovering a stuck connection", () => {
     vi.useRealTimers();
   });
 
-  it("replaces the socket on a return to visibility only while reconnecting", () => {
-    const net = network();
-    const ana = net.join("Ana");
+  it("replaces the socket on a return to visibility only while reconnecting", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
     const hidden = { online: true, visible: false };
     const visible = { online: true, visible: true };
 
@@ -899,7 +899,7 @@ describe("recovering a stuck connection", () => {
     ana.client.browserStateChanged(visible);
     expect(ana.replacements).toBe(0);
 
-    net.drop(ana);
+    await net.drop(ana);
     ana.client.browserStateChanged(visible);
     expect(ana.replacements).toBe(0);
 
@@ -909,10 +909,10 @@ describe("recovering a stuck connection", () => {
     expect(ana.replacements).toBe(1);
   });
 
-  it("starts over when the connection stays down", () => {
-    const net = network();
-    const ana = net.join("Ana");
-    net.drop(ana);
+  it("starts over when the connection stays down", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.drop(ana);
     vi.advanceTimersByTime(RESYNC_TIMEOUT_MS / 2);
     ana.client.closed(DROPPED_CLOSE_CODE, 1);
     vi.advanceTimersByTime(RESYNC_TIMEOUT_MS / 2);
@@ -925,10 +925,10 @@ describe("recovering a stuck connection", () => {
     expect(ana.replacements).toBe(2);
   });
 
-  it("starts over when a rejoin gets no reply", () => {
-    const net = network();
-    const ana = net.join("Ana");
-    net.drop(ana);
+  it("starts over when a rejoin gets no reply", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.drop(ana);
     vi.advanceTimersByTime(RESYNC_TIMEOUT_MS - 1);
     net.connect(ana);
     vi.advanceTimersByTime(RESYNC_TIMEOUT_MS - 1);
@@ -941,23 +941,23 @@ describe("recovering a stuck connection", () => {
     expect(ana.client.state.status).toBe("reconnecting");
   });
 
-  it("stops watching once the table is back in sync", () => {
-    const net = network();
-    const ana = net.join("Ana");
-    net.drop(ana);
+  it("stops watching once the table is back in sync", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.drop(ana);
     net.connect(ana);
-    net.flush();
+    await net.flush();
     vi.advanceTimersByTime(RESYNC_TIMEOUT_MS * 3);
 
     expect(ana.replacements).toBe(0);
     expect(ana.client.state.status).toBe("open");
   });
 
-  it("doesn't start over while waiting for a new player's name", () => {
-    const net = network();
+  it("doesn't start over while waiting for a new player's name", async () => {
+    const net = await network();
     const ana = net.testPlayer();
     net.connect(ana);
-    net.flush();
+    await net.flush();
     vi.advanceTimersByTime(RESYNC_TIMEOUT_MS * 3);
 
     expect(ana.replacements).toBe(0);
@@ -975,15 +975,15 @@ describe("watching a room", () => {
   });
 
   it("shows live updates, keeps watching after a failed join, then takes a Seat", async () => {
-    const net = network();
-    const host = net.join("Ana");
-    net.join("Ben");
+    const net = await network();
+    const host = await net.join("Ana");
+    await net.join("Ben");
     const guest = net.testPlayer();
     net.connect(guest);
-    net.flush();
+    await net.flush();
 
     guest.client.watch();
-    net.flush();
+    await net.flush();
     expect(guest.client.state).toMatchObject({
       canAct: false,
       needsName: false,
@@ -992,10 +992,10 @@ describe("watching a room", () => {
       watching: true,
     });
     const started = host.client.send({ type: "start" });
-    net.flush();
+    await net.flush();
     await started;
     host.client.chat("Good luck");
-    net.flush();
+    await net.flush();
     const live = guest.client.state.room;
     expect({
       phase: live?.phase,
@@ -1006,14 +1006,14 @@ describe("watching a room", () => {
     });
 
     guest.client.join("Ana");
-    net.flush();
+    await net.flush();
     expect(guest.client.state).toMatchObject({
       joinError: "Someone here is already called Ana.",
       room: { spectatorCount: 1 },
       watching: true,
     });
     guest.client.join("Cara");
-    net.flush();
+    await net.flush();
     expect(guest.client.state).toMatchObject({
       ready: true,
       room: { spectatorCount: 0 },
@@ -1031,28 +1031,28 @@ describe("watching a room", () => {
   });
 
   it("resumes watching after reconnect until the room is locked", async () => {
-    const net = network();
-    const host = net.join("Ana");
+    const net = await network();
+    const host = await net.join("Ana");
     const guest = net.testPlayer();
     net.connect(guest);
     guest.client.watch();
-    net.flush();
-    net.drop(guest);
+    await net.flush();
+    await net.drop(guest);
     net.connect(guest);
-    net.flush();
+    await net.flush();
     expect(guest.client.state.watching).toBeTruthy();
 
     const locked = host.client.send({ locked: true, type: "configure" });
-    net.flush();
+    await net.flush();
     await expect(locked).resolves.toBeTruthy();
     expect(guest.client.state).toMatchObject({
       room: { settings: { locked: true } },
       watching: true,
     });
 
-    net.drop(guest);
+    await net.drop(guest);
     net.connect(guest);
-    net.flush();
+    await net.flush();
     expect(guest.client.state).toMatchObject({
       needsName: true,
       preview: { locked: true },
@@ -1063,15 +1063,15 @@ describe("watching a room", () => {
     expect(guest.watching).toBeFalsy();
   });
 
-  it("returns to the join preview and stops resuming Watch after leaving Watch", () => {
-    const net = network();
-    const host = net.join("Ana");
+  it("returns to the join preview and stops resuming Watch after leaving Watch", async () => {
+    const net = await network();
+    const host = await net.join("Ana");
     const guest = net.testPlayer();
     net.connect(guest);
     guest.client.watch();
-    net.flush();
+    await net.flush();
     guest.client.stopWatching();
-    net.flush();
+    await net.flush();
 
     expect(host.client.state.room?.spectatorCount).toBe(0);
     expect(guest.client.state).toMatchObject({
@@ -1080,20 +1080,20 @@ describe("watching a room", () => {
       room: null,
       watching: false,
     });
-    net.drop(guest);
+    await net.drop(guest);
     net.connect(guest);
-    net.flush();
+    await net.flush();
     expect(guest.client.state.watching).toBeFalsy();
   });
 
-  it("gives up a seat to watch, forgets the token, and resumes watching after a reconnect", () => {
-    const net = network();
-    const host = net.join("Ana");
-    const ben = net.join("Ben");
+  it("gives up a seat to watch, forgets the token, and resumes watching after a reconnect", async () => {
+    const net = await network();
+    const host = await net.join("Ana");
+    const ben = await net.join("Ben");
 
     ben.client.watchInstead();
     expect(ben.client.state.watchPending).toBeTruthy();
-    net.flush();
+    await net.flush();
 
     expect(ben.token).toBeNull();
     expect(ben.client.state).toMatchObject({
@@ -1106,20 +1106,20 @@ describe("watching a room", () => {
     });
     expect(host.client.state.room?.players).toHaveLength(1);
 
-    net.drop(ben);
+    await net.drop(ben);
     net.connect(ben);
-    net.flush();
+    await net.flush();
     expect(ben.client.state.watching).toBeTruthy();
   });
 
-  it("keeps the seat and explains why when watching isn't allowed", () => {
-    const net = network();
-    const ana = net.join("Ana");
+  it("keeps the seat and explains why when watching isn't allowed", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
     void ana.client.send({ type: "addBot" });
-    net.flush();
+    await net.flush();
 
     ana.client.watchInstead();
-    net.flush();
+    await net.flush();
 
     expect(ana.token).not.toBeNull();
     expect(ana.client.state.notice?.message).toContain("only person playing");
@@ -1141,13 +1141,13 @@ describe("a pending move", () => {
   });
 
   it("resolves true once the room accepts it", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
 
     const sent = ana.client.send({ type: "start" });
     expect(ana.client.state).toMatchObject({ canAct: false, sending: true });
-    net.flush();
+    await net.flush();
 
     await expect(sent).resolves.toBeTruthy();
     expect(ana.client.state.sending).toBeFalsy();
@@ -1155,16 +1155,16 @@ describe("a pending move", () => {
   });
 
   it("confirms a pending move after returning to a visible, online page", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
     const visibleAndOnline = { online: true, visible: true };
     ana.client.browserStateChanged(visibleAndOnline);
 
     const sent = ana.client.send({ type: "start" });
-    net.flushToServer();
+    await net.flushToServer();
     ana.client.browserStateChanged({ online: true, visible: false });
-    net.drop(ana);
+    await net.drop(ana);
     ana.client.browserStateChanged({ online: false, visible: true });
     expect(ana.replacements).toBe(0);
 
@@ -1174,7 +1174,7 @@ describe("a pending move", () => {
     expect(ana.client.state).toMatchObject({ canAct: false, sending: true });
 
     net.connect(ana);
-    net.flush();
+    await net.flush();
     ana.client.browserStateChanged(visibleAndOnline);
 
     await expect(sent).resolves.toBeTruthy();
@@ -1195,69 +1195,69 @@ describe("a pending move", () => {
   });
 
   it("can't confirm a move lost with the connection", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
 
     const sent = ana.client.send({ type: "start" });
-    net.drop(ana);
+    await net.drop(ana);
     net.connect(ana);
-    net.flush();
+    await net.flush();
 
     await expect(sent).resolves.toBeFalsy();
     expect(ana.client.state.notice?.message).toBe(
       "Couldn't confirm your last move. The table is up to date."
     );
-    expect(net.stored.game.phase).toBe("lobby");
+    expect(net.stored().game.phase).toBe("lobby");
   });
 
   it("reconnects when no reply comes in time", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
 
     const sent = ana.client.send({ type: "start" });
-    net.flushToServer();
+    await net.flushToServer();
     ana.link?.toClient.splice(0);
     vi.advanceTimersByTime(REPLY_TIMEOUT_MS);
 
     expect(ana.client.state.status).toBe("reconnecting");
     expect(ana.replacements).toBe(1);
 
-    net.drop(ana);
+    await net.drop(ana);
     net.connect(ana);
-    net.flush();
+    await net.flush();
 
     await expect(sent).resolves.toBeTruthy();
   });
 
   it("allows only one at a time", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
 
     const first = ana.client.send({ type: "start" });
 
     await expect(ana.client.send({ type: "start" })).resolves.toBeFalsy();
-    net.flush();
+    await net.flush();
     await expect(first).resolves.toBeTruthy();
   });
 
   it("says why the room rejected it", async () => {
-    const net = network();
-    net.join("Ana");
-    const ben = net.join("Ben");
+    const net = await network();
+    await net.join("Ana");
+    const ben = await net.join("Ben");
 
     const sent = ben.client.send({ type: "start" });
-    net.flush();
+    await net.flush();
 
     await expect(sent).resolves.toBeFalsy();
     expect(ben.client.state.notice?.message).toBe("Only the host can do that.");
   });
 
   it("isn't sent while offline", async () => {
-    const net = network();
-    const ana = net.join("Ana");
+    const net = await network();
+    const ana = await net.join("Ana");
     ana.client.browserStateChanged({ online: false, visible: true });
 
     expect(ana.client.state.canAct).toBeFalsy();
@@ -1278,16 +1278,16 @@ describe("room commands", () => {
   });
 
   it("change settings without holding up the player's moves", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
 
     const configured = ana.client.send({ botSpeed: "fast", type: "configure" });
     expect(ana.client.state).toMatchObject({ canAct: true, sending: false });
 
     const started = ana.client.send({ type: "start" });
     expect(ana.client.state).toMatchObject({ canAct: false, sending: true });
-    net.flush();
+    await net.flush();
 
     await expect(configured).resolves.toBeTruthy();
     await expect(started).resolves.toBeTruthy();
@@ -1298,35 +1298,34 @@ describe("room commands", () => {
   });
 
   it("remove a player while a move waits for the room", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    net.join("Ben");
-    const cara = net.join("Cara");
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
+    const cara = await net.join("Cara");
     const caraId = cara.client.state.playerId ?? "";
 
     const started = ana.client.send({ type: "start" });
     const kicked = ana.client.send({ playerId: caraId, type: "kick" });
-    net.flush();
+    await net.flush();
 
     await expect(started).resolves.toBeTruthy();
     await expect(kicked).resolves.toBeTruthy();
-    expect(net.stored.game.players.map((player) => player.name)).toStrictEqual([
-      "Ana",
-      "Ben",
-    ]);
+    expect(
+      net.stored().game.players.map((player) => player.name)
+    ).toStrictEqual(["Ana", "Ben"]);
   });
 
   it("don't stop a move sent before them from being confirmed after a reconnect", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
 
     const started = ana.client.send({ type: "start" });
     const configured = ana.client.send({ locked: true, type: "configure" });
-    net.flushToServer();
-    net.drop(ana);
+    await net.flushToServer();
+    await net.drop(ana);
     net.connect(ana);
-    net.flush();
+    await net.flush();
 
     await expect(configured).resolves.toBeFalsy();
     await expect(started).resolves.toBeTruthy();
@@ -1336,23 +1335,23 @@ describe("room commands", () => {
   });
 
   it("say why the room rejected them", async () => {
-    const net = network();
-    net.join("Ana");
-    const ben = net.join("Ben");
+    const net = await network();
+    await net.join("Ana");
+    const ben = await net.join("Ben");
 
     const sent = ben.client.send({ locked: true, type: "configure" });
-    net.flush();
+    await net.flush();
 
     await expect(sent).resolves.toBeFalsy();
     expect(ben.client.state.notice?.message).toBe("Only the host can do that.");
   });
 
   it("settles a room command whose reply never arrives", async () => {
-    const net = network();
-    const ana = net.join("Ana");
+    const net = await network();
+    const ana = await net.join("Ana");
     const sent = ana.client.send({ locked: true, type: "configure" });
 
-    net.flushToServer();
+    await net.flushToServer();
     ana.link?.toClient.splice(0);
     vi.advanceTimersByTime(REPLY_TIMEOUT_MS);
 
@@ -1365,9 +1364,9 @@ describe("room commands", () => {
   });
 
   it("settles all outstanding room commands and clears their timers on stop", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
     const configured = ana.client.send({ locked: true, type: "configure" });
 
     const kicked = ana.client.send({
@@ -1388,13 +1387,13 @@ describe("room commands", () => {
 
 describe("leaving the room", () => {
   it("lets a player leave while a move waits for the room", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
 
     const started = ana.client.send({ type: "start" });
     const left = ana.client.send({ type: "leave" });
-    net.flush();
+    await net.flush();
 
     await expect(started).resolves.toBeTruthy();
     await expect(left).resolves.toBeTruthy();
@@ -1403,19 +1402,19 @@ describe("leaving the room", () => {
       status: "removed",
     });
     expect(ana.token).toBeNull();
-    expect(net.stored.game.players.map((player) => player.name)).toStrictEqual([
-      "Ben",
-    ]);
+    expect(
+      net.stored().game.players.map((player) => player.name)
+    ).toStrictEqual(["Ben"]);
   });
 
   it("forgets a kicked player and stops", async () => {
-    const net = network();
-    const ana = net.join("Ana");
-    const ben = net.join("Ben");
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
     const benId = ben.client.state.playerId ?? "";
 
     const sent = ana.client.send({ playerId: benId, type: "kick" });
-    net.flush();
+    await net.flush();
 
     await expect(sent).resolves.toBeTruthy();
     expect(ben.client.state).toMatchObject({

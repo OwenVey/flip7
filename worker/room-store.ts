@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { getDotPath, safeParse } from "valibot";
 
-import type { StoredRoom } from "../src/game/room";
+import type { StoredRoom } from "../src/game/stored-room";
 import { StoredRoomSchema } from "./stored-room-schema";
 
 const ROOM_KEY = "room";

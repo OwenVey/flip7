@@ -8,9 +8,9 @@ Use the [README](README.md) for setup, game rules, and deployment. Before explor
 | --- | --- |
 | Deck, scoring, round progression, and action cards | `src/game/cards.ts`, `src/game/engine.ts`, `src/game/action-card-resolution.ts` |
 | Move permissions and whose move is next | `src/game/moves.ts` |
-| Room identity, seats, presence, eviction, and clocks | `src/game/room.ts`, `src/game/timers.ts` |
+| Room identity, seats, presence, eviction, and clocks | `src/game/room.ts` (each Room step: plan, save, commit Seats, deliver, departures and request limits, behind the storage and connections ports), `src/game/room-plan.ts` (what one step changes and sends), `src/game/stored-room.ts`, `src/game/timers.ts`. Room tests drive `createRoom` with the memory adapters in `src/test/room-adapters.ts` |
 | WebSocket messages and command validation | `src/game/protocol.ts`, `src/game/client-message.ts` |
-| Cloudflare routing, WebSocket transport, and persistence | `worker/index.ts`, `worker/room.ts`, `cloudflare.config.ts` |
+| Cloudflare routing, WebSocket transport, and persistence | `worker/index.ts`, `worker/room.ts` (maps PartyServer callbacks onto the Room and adapts sockets to its connections port), `worker/room-store.ts` (Durable Object storage adapter), `cloudflare.config.ts` |
 | Room creation and existence checks | `src/lib/room-functions.ts` |
 | Browser identity, reconnects, and pending moves | `src/lib/room-connection.ts`, `src/lib/room-client.ts` |
 | Lobby, table, and deal playback | `src/routes/room/[code].tsx`, `src/components/table.tsx`, `src/lib/room-table.ts` (feeds confirmed Room updates to Deal playback, the Table prompt and the Move alert; its tests cover them together), `src/lib/table-sheets.ts` (which sheet is open on small screens: Chat & Log or Scores), `src/lib/deal-playback.ts` (pacing), `src/lib/deal-beats.ts` (what each Room update shows, sounds and vibrates), `src/lib/deal-plan.ts` |

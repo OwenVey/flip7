@@ -14,8 +14,8 @@ import {
   RoomCodeSchema,
   WinnerSchema,
 } from "../src/game/protocol";
-import type { StoredRoom } from "../src/game/room";
 import { RoomSettingsSchema } from "../src/game/settings";
+import type { StoredRoom } from "../src/game/stored-room";
 
 const integer = v.pipe(v.number(), v.safeInteger());
 const nonNegativeInteger = v.pipe(integer, v.minValue(0));
