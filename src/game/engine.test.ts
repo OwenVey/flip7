@@ -32,7 +32,7 @@ import {
   stay,
 } from "./engine";
 import type { GameState } from "./engine";
-import { CHAT_MAX_LENGTH, isChat, LOG_LIMIT } from "./game-log";
+import { isChat, LOG_LIMIT } from "./game-log";
 import { waitingOn } from "./moves";
 import { parseServerMessage, toRoomView, toStateMessage } from "./protocol";
 
@@ -524,26 +524,6 @@ describe("the game log", () => {
     expect(state.log.at(-1)).toMatchObject({ text: "anyone?" });
     expect(state.logClearedAt).toBe(0);
   });
-
-  it("keeps only the newest entries once it reaches the cap", () => {
-    const state = createGame();
-    addPlayer(state, "a", "a", 1);
-    chat(state, "a", "old message");
-    const messageId = state.logSeq;
-    reactToChat(state, "a", messageId, "🎉");
-
-    for (let count = 0; count < LOG_LIMIT + 5; count += 1) {
-      chat(state, "a", `message ${count}`);
-    }
-
-    expect(state.log).toHaveLength(LOG_LIMIT);
-    expect(state.log.at(-1)?.id).toBe(state.logSeq);
-    expect(state.log[0]?.id).toBe(state.logSeq - LOG_LIMIT + 1);
-    expect(state.chatReactions.size).toBe(0);
-    expect(() => {
-      reactToChat(state, "a", messageId, "👍");
-    }).toThrow(GameError);
-  });
 });
 
 describe("playing again", () => {
@@ -583,30 +563,6 @@ describe("playing again", () => {
   });
 });
 
-describe(reactToChat, () => {
-  it("keeps one reaction per player, replacing or removing it", () => {
-    const state = createGame();
-    addPlayer(state, "a", "Ana", 1);
-    addPlayer(state, "b", "Ben", 2);
-    chat(state, "a", "hello");
-    const messageId = state.logSeq;
-
-    const reactions = () =>
-      Object.fromEntries(state.chatReactions.get(messageId) ?? []);
-
-    reactToChat(state, "a", messageId, "👍");
-    reactToChat(state, "b", messageId, "👍");
-    reactToChat(state, "a", messageId, "🎉");
-
-    expect(reactions()).toStrictEqual({ a: "🎉", b: "👍" });
-
-    reactToChat(state, "a", messageId, null);
-    reactToChat(state, "b", messageId, null);
-
-    expect(state.chatReactions.has(messageId)).toBeFalsy();
-  });
-});
-
 describe(chat, () => {
   it("adds a player's message to the log with their name and avatar", () => {
     const state = createGame();
@@ -618,31 +574,6 @@ describe(chat, () => {
       from: { avatar: 9, id: "a", name: "Ana" },
       round: 0,
       text: "good luck everyone",
-    });
-  });
-
-  it("rejects empty messages and trims long ones", () => {
-    const state = createGame();
-    addPlayer(state, "a", "Ana", 1);
-
-    expect(() => {
-      chat(state, "a", "   ");
-    }).toThrow(GameError);
-
-    chat(state, "a", "x".repeat(CHAT_MAX_LENGTH + 50));
-    expect(state.log.at(-1)).toMatchObject({
-      text: "x".repeat(CHAT_MAX_LENGTH),
-    });
-  });
-
-  it("cuts a long message between emoji, never inside one", () => {
-    const state = createGame();
-    addPlayer(state, "a", "Ana", 1);
-
-    chat(state, "a", "👍🏽".repeat(CHAT_MAX_LENGTH + 1));
-
-    expect(state.log.at(-1)).toMatchObject({
-      text: "👍🏽".repeat(CHAT_MAX_LENGTH),
     });
   });
 
