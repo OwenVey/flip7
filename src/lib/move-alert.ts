@@ -147,8 +147,9 @@ const carriesOn = (previous: MoveSeen, next: MoveSeen) =>
 /**
  * The Move alert: everything that tells this viewer the game is waiting on
  * them. It follows Moves as the room confirms them and fires once Deal
- * playback has shown the Move and the viewer can act, exactly when the action
- * bar says "Your move". It plays the turn sound once per Move (a Freeze choice
+ * playback has shown the Move and the viewer can act. The action bar says
+ * "Your move" for the same Move, and keeps saying it while a Pending move is
+ * in flight, when the alert pauses. It plays the turn sound once per Move (a Freeze choice
  * right after your own hit carries the same Move on), vibrates only for a Move
  * that arrived live in a visible tab, and nudges the action bar. On the
  * browser tab, the icon gets a dot, and in a hidden tab the title and dot

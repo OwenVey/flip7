@@ -79,6 +79,8 @@ export interface TablePrompt {
   resultsRound: number | null;
   /** The game is over and Deal playback has finished, so the result may show. */
   gameOver: boolean;
+  /** What the viewer may do as host. */
+  host: AvailableMoves["host"];
 }
 
 const NONE: PromptControls = { kind: "none" };
@@ -464,7 +466,8 @@ const promptFor = (
  * The Move this viewer owes right now, as a key that changes with each new
  * Move, or null. Null during Deal playback, for a Spectator, and for a host who
  * could move for an offline player. The action bar says "Your move" exactly
- * when this is set, and the Move alert keys on it.
+ * when this is set. The Room table's Move alert keys on it too, and pauses
+ * while the viewer can't act.
  */
 export const yourMove = (
   room: RoomView,
@@ -486,8 +489,7 @@ export const yourMove = (
     : null;
 };
 
-/** The round whose results may show, once Deal playback has dealt them. */
-export const resultsRound = (
+const resultsRound = (
   room: RoomView,
   playback: Pick<PromptPlayback, "dealing">
 ) => (room.phase === "roundOver" && !playback.dealing ? room.round : null);
@@ -537,6 +539,7 @@ export const tablePrompt = (
       yours: yourMove(room, playerId, playback) !== null,
     },
     gameOver,
+    host: moves.host,
     resultsRound: resultsRound(room, playback),
     players: new Map(
       room.players.map(({ id }) => [

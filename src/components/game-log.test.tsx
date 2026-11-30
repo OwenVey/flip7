@@ -10,6 +10,7 @@ import { CHAT_TEXT_LIMIT } from "../game/game-log";
 import type { RoomView } from "../game/protocol";
 import { createRoomChatLog } from "../lib/room-chat-log";
 import type { ChatControls } from "../lib/room-connection";
+import { createTableSheets } from "../lib/table-sheets";
 import { chatControls } from "../test/chat";
 import { captureScenario } from "../test/diagnostics";
 import { itemAt } from "../test/item-at";
@@ -27,12 +28,11 @@ const GameLog = (props: {
 }) => {
   const chatLog = createRoomChatLog({
     chat: props.chat ?? chatControls(),
-    inSheet: () => false,
+    sheets: createTableSheets({ inSheet: () => false, prompt: () => null }),
     log: () => props.log,
     reactions: () => props.reactions ?? {},
     playerId: () => props.playerId,
     players: () => props.players,
-    resultsRound: () => null,
     round: () => props.round ?? props.log.at(-1)?.round ?? 0,
     typing: () => props.typing,
   });
@@ -283,12 +283,11 @@ describe("<GameLog />", () => {
     render(() => {
       const chatLog = createRoomChatLog({
         chat: chatControls(),
-        inSheet: () => true,
+        sheets: createTableSheets({ inSheet: () => true, prompt: () => null }),
         log: () => [message],
         reactions: () => ({}),
         playerId: () => "a",
         players: () => players,
-        resultsRound: () => null,
         round: () => 1,
         typing: () => [],
       });
@@ -773,12 +772,14 @@ describe("<GameLog />", () => {
       render(() => {
         const chatLog = createRoomChatLog({
           chat: chatControls(),
-          inSheet: () => false,
+          sheets: createTableSheets({
+            inSheet: () => false,
+            prompt: () => null,
+          }),
           log,
           reactions: () => ({}),
           playerId: () => "a",
           players: () => players,
-          resultsRound: () => null,
           round: () => 1,
           typing: () => [],
         });
