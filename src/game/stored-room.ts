@@ -25,6 +25,17 @@ export interface Seat {
 /** Admission follows the connection across Worker hibernation. */
 export type Admission = Seat | { watchedAt: number };
 
+export const isSeat = (admission: Admission | null): admission is Seat =>
+  admission !== null && "playerId" in admission;
+
+export const isSpectator = (
+  admission: Admission | null
+): admission is { watchedAt: number } =>
+  admission !== null && "watchedAt" in admission;
+
+export const admittedAt = (admission: Admission) =>
+  isSeat(admission) ? admission.seatedAt : admission.watchedAt;
+
 export const newStoredRoom = (code: string, now: number) => {
   const game = createGame();
 

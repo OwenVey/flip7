@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   closesOf,
   framesOf,
-  memoryConnections,
-  memoryStore,
+  isMessage,
+  memoryRoom,
 } from "../test/room-adapters";
 import type { Delivery } from "../test/room-adapters";
 import type { Card } from "./cards";
@@ -30,13 +30,12 @@ import {
   TYPING_RELAY_MS,
 } from "./protocol";
 import type { ServerMessage, StateMessage } from "./protocol";
-import { createRoom } from "./room";
-import type { Room, RoomDeps } from "./room";
+import type { RoomDeps } from "./room";
+import { REQUEST_LIMIT_WINDOW_MS } from "./room-request-limits";
 import type { StoredRoom } from "./stored-room";
 import { ABSENT_GRACE_MS, HOST_GRACE_MS, IDLE_EXPIRY_MS } from "./timers";
 
 const START = 1_000_000;
-const LIMIT_WINDOW_MS = 5000;
 const random = () => 0.5;
 
 const num = (id: number, value: number) =>
@@ -51,8 +50,6 @@ const harness = async ({ create = true } = {}) => {
   let clock = START;
   let ids = 0;
   const reports: string[] = [];
-  const store = memoryStore();
-  const net = memoryConnections();
 
   const deps: RoomDeps = {
     newId: () => {
@@ -67,14 +64,11 @@ const harness = async ({ create = true } = {}) => {
     },
   };
 
-  const build = () =>
-    createRoom({ connections: net.connections, deps, store: store.store });
-
-  let room: Room = build();
-  await room.load();
+  const { net, restart: restartRoom, room, store } = memoryRoom(deps);
+  await room().load();
 
   if (create) {
-    await room.create("ABCDE");
+    await room().create("ABCDE");
   }
 
   const traffic = async (run: () => Promise<void> | void) => {
@@ -99,14 +93,14 @@ const harness = async ({ create = true } = {}) => {
 
   const connect = (id: string) => {
     const socket = net.open(id);
-    room.connect(id);
+    room().connect(id);
 
     return socket;
   };
 
   const send = async (id: string, message: ClientMessage) =>
     await traffic(async () => {
-      await room.receive(id, JSON.stringify(message));
+      await room().receive(id, JSON.stringify(message));
     });
 
   const join = async (
@@ -126,9 +120,7 @@ const harness = async ({ create = true } = {}) => {
 
   const restart = async () =>
     await traffic(async () => {
-      room = build();
-      await room.load();
-      await room.start();
+      await restartRoom();
     });
 
   const stored = () => {
@@ -148,13 +140,13 @@ const harness = async ({ create = true } = {}) => {
     },
     alarm: async () =>
       await traffic(async () => {
-        await room.alarm();
+        await room().alarm();
       }),
     closed: async (id: string) => {
       net.drop(id);
 
       return await traffic(async () => {
-        await room.closed(id);
+        await room().closed(id);
       });
     },
     connect,
@@ -163,7 +155,7 @@ const harness = async ({ create = true } = {}) => {
 
       return await restart();
     },
-    exists: () => room.exists(),
+    exists: () => room().exists(),
     join,
     net,
     now: () => clock,
@@ -172,7 +164,7 @@ const harness = async ({ create = true } = {}) => {
     },
     reports,
     restart,
-    room: () => room,
+    room,
     send,
     socket: (id: string) => net.socket(id),
     store,
@@ -182,9 +174,6 @@ const harness = async ({ create = true } = {}) => {
 };
 
 type Harness = Awaited<ReturnType<typeof harness>>;
-
-const isMessage = (delivery: Delivery): delivery is ServerMessage =>
-  "type" in delivery;
 
 const messagesIn = (deliveries: Delivery[]) => deliveries.filter(isMessage);
 
@@ -260,7 +249,7 @@ const player = (h: Harness, id: string) => {
 };
 
 const chatAs = async (h: Harness, id: string, text: string) => {
-  h.advance(LIMIT_WINDOW_MS);
+  h.advance(REQUEST_LIMIT_WINDOW_MS);
 
   return await h.send(id, { text, type: "chat" });
 };
@@ -359,7 +348,7 @@ describe("joining a room", () => {
     h.connect("tab");
 
     const seen = await h.send("tab", {
-      name: "​⁠﻿",
+      name: "\u200B\u2060\uFEFF",
       token: null,
       type: "join",
     });
@@ -371,7 +360,7 @@ describe("joining a room", () => {
 
   it("seats a name without the invisible characters hidden in it", async () => {
     const h = await harness();
-    await h.join("tab", "A​na");
+    await h.join("tab", "A\u200Bna");
 
     expect(h.stored().game.players.map((p) => p.name)).toStrictEqual(["Ana"]);
   });
@@ -591,7 +580,7 @@ describe("request limits", () => {
       typesTo(await h.send("ben-tab", { text: "Hi", type: "chat" }), "ben-tab")
     ).toStrictEqual(["state"]);
 
-    h.advance(LIMIT_WINDOW_MS);
+    h.advance(REQUEST_LIMIT_WINDOW_MS);
     expect(
       typesTo(await h.send("ana-tab", { text: "Six", type: "chat" }), "ana-tab")
     ).toStrictEqual(["state"]);
@@ -625,9 +614,10 @@ describe("request limits", () => {
     });
   });
 
-  it("closes a connection that asks for the table too often, but admits a fresh one", async () => {
+  it("closes a connection that asks for the table too often and settles its departure, then admits a fresh one", async () => {
     const h = await harness();
     const ana = await h.join("ana-tab", "Ana");
+    await h.join("ben-tab", "Ben");
 
     await h.send("ana-tab", { type: "sync" });
     await h.send("ana-tab", { type: "sync" });
@@ -635,8 +625,9 @@ describe("request limits", () => {
     await h.send("ana-tab", { type: "sync" });
 
     expect(closesOf(h.socket("ana-tab"))).toStrictEqual([1013]);
-    await h.closed("ana-tab");
     expect(player(h, ana.playerId).connected).toBeFalsy();
+    expect(latestState(h, "ben-tab").room.players[0]?.connected).toBeFalsy();
+    await h.closed("ana-tab");
     await expect(h.join("ana-tab-2", "", ana.token)).resolves.toMatchObject({
       playerId: ana.playerId,
     });
@@ -764,7 +755,7 @@ describe("presence", () => {
     expect(player(h, ben.playerId).connected).toBeFalsy();
   });
 
-  it("takes a player offline when their connection errors", async () => {
+  it("takes a player offline when their Seat errors", async () => {
     const h = await harness();
     const ana = await h.join("ana-tab", "Ana");
     await h.join("ben-tab", "Ben");
@@ -1213,7 +1204,7 @@ describe("sending the log", () => {
     );
 
     const initialFirst = current.room.log[0]?.id ?? 0;
-    const text = `界${"́".repeat(31)}`.repeat(CHAT_MAX_LENGTH);
+    const text = `界${"\u0301".repeat(31)}`.repeat(CHAT_MAX_LENGTH);
 
     for (let count = 0; count < 25; count += 1) {
       const delta = stateTo(await chatAs(h, "ben-tab", text), "ana-tab");
@@ -2125,6 +2116,60 @@ describe("a failed step", () => {
       { connected: true, name: "Host" },
       { connected: false, name: "Visitor" },
     ]);
-    expect(h.reports).toStrictEqual(["socket_admission_failed"]);
+    expect(h.reports).toStrictEqual(["admission_failed"]);
+  });
+
+  it("queues and settles a departure when a connection vanishes before admission commits", async () => {
+    const h = await harness();
+    await h.join("host", "Host");
+    h.connect("visitor");
+    h.store.onNextSave(() => {
+      h.net.vanish("visitor");
+    });
+
+    await h.send("visitor", { name: "Visitor", token: null, type: "join" });
+
+    expect(latestState(h, "host").room.players).toMatchObject([
+      { connected: true, name: "Host" },
+      { connected: false, name: "Visitor" },
+    ]);
+    expect(h.reports).toStrictEqual([]);
+  });
+
+  it("flushes a Seat's departure when replying to a bad or rate-limited message fails to send", async () => {
+    const h = await harness();
+    const host = await h.join("host", "Host");
+    await h.join("guest", "Guest");
+    h.socket("host").failSend = true;
+    h.socket("host").failClose = true;
+
+    await h.traffic(async () => {
+      await h.room().receive("host", "{not json");
+    });
+
+    expect(player(h, host.playerId).connected).toBeFalsy();
+    expect(latestState(h, "guest").room.players[0]?.connected).toBeFalsy();
+  });
+
+  it("keeps a retired Seat retired when neither the retire mark nor close succeeds", async () => {
+    const h = await harness();
+    const host = await h.join("host", "Host");
+    await h.join("guest", "Guest");
+    h.socket("host").failAttach = true;
+    h.socket("host").failClose = true;
+
+    await h.traffic(async () => {
+      await h.room().errored("host");
+    });
+
+    const repeat = await h.traffic(async () => {
+      await h.room().closed("host");
+    });
+
+    const chatted = await h.send("guest", { text: "Hello", type: "chat" });
+
+    expect(player(h, host.playerId).connected).toBeFalsy();
+    expect(repeat).toStrictEqual({});
+    expect(chatted.host).toBeUndefined();
   });
 });

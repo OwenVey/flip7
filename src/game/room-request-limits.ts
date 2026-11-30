@@ -1,7 +1,7 @@
 import type { ClientMessage } from "./client-message";
 import type { Player } from "./player";
 
-const WINDOW_MS = 5000;
+export const REQUEST_LIMIT_WINDOW_MS = 5000;
 const REQUEST_LIMITS = { chat: 4, react: 12, sync: 3 } as const;
 
 interface Window {
@@ -16,7 +16,7 @@ const take = (window: Window | undefined, now: number) => {
     return window;
   }
 
-  return { count: 1, endsAt: now + WINDOW_MS };
+  return { count: 1, endsAt: now + REQUEST_LIMIT_WINDOW_MS };
 };
 
 /** The windows are short-lived and do not require Room storage writes. */

@@ -12,7 +12,7 @@ import type {
   Seats,
 } from "./room-plan";
 import { createRoomRequestLimits } from "./room-request-limits";
-import { newStoredRoom } from "./stored-room";
+import { isSeat, newStoredRoom } from "./stored-room";
 import type { Admission, StoredRoom } from "./stored-room";
 
 /** Where the Room keeps its record and alarm between messages. */
@@ -150,7 +150,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
           depart(admission);
         }
       } catch (error) {
-        deps.report("socket_admission_failed", String(error));
+        deps.report("admission_failed", String(error));
         close(id, CONNECTION_FAILED, "Connection failed");
         depart(admission);
       }
@@ -288,10 +288,9 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     message: ClientMessage,
     room: StoredRoom
   ) => {
-    const player =
-      admission && "playerId" in admission
-        ? findPlayer(room.game, admission.playerId)
-        : undefined;
+    const player = isSeat(admission)
+      ? findPlayer(room.game, admission.playerId)
+      : undefined;
 
     const exceeded = limits.exceeded(
       message.type,
@@ -330,34 +329,36 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       return;
     }
 
-    const message = parseClientMessage(frame);
-
-    if (!message) {
-      send(id, { message: "That message wasn't understood.", type: "error" });
-
-      return;
-    }
-
-    if (limited(id, connection.admission, message, stored)) {
-      return;
-    }
-
     try {
-      await apply((room) => room.receive(id, message), { sender: id });
-    } catch (error) {
-      deps.report("room_message_failed", String(error));
+      const message = parseClientMessage(frame);
 
-      // WARNING: Only a request ID can settle a Pending move safely. An error reply to join makes the browser forget its token.
-      if ("requestId" in message && message.requestId !== undefined) {
-        send(id, {
-          message: "That move couldn't be saved. Try again.",
-          requestId: message.requestId,
-          type: "rejected",
-        });
+      if (!message) {
+        send(id, { message: "That message wasn't understood.", type: "error" });
+
+        return;
       }
-    }
 
-    await tryFlush();
+      if (limited(id, connection.admission, message, stored)) {
+        return;
+      }
+
+      try {
+        await apply((room) => room.receive(id, message), { sender: id });
+      } catch (error) {
+        deps.report("room_message_failed", String(error));
+
+        // WARNING: Only a request ID can settle a Pending move safely. An error reply to join makes the browser forget its token.
+        if ("requestId" in message && message.requestId !== undefined) {
+          send(id, {
+            message: "That move couldn't be saved. Try again.",
+            requestId: message.requestId,
+            type: "rejected",
+          });
+        }
+      }
+    } finally {
+      await tryFlush();
+    }
   };
 
   return {
@@ -418,5 +419,3 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     },
   };
 };
-
-export type Room = ReturnType<typeof createRoom>;

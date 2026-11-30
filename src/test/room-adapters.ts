@@ -1,5 +1,6 @@
 import type { ServerMessage } from "../game/protocol";
-import type { RoomConnections, RoomStore } from "../game/room";
+import { createRoom } from "../game/room";
+import type { RoomConnections, RoomDeps, RoomStore } from "../game/room";
 import type { Admission, StoredRoom } from "../game/stored-room";
 
 const storageFailure = new Error("Storage unavailable");
@@ -12,9 +13,16 @@ export const memoryStore = () => {
   let record: StoredRoom | null = null;
   let alarm: number | null = null;
   let failure: "save" | "clear" | null = null;
+  let saveHook: (() => void) | null = null;
 
   const write = async (kind: "save" | "clear", run: () => void) => {
     await Promise.resolve();
+
+    if (kind === "save" && saveHook) {
+      const hook = saveHook;
+      saveHook = null;
+      hook();
+    }
 
     if (failure === kind) {
       failure = null;
@@ -52,6 +60,9 @@ export const memoryStore = () => {
     fail: (kind: "save" | "clear") => {
       failure = kind;
     },
+    onNextSave: (run: () => void) => {
+      saveHook = run;
+    },
     record: () => structuredClone(record),
     store,
     storageFailure,
@@ -76,7 +87,7 @@ export interface MemorySocket {
   failAttach: boolean;
 }
 
-const isMessage = (delivery: Delivery): delivery is ServerMessage =>
+export const isMessage = (delivery: Delivery): delivery is ServerMessage =>
   "type" in delivery;
 
 /** Every message a connection received. */
@@ -96,83 +107,89 @@ export const closesOf = (socket: MemorySocket) =>
 export const memoryConnections = () => {
   const sockets = new Map<string, MemorySocket>();
 
-  const connections: RoomConnections = {
-    admit: (id, admission) => {
-      const socket = sockets.get(id);
+  const adapter = () => {
+    const retired = new WeakSet<MemorySocket>();
 
-      if (socket?.listed !== true || socket.attachment === "retired") {
-        return "gone";
-      }
+    const isRetired = (socket: MemorySocket) =>
+      retired.has(socket) || socket.attachment === "retired";
 
-      if (socket.failAttach) {
-        throw new Error("Attachment failed");
-      }
+    return {
+      admit: (id, admission) => {
+        const socket = sockets.get(id);
 
-      socket.attachment = admission;
+        if (socket?.listed !== true || isRetired(socket)) {
+          return "gone";
+        }
 
-      return "admitted";
-    },
-    close: (id, code, reason) => {
-      const socket = sockets.get(id);
+        if (socket.failAttach) {
+          throw new Error("Attachment failed");
+        }
 
-      if (!socket || socket.failClose) {
-        return;
-      }
+        socket.attachment = admission;
 
-      socket.open = false;
-      socket.deliveries.push({ close: code, reason });
-    },
-    open: () =>
-      [...sockets.values()].flatMap((socket) =>
-        socket.open && socket.listed
-          ? [
-              {
-                admission:
-                  socket.attachment === "retired" ? null : socket.attachment,
-                id: socket.id,
-                lastPing: socket.lastPing,
-                retired: socket.attachment === "retired",
-              },
-            ]
-          : []
-      ),
-    retire: (id) => {
-      const socket = sockets.get(id);
+        return "admitted";
+      },
+      close: (id, code, reason) => {
+        const socket = sockets.get(id);
 
-      if (!socket || socket.attachment === "retired") {
-        return null;
-      }
+        if (!socket || socket.failClose) {
+          return;
+        }
 
-      const held = socket.attachment;
+        socket.open = false;
+        socket.deliveries.push({ close: code, reason });
+      },
+      open: () =>
+        [...sockets.values()].flatMap((socket) =>
+          socket.open && socket.listed
+            ? [
+                {
+                  admission:
+                    socket.attachment === "retired" ? null : socket.attachment,
+                  id: socket.id,
+                  lastPing: socket.lastPing,
+                  retired: isRetired(socket),
+                },
+              ]
+            : []
+        ),
+      retire: (id) => {
+        const socket = sockets.get(id);
 
-      if (!socket.failAttach) {
-        socket.attachment = "retired";
-      }
+        if (!socket || isRetired(socket)) {
+          return null;
+        }
 
-      return held;
-    },
-    send: (id, message) => {
-      const socket = sockets.get(id);
+        const held = socket.attachment === "retired" ? null : socket.attachment;
 
-      if (
-        socket?.open !== true ||
-        !socket.listed ||
-        socket.attachment === "retired"
-      ) {
-        return;
-      }
+        retired.add(socket);
 
-      if (socket.failSend) {
-        throw new Error("Send failed");
-      }
+        if (!socket.failAttach) {
+          socket.attachment = "retired";
+        }
 
-      socket.deliveries.push(structuredClone(message));
-    },
+        return held;
+      },
+      send: (id, message) => {
+        const socket = sockets.get(id);
+
+        if (socket?.open !== true || !socket.listed || isRetired(socket)) {
+          return;
+        }
+
+        if (socket.failSend) {
+          throw new Error("Send failed");
+        }
+
+        socket.deliveries.push(structuredClone(message));
+      },
+    } satisfies RoomConnections;
   };
 
   return {
+    adapter,
     all: () => [...sockets.values()],
-    connections,
+    connections: adapter(),
     open: (id: string) => {
       const socket: MemorySocket = {
         attachment: null,
@@ -221,5 +238,32 @@ export const memoryConnections = () => {
 
       return socket;
     },
+  };
+};
+
+/**
+ * A Room wired to memory storage and memory connections, with `restart` to
+ * build a fresh Room over the same adapters as after hibernation.
+ */
+export const memoryRoom = (deps: RoomDeps) => {
+  const store = memoryStore();
+  const net = memoryConnections();
+
+  const build = () =>
+    createRoom({ connections: net.adapter(), deps, store: store.store });
+
+  let room = build();
+
+  return {
+    net,
+    restart: async () => {
+      room = build();
+      await room.load();
+      await room.start();
+
+      return room;
+    },
+    room: () => room,
+    store,
   };
 };

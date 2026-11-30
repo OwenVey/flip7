@@ -46,8 +46,6 @@ class TestSocket {
   readyState: number = WebSocket.OPEN;
   frames: ServerMessage[] = [];
   closes: number[] = [];
-  failSend = false;
-  failClose = false;
   failSetState = false;
 
   constructor(id: string) {
@@ -63,10 +61,6 @@ class TestSocket {
   }
 
   send(frame: string) {
-    if (this.failSend) {
-      throw new Error("Send failed");
-    }
-
     const message = parseServerMessage(frame);
 
     if (!message) {
@@ -77,28 +71,12 @@ class TestSocket {
   }
 
   close(code: number) {
-    if (this.failClose) {
-      throw new Error("Close failed");
-    }
-
     this.closes.push(code);
     this.readyState = WebSocket.CLOSED;
   }
 
   latestState() {
     return this.frames.findLast((frame) => frame.type === "state")?.room;
-  }
-
-  welcome() {
-    const welcome = this.frames.findLast(
-      (message) => message.type === "welcome"
-    );
-
-    if (!welcome) {
-      throw new Error("Expected a welcome");
-    }
-
-    return welcome;
   }
 }
 
@@ -178,9 +156,9 @@ const harness = async () => {
     await room.onMessage(asConnection(ws), JSON.stringify(data));
   };
 
-  const join = async (id: string, token: string | null = null) => {
+  const join = async (id: string) => {
     const ws = await socket(id);
-    await message(ws, { name: id, token, type: "join" });
+    await message(ws, { name: id, token: null, type: "join" });
 
     return ws;
   };
@@ -272,18 +250,25 @@ describe(GameRoom, () => {
     expect([host.closes, visitor.closes]).toStrictEqual([[1011], [1011]]);
   });
 
-  it("settles a departure when the retire mark can't be written", async () => {
-    const { join, remove, room } = await harness();
+  it("settles a departure once when the retire mark can't be written", async () => {
+    const { join, message, remove, room } = await harness();
     vi.spyOn(console, "error").mockImplementation(() => {});
     await room().create("ABCDE");
     const host = await join("Host");
     const guest = await join("Guest");
     host.failSetState = true;
 
+    await room().onError(asConnection(host));
+    const afterError = guest.frames.length;
     await remove(host);
+    await message(guest, { text: "Still here", type: "chat" });
 
     expect(guest.latestState()?.players[0]?.connected).toBeFalsy();
-    expect(console.error).toHaveBeenCalledWith(
+    expect(guest.frames.slice(afterError)).toHaveLength(1);
+    expect(host.frames.at(-1)).not.toMatchObject({
+      lists: { log: { entries: [{ text: "Still here" }] } },
+    });
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ event: "socket_retire_failed" })
     );
   });

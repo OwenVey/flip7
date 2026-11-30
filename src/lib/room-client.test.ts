@@ -12,9 +12,8 @@ import {
   TYPING_SHOWN_MS,
 } from "../game/protocol";
 import type { ServerMessage } from "../game/protocol";
-import { createRoom } from "../game/room";
 import type { StoredRoom } from "../game/stored-room";
-import { memoryConnections, memoryStore } from "../test/room-adapters";
+import { isMessage, memoryRoom } from "../test/room-adapters";
 import { createRoomClient } from "./room-client";
 import type { RoomClientDeps } from "./room-client";
 
@@ -43,37 +42,34 @@ const hasTraffic = (links: Map<string, Link>) =>
 const network = async () => {
   let linkCount = 0;
   let idCount = 0;
-  const store = memoryStore();
-  const sockets = memoryConnections();
   const links = new Map<string, Link>();
   const players: TestPlayer[] = [];
   const syncs: string[] = [];
 
-  const build = () =>
-    createRoom({
-      connections: sockets.connections,
-      deps: {
-        newId: () => {
-          idCount += 1;
+  const {
+    net: sockets,
+    restart,
+    room,
+    store,
+  } = memoryRoom({
+    newId: () => {
+      idCount += 1;
 
-          return `id-${idCount}`;
-        },
-        now: () => START,
-        random: () => 0.5,
-        report: () => {},
-      },
-      store: store.store,
-    });
+      return `id-${idCount}`;
+    },
+    now: () => START,
+    random: () => 0.5,
+    report: () => {},
+  });
 
-  let room = build();
-  await room.load();
-  await room.create("ABCDE");
+  await room().load();
+  await room().create("ABCDE");
 
   const collect = () => {
     for (const link of links.values()) {
       for (const delivery of sockets.socket(link.id).deliveries.splice(0)) {
         link.toClient.push(
-          "type" in delivery ? delivery : { closeCode: delivery.close }
+          isMessage(delivery) ? delivery : { closeCode: delivery.close }
         );
       }
     }
@@ -86,7 +82,7 @@ const network = async () => {
           syncs.push(link.id);
         }
 
-        await room.receive(link.id, frame);
+        await room().receive(link.id, frame);
       }
     }
 
@@ -106,7 +102,7 @@ const network = async () => {
           link.open = false;
           links.delete(link.id);
           player.link = null;
-          await room.closed(link.id);
+          await room().closed(link.id);
           player.client.closed(delivery.closeCode, 0);
         } else {
           player.client.received(delivery);
@@ -133,7 +129,7 @@ const network = async () => {
 
     links.set(link.id, link);
     sockets.open(id);
-    room.connect(id);
+    room().connect(id);
     collect();
     player.link = link;
     player.client.opened();
@@ -150,7 +146,7 @@ const network = async () => {
     links.delete(link.id);
     player.link = null;
     sockets.drop(link.id);
-    await room.closed(link.id);
+    await room().closed(link.id);
     collect();
     player.client.closed(DROPPED_CLOSE_CODE, retryCount);
   };
@@ -177,9 +173,7 @@ const network = async () => {
 
   const edit = async (change: (saved: StoredRoom) => void) => {
     store.edit(change);
-    room = build();
-    await room.load();
-    await room.start();
+    await restart();
     collect();
   };
 

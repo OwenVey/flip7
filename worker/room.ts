@@ -144,12 +144,16 @@ export class GameRoom extends Server<Env> {
 
   private roomConnections() {
     const frames = new WeakMap<ServerMessage, string>();
+    const retired = new WeakSet<RoomConnection>();
+
+    const retiredConnection = (connection: RoomConnection) =>
+      retired.has(connection) || isRetired(connection.state);
 
     return {
       admit: (id, admission) => {
         const connection = this.getConnection<SocketState>(id);
 
-        if (!connection || isRetired(connection.state)) {
+        if (!connection || retiredConnection(connection)) {
           return "gone";
         }
 
@@ -173,7 +177,7 @@ export class GameRoom extends Server<Env> {
               admission: admissionOf(connection.state),
               id: connection.id,
               lastPing: this.ctx.getWebSocketAutoResponseTimestamp(connection),
-              retired: isRetired(connection.state),
+              retired: retiredConnection(connection),
             });
           }
         }
@@ -183,11 +187,12 @@ export class GameRoom extends Server<Env> {
       retire: (id) => {
         const connection = this.socket(id);
 
-        if (!connection || isRetired(connection.state)) {
+        if (!connection || retiredConnection(connection)) {
           return null;
         }
 
         const held = admissionOf(connection.state);
+        retired.add(connection);
 
         try {
           // WARNING: A failed close can leave the socket OPEN, including across hibernation.
@@ -203,7 +208,7 @@ export class GameRoom extends Server<Env> {
 
         if (
           connection?.readyState !== WebSocket.OPEN ||
-          isRetired(connection.state)
+          retiredConnection(connection)
         ) {
           return;
         }
