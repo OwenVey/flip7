@@ -55,7 +55,6 @@ import type { LogPlayer } from "../game/game-events";
 import { CHAT_MAX_LENGTH, CHAT_TEXT_LIMIT, isChat } from "../game/game-log";
 import type { ChatEntry, EventEntry, LogEntry } from "../game/game-log";
 import { clipText, textLength } from "../game/text";
-import type { ChatLogRound } from "../lib/chat-log-projection";
 import {
   detailText,
   eventCopy,
@@ -74,7 +73,7 @@ import type {
   NamePart,
 } from "../lib/game-log-entries";
 import { LOG_FILTERS } from "../lib/room-chat-log";
-import type { RoomChatLog } from "../lib/room-chat-log";
+import type { ChatLogRound, RoomChatLog } from "../lib/room-chat-log";
 import type { ChatControls } from "../lib/room-connection";
 import { eventCue } from "../lib/room-cues";
 import {
@@ -666,9 +665,25 @@ export const ChatLog = (props: { chatLog: RoomChatLog; inSheet?: boolean }) => {
 
   const rounds = () => props.chatLog.rounds();
   const scroll = createScrollAreaController();
+  let unfoldFrame: number | undefined;
+
+  onSettled(() => {
+    props.chatLog.openViewport();
+
+    return () => {
+      if (unfoldFrame !== undefined) {
+        cancelAnimationFrame(unfoldFrame);
+      }
+    };
+  });
 
   const settleUnfold = () => {
-    requestAnimationFrame(() => {
+    if (unfoldFrame !== undefined) {
+      cancelAnimationFrame(unfoldFrame);
+    }
+
+    unfoldFrame = requestAnimationFrame(() => {
+      unfoldFrame = undefined;
       props.chatLog.unfoldSettled(scroll.isAtEnd());
     });
   };

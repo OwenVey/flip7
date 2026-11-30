@@ -1,6 +1,6 @@
 import { expectNoDiagnostics } from "@solidjs/diagnostics";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
-import { createSignal, flush } from "solid-js";
+import { createSignal, flush, Show } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { parseClientMessage } from "../game/client-message";
@@ -498,7 +498,7 @@ describe("<GameLog />", () => {
     expect(toggle).toHaveAttribute("aria-controls", panel?.id);
   });
 
-  it("stays on an unfolded round instead of following the end", async () => {
+  it("stays on an unfolded round until the view remounts", async () => {
     vi.useFakeTimers({
       toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
     });
@@ -522,14 +522,32 @@ describe("<GameLog />", () => {
     );
 
     try {
-      render(() => (
-        <GameLog log={twoRounds()} playerId="a" players={players} typing={[]} />
-      ));
+      const [mounted, setMounted] = createSignal(true);
+      const log = twoRounds();
+      render(() => {
+        const chatLog = createRoomChatLog({
+          chat: chatControls(),
+          sheets: createTableSheets({
+            inSheet: () => false,
+            prompt: () => null,
+          }),
+          log: () => log,
+          playerId: () => ana.id,
+          players: () => players,
+          reactions: () => ({}),
+          round: () => 2,
+          typing: () => [],
+        });
+
+        return (
+          <Show when={mounted()}>
+            <ChatLogPanel chatLog={chatLog} />
+          </Show>
+        );
+      });
 
       const viewport = screen.getByRole("log");
       const area = viewport.closest('[data-slot="scroll-area"]');
-
-      expect(area).toHaveAttribute("data-sticking");
 
       const toggle = screen.getByRole("button", { name: "Round 1" });
       Object.defineProperties(viewport, {
@@ -555,15 +573,32 @@ describe("<GameLog />", () => {
       expect(viewport.scrollTop).toBe(300);
       expect(area).not.toHaveAttribute("data-sticking");
 
-      viewport.scrollTop = 500;
-      fireEvent.scroll(viewport);
+      setMounted(false);
+      flush();
+
+      // oxlint-disable-next-line landmines-testing/no-test-doubles -- jsdom does not measure the replacement viewport.
+      vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(200);
+
+      // oxlint-disable-next-line landmines-testing/no-test-doubles -- jsdom does not measure the replacement content.
+      vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(700);
+
+      setMounted(true);
+      flush();
+
+      const replacement = screen.getByRole("log");
+      resizeCallbacks.get(replacement)?.();
       vi.advanceTimersToNextFrame();
       await Promise.resolve();
       flush();
 
-      expect(area).toHaveAttribute("data-sticking");
+      expect(replacement.scrollTop).toBe(500);
+      expect(screen.getByRole("button", { name: "Round 1" })).toHaveAttribute(
+        "aria-expanded",
+        "true"
+      );
     } finally {
       cleanup();
+      vi.restoreAllMocks();
       vi.unstubAllGlobals();
       vi.useRealTimers();
     }

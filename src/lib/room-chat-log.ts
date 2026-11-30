@@ -214,12 +214,12 @@ export const createRoomChatLog = (source: RoomChatLogSource) => {
   const { sheets } = source;
   const [filter, setFilterValue] = createSignal<LogFilter>("All");
 
-  const [position, setPosition] = createSignal<ScrollPosition>({
+  let reported: ScrollPosition = {
     atEnd: true,
     sticking: true,
-  });
+  };
 
-  let reported = position();
+  const [position, setPosition] = createSignal(reported);
   const [stickToEnd, setStickToEnd] = createSignal(true);
   const [newFrom, setNewFrom] = createSignal<number | undefined>();
 
@@ -351,6 +351,9 @@ export const createRoomChatLog = (source: RoomChatLogSource) => {
     filter,
     inSheet: sheets.inSheet,
     newEntries,
+    openViewport: () => {
+      setStickToEnd(true);
+    },
     playerId: source.playerId,
     players: source.players,
     reactions: createReactions(source),
@@ -398,3 +401,5 @@ export const createRoomChatLog = (source: RoomChatLogSource) => {
 };
 
 export type RoomChatLog = ReturnType<typeof createRoomChatLog>;
+
+export type { ChatLogRound } from "./chat-log-projection";

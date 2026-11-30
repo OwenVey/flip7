@@ -46,13 +46,13 @@ const projectRound = (
 
   const open = () => !collapsible || (source.folds.chosen(key) ?? current);
 
-  const marked = () => {
+  const marked = createMemo(() => {
     const markerId = source.newFrom();
 
     return markerId === undefined
       ? undefined
       : entries.find((entry) => entry.id === markerId);
-  };
+  });
 
   const newAboveHeading = () => {
     const entry = marked();

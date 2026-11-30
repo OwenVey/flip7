@@ -5,8 +5,8 @@ import type { GameEvent } from "../game/game-events";
 import type { ChatEntry, EventEntry, LogEntry } from "../game/game-log";
 import type { RoomView } from "../game/protocol";
 import { itemAt } from "../test/item-at";
-import type { ChatLogRound } from "./chat-log-projection";
 import { createRoomChatLog } from "./room-chat-log";
+import type { ChatLogRound } from "./room-chat-log";
 import { createTableSheets } from "./table-sheets";
 
 const setup = (
