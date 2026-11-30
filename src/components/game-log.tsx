@@ -40,7 +40,6 @@ import {
   createContext,
   createEffect,
   createMemo,
-  createProjection,
   createSignal,
   createUniqueId,
   For,
@@ -57,7 +56,6 @@ import { CHAT_MAX_LENGTH, CHAT_TEXT_LIMIT, isChat } from "../game/game-log";
 import type { ChatEntry, EventEntry, LogEntry } from "../game/game-log";
 import { clipText, textLength } from "../game/text";
 import type { ChatLogRound } from "../lib/chat-log-projection";
-import { LOG_FILTERS } from "../lib/chat-log-reads";
 import {
   detailText,
   eventCopy,
@@ -75,6 +73,7 @@ import type {
   EventIconKey,
   NamePart,
 } from "../lib/game-log-entries";
+import { LOG_FILTERS } from "../lib/room-chat-log";
 import type { RoomChatLog } from "../lib/room-chat-log";
 import type { ChatControls } from "../lib/room-connection";
 import { eventCue } from "../lib/room-cues";
@@ -318,11 +317,7 @@ const ChatMessage = (props: {
 
 const CHAT_COUNT_FROM = CHAT_MAX_LENGTH - 40;
 
-const ChatForm = (props: {
-  chat: ChatControls;
-  draft: Signal<string>;
-  onSent: () => void;
-}) => {
+const ChatForm = (props: { chat: ChatControls; draft: Signal<string> }) => {
   const text = () => props.draft[0]();
   const [failed, setFailed] = createSignal(false);
   const message = createMemo(() => text().trim());
@@ -341,7 +336,6 @@ const ChatForm = (props: {
 
     if (sent) {
       props.draft[1]("");
-      props.onSent();
     }
   };
 
@@ -416,11 +410,9 @@ const LogRound = (props: {
   picker: ReactionPickerController;
 }) => {
   const spotlight = useContext(SpotlightContext);
-  const [chosen, setChosen] = createSignal<boolean>();
-  const view = createMemo(() => props.round.view(chosen()));
 
   const rows = () => (
-    <For each={view().rows} keyed={(row) => row.entry.id}>
+    <For each={props.round.rows()} keyed={(row) => row.entry.id}>
       {(row) => {
         const entry = () => row().entry;
 
@@ -450,7 +442,7 @@ const LogRound = (props: {
 
         return (
           <>
-            <Show when={entry().id === view().newBeforeRow}>
+            <Show when={entry().id === props.round.newBeforeRow()}>
               <li class="log-new">
                 <span>New</span>
               </li>
@@ -531,16 +523,16 @@ const LogRound = (props: {
   return (
     <Collapsible
       class="log-group"
-      open={!view().collapsed}
+      open={props.round.open()}
       onOpenChange={(next) => {
+        props.round.setOpen(next);
+
         if (next) {
           props.onUnfold();
         }
-
-        setChosen(next);
       }}
     >
-      <Show when={view().newAboveHeading}>
+      <Show when={props.round.newAboveHeading()}>
         <div class="log-new">
           <span>New</span>
         </div>
@@ -568,11 +560,11 @@ const LogRound = (props: {
         )}
       </Show>
       <CollapsiblePanel keepMounted={props.round.collapsible}>
-        <Show when={!view().collapsed && view().rows.length > 0}>
+        <Show when={props.round.open() && props.round.rows().length > 0}>
           <ol>{rows()}</ol>
         </Show>
       </CollapsiblePanel>
-      <Show when={view().collapsed && view().rows.length > 0}>
+      <Show when={!props.round.open() && props.round.rows().length > 0}>
         <ol>{rows()}</ol>
       </Show>
     </Collapsible>
@@ -660,58 +652,25 @@ const createLogClock = (newestAt: () => number | undefined) => {
 };
 
 export const ChatLog = (props: { chatLog: RoomChatLog; inSheet?: boolean }) => {
-  const reads = () => props.chatLog.reads;
   const now = createLogClock(() => props.chatLog.rounds().at(-1)?.last?.at);
   const picker = createReactionPicker();
 
   createEffect(
-    () =>
-      reads().filter() !== "Game" &&
-      (props.inSheet !== true || props.chatLog.sheetOpen()),
-    (visible) => {
-      if (!visible) {
+    () => props.chatLog.chatShown(),
+    (shown) => {
+      if (!shown) {
         picker.close();
       }
     }
   );
 
   const rounds = () => props.chatLog.rounds();
-
-  const filterChats = () =>
-    props.inSheet === true || reads().filter() === "Game"
-      ? reads().unreadChats()
-      : 0;
-
   const scroll = createScrollAreaController();
 
-  const [followsEnd, setFollowsEnd] = createSignal(true);
-
-  const stayAboveUnfoldedRound = () => {
-    if (!scroll.isSticking()) {
-      return;
-    }
-
-    setFollowsEnd(false);
+  const settleUnfold = () => {
     requestAnimationFrame(() => {
-      if (scroll.isAtEnd()) {
-        setFollowsEnd(true);
-      }
+      props.chatLog.unfoldSettled(scroll.isAtEnd());
     });
-  };
-
-  const [spotlit, setSpotlit] = createSignal<LogPlayer | null>(null);
-
-  const spotlitIds = createProjection<Partial<Record<string, true>>>(() => {
-    const id = spotlit()?.id;
-
-    return id === undefined ? {} : { [id]: true };
-  }, {});
-
-  const spotlight: Spotlight = {
-    has: (playerId) => spotlitIds[playerId] === true,
-    toggle: (player) => {
-      setSpotlit((current) => (current?.id === player.id ? null : player));
-    },
   };
 
   const typingNames = createMemo(
@@ -729,39 +688,36 @@ export const ChatLog = (props: { chatLog: RoomChatLog; inSheet?: boolean }) => {
   );
 
   return (
-    <SpotlightContext value={spotlight}>
+    <SpotlightContext value={props.chatLog.spotlight}>
       <section
         class={["chat-log", props.inSheet === true ? "stack" : "panel log"]}
       >
         <Show when={props.inSheet !== true}>
           <h2>
             {CHAT_AND_GAME_LOG_TITLE}
-            <Show
-              when={reads().filter() !== "Game" && reads().unreadChats() > 0}
-            >
+            <Show when={props.chatLog.badges().heading > 0}>
               <span class="log-unread" aria-hidden="true">
-                {reads().unreadChats()}
+                {props.chatLog.badges().heading}
               </span>
             </Show>
           </h2>
           <output class="sr-only" aria-label="Unread chat messages">
-            <Show when={reads().unreadChats() > 0}>
-              {reads().unreadChats()} unread{" "}
-              {reads().unreadChats() === 1 ? "message" : "messages"}
+            <Show when={props.chatLog.unreadChats() > 0}>
+              {props.chatLog.unreadChats()} unread{" "}
+              {props.chatLog.unreadChats() === 1 ? "message" : "messages"}
             </Show>
           </output>
         </Show>
         <SegmentedControl
           class="log-filters"
           aria-label="Filter activity"
-          value={reads().filter()}
+          value={props.chatLog.filter()}
           onValueChange={(next) => {
             const option = LOG_FILTERS.find((candidate) => candidate === next);
 
             if (option !== undefined) {
-              setFollowsEnd(true);
               scroll.scrollToEnd({ behavior: "instant" });
-              reads().setFilter(option);
+              props.chatLog.setFilter(option);
             }
           }}
         >
@@ -771,15 +727,19 @@ export const ChatLog = (props: { chatLog: RoomChatLog; inSheet?: boolean }) => {
               <SegmentedControlItem
                 value={option}
                 aria-label={
-                  option === "Chat" && filterChats() > 0
-                    ? `Chat, ${filterChats()} unread`
+                  option === "Chat" && props.chatLog.badges().chatFilter > 0
+                    ? `Chat, ${props.chatLog.badges().chatFilter} unread`
                     : undefined
                 }
               >
                 {option}
-                <Show when={option === "Chat" && filterChats() > 0}>
+                <Show
+                  when={
+                    option === "Chat" && props.chatLog.badges().chatFilter > 0
+                  }
+                >
                   <span class="log-unread" aria-hidden="true">
-                    {filterChats()}
+                    {props.chatLog.badges().chatFilter}
                   </span>
                 </Show>
               </SegmentedControlItem>
@@ -789,23 +749,14 @@ export const ChatLog = (props: { chatLog: RoomChatLog; inSheet?: boolean }) => {
         <ScrollArea
           class="log-body scroll-fades"
           type="auto"
-          stickToEnd={followsEnd()}
+          stickToEnd={props.chatLog.stickToEnd()}
           controller={scroll}
         >
           {(state) => {
             createEffect(
-              () => state.atEnd,
-              (atEnd) => {
-                if (atEnd) {
-                  setFollowsEnd(true);
-                }
-              }
-            );
-
-            createEffect(
-              () => ({ atEnd: state.atEnd, following: state.sticking }),
+              () => ({ atEnd: state.atEnd, sticking: state.sticking }),
               (position) => {
-                reads().setScrollPosition(position);
+                props.chatLog.scrolled(position);
               }
             );
 
@@ -821,7 +772,7 @@ export const ChatLog = (props: { chatLog: RoomChatLog; inSheet?: boolean }) => {
                       when={rounds().length > 0}
                       fallback={
                         <p class="log-empty">
-                          {EMPTY_MESSAGE[reads().filter()]}
+                          {EMPTY_MESSAGE[props.chatLog.filter()]}
                         </p>
                       }
                     >
@@ -831,9 +782,9 @@ export const ChatLog = (props: { chatLog: RoomChatLog; inSheet?: boolean }) => {
                             round={round()}
                             chatLog={props.chatLog}
                             picker={picker}
-                            playerId={reads().playerId()}
+                            playerId={props.chatLog.playerId()}
                             now={now()}
-                            onUnfold={stayAboveUnfoldedRound}
+                            onUnfold={settleUnfold}
                           />
                         )}
                       </For>
@@ -851,9 +802,9 @@ export const ChatLog = (props: { chatLog: RoomChatLog; inSheet?: boolean }) => {
                   >
                     <ArrowDown aria-hidden="true" />
                     Jump to latest
-                    <Show when={reads().newEntries() > 0}>
+                    <Show when={props.chatLog.newEntries() > 0}>
                       {" "}
-                      · {reads().newEntries()} new
+                      · {props.chatLog.newEntries()} new
                     </Show>
                   </ScrollAreaScrollToEnd>
                 </div>
@@ -862,7 +813,7 @@ export const ChatLog = (props: { chatLog: RoomChatLog; inSheet?: boolean }) => {
           }}
         </ScrollArea>
         <div class="log-compose">
-          <Show when={spotlit()}>
+          <Show when={props.chatLog.spotlight.player()}>
             {(player) => (
               <p class="log-spotlight">
                 <span title={player().name}>
@@ -871,7 +822,7 @@ export const ChatLog = (props: { chatLog: RoomChatLog; inSheet?: boolean }) => {
                 <Button
                   data-size="sm"
                   onClick={() => {
-                    setSpotlit(null);
+                    props.chatLog.spotlight.clear();
                   }}
                 >
                   Clear
@@ -888,13 +839,7 @@ export const ChatLog = (props: { chatLog: RoomChatLog; inSheet?: boolean }) => {
           >
             {(chat) => (
               <>
-                <ChatForm
-                  chat={chat()}
-                  draft={props.chatLog.draft}
-                  onSent={() => {
-                    reads().clearNewFrom();
-                  }}
-                />
+                <ChatForm chat={chat()} draft={props.chatLog.draft} />
                 <ReactionPicker
                   controller={picker}
                   mine={props.chatLog.reactions.mine}
