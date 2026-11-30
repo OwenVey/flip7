@@ -52,7 +52,6 @@ export const WatchInstead = (props: {
   return (
     <ConfirmDialog
       disabled={unavailable()}
-      blockOpen
       title="Give up your seat and watch?"
       description={
         <>
@@ -71,9 +70,7 @@ export const WatchInstead = (props: {
           <span>Give up seat and watch</span>
         </>
       }
-      onConfirm={() => {
-        props.onWatch();
-      }}
+      onConfirm={props.onWatch}
       trigger={
         <Tooltip
           content={blocked() || "Watch instead"}

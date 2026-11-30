@@ -1038,7 +1038,11 @@ const sayMovedFor = (
   });
 };
 
-const applyPlayMove = (
+/**
+ * Plays a Hit, Stay or Choose for `playerId`. `by` says who moved for them
+ * while they were offline; a caller passing it has already checked the move.
+ */
+export const playMove = (
   state: GameState,
   playerId: string,
   move: PlayMove,
@@ -1064,15 +1068,6 @@ const applyPlayMove = (
   } else {
     stay(state, playerId, random);
   }
-};
-
-export const playMove = (
-  state: GameState,
-  playerId: string,
-  move: PlayMove,
-  random: Random
-) => {
-  applyPlayMove(state, playerId, move, random);
 };
 
 /**
@@ -1106,7 +1101,7 @@ export const playForAbsent = (state: GameState, random: Random) => {
     move = waiting.canStay ? { type: "stay" } : { type: "hit" };
   }
 
-  applyPlayMove(state, player.id, move, random, { kind: "game" });
+  playMove(state, player.id, move, random, { kind: "game" });
 
   return true;
 };
@@ -1135,7 +1130,7 @@ export const playForBot = (state: GameState, random: Random) => {
     return false;
   }
 
-  applyPlayMove(state, player.id, move, random);
+  playMove(state, player.id, move, random);
 
   return true;
 };
@@ -1154,7 +1149,7 @@ export const playFor = (
 ) => {
   assertMove(state, hostId, { ...move, forId: playerId });
 
-  applyPlayMove(state, playerId, move, random, {
+  playMove(state, playerId, move, random, {
     host: named(getPlayer(state, hostId)),
     kind: "host",
   });

@@ -1,11 +1,9 @@
 import ArrowLeft from "@lucide/solid/icons/arrow-left";
 import RotateCcw from "@lucide/solid/icons/rotate-ccw";
 import Trophy from "@lucide/solid/icons/trophy";
-import X from "@lucide/solid/icons/x";
 import { Button } from "@ui-sdk/solid/button";
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogTitle,
@@ -23,9 +21,9 @@ import type { RoomView } from "../game/protocol";
 import { createCountUp } from "../lib/count-up";
 import { hostName } from "../lib/host";
 import { finalStandings, winnersHeadline } from "../lib/standings";
+import { DialogCloseButton } from "./close-button";
 import PlayerAvatar from "./player-avatar";
 import ScrollFade from "./scroll-fade";
-import Tooltip from "./tooltip";
 
 const OPEN_DELAY_MS = 700;
 
@@ -142,21 +140,7 @@ export default function GameOverDialog(props: {
       presentation="dialog"
     >
       <DialogContent class="game-over-dialog" initialFocus="content">
-        <Tooltip
-          content="See the table"
-          type="label"
-          trigger={(hint) => (
-            <DialogClose
-              {...hint}
-              class="game-over-close"
-              aria-label="See the table"
-              data-size="sm"
-              data-icon=""
-            />
-          )}
-        >
-          <X size={16} aria-hidden="true" />
-        </Tooltip>
+        <DialogCloseButton class="game-over-close" label="See the table" />
         <div class="game-over-emblem" aria-hidden="true">
           <span class="game-over-rays" />
           <span class="game-over-trophy">

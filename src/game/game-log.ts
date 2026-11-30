@@ -50,6 +50,10 @@ export type ChatEntry = v.InferOutput<typeof ChatEntrySchema>;
 /** Something that happened in the game. */
 export type EventEntry = v.InferOutput<typeof EventEntrySchema>;
 
+/**
+ * A chat message or game event. `at` is in epoch milliseconds, and `game`
+ * counts this room's games from 1, with 0 before the first game starts.
+ */
 export type LogEntry = v.InferOutput<typeof LogEntrySchema>;
 
 export const isChat = (entry: LogEntry) => "from" in entry;

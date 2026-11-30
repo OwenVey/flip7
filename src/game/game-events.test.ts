@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dealRound,
   flipThree,
   freeze,
   num,
@@ -19,13 +20,10 @@ import {
   createGame,
   hit,
   kick,
-  nextRound,
   playFor,
   playForAbsent,
-  startGame,
   stay,
 } from "./engine";
-import type { GameState } from "./engine";
 import { eventPlayers, settlesRound } from "./game-events";
 import type { GameEvent, GameEventType } from "./game-events";
 import { isChat } from "./game-log";
@@ -36,26 +34,8 @@ const NAMES = { a: "Ada", b: "Bo", c: "Cy" };
 
 type PlayerId = keyof typeof NAMES;
 
-const playerById = (state: GameState, id: PlayerId) => playerOf(state, id);
-
-const deal = (playerIds: PlayerId[], opening: Card[]) => {
-  const state = createGame();
-
-  for (const id of playerIds) {
-    addPlayer(state, id, NAMES[id], 1);
-  }
-
-  startGame(state, "a", random);
-  state.phase = "roundOver";
-  state.round = 0;
-  state.dealerIndex = playerIds.length - 2;
-  state.discard = [];
-  state.log = [];
-  rig(state, opening);
-  nextRound(state, "a", random);
-
-  return state;
-};
+const deal = (playerIds: PlayerId[], opening: Card[]) =>
+  dealRound(playerIds, opening, NAMES);
 
 const scenarios = {
   lockRoom: () => {
@@ -92,7 +72,7 @@ const scenarios = {
   },
   flipSeven: () => {
     const state = deal(["a", "b"], [num(1), num(12)]);
-    playerById(state, "a").hand.push(num(2), num(3), num(4), num(5), num(6));
+    playerOf(state, "a").hand.push(num(2), num(3), num(4), num(5), num(6));
     rig(state, [num(7)]);
     hit(state, "a", random);
 
@@ -152,7 +132,7 @@ const scenarios = {
   },
   offlineStayByGame: () => {
     const state = deal(["a", "b"], [num(5), num(3)]);
-    playerById(state, "a").connected = false;
+    playerOf(state, "a").connected = false;
     playForAbsent(state, random);
 
     return state.log;
@@ -160,7 +140,7 @@ const scenarios = {
   offlineStayByHost: () => {
     const state = deal(["a", "b"], [num(5), num(3)]);
     stay(state, "a", random);
-    playerById(state, "b").connected = false;
+    playerOf(state, "b").connected = false;
     playFor(state, "a", "b", { type: "stay" }, random);
 
     return state.log;
@@ -211,8 +191,8 @@ const scenarios = {
   },
   tied: () => {
     const state = deal(["a", "b"], [num(10), num(10)]);
-    playerById(state, "a").score = DEFAULT_SETTINGS.targetScore;
-    playerById(state, "b").score = DEFAULT_SETTINGS.targetScore;
+    playerOf(state, "a").score = DEFAULT_SETTINGS.targetScore;
+    playerOf(state, "b").score = DEFAULT_SETTINGS.targetScore;
     stay(state, "a", random);
     stay(state, "b", random);
 
@@ -220,7 +200,7 @@ const scenarios = {
   },
   winner: () => {
     const state = deal(["a", "b"], [num(10), num(3)]);
-    playerById(state, "a").score = DEFAULT_SETTINGS.targetScore - 5;
+    playerOf(state, "a").score = DEFAULT_SETTINGS.targetScore - 5;
     stay(state, "a", random);
     stay(state, "b", random);
 
@@ -351,7 +331,7 @@ describe("the events the engine records", () => {
     const state = deal(["a", "b", "c"], [num(5), num(3), num(4)]);
     stay(state, "a", random);
     kick(state, "a", "b", random);
-    playerById(state, "a").name = "Renamed";
+    playerOf(state, "a").name = "Renamed";
 
     expect(eventsOf(state.log).slice(-2)).toStrictEqual([
       { by: { kind: "player" }, player: ada, points: 5, type: "stayed" },

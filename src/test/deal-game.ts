@@ -43,24 +43,37 @@ export const rig = (state: GameState, draws: readonly Card[]) => {
   state.deck = [...draws].toReversed();
 };
 
-export const finishedRound = (names: readonly string[]) => {
+/**
+ * A game between rounds with an empty discard pile and log, dealt next by the
+ * second-to-last player. Each player is named after their ID unless `names`
+ * gives a name.
+ */
+export const finishedRound = (
+  ids: readonly string[],
+  names: Partial<Record<string, string>> = {}
+) => {
   const state = createGame();
 
-  for (const name of names) {
-    addPlayer(state, name, name, 1);
+  for (const id of ids) {
+    addPlayer(state, id, names[id] ?? id, 1);
   }
 
   startGame(state, "a", random);
   state.phase = "roundOver";
   state.round = 0;
-  state.dealerIndex = names.length - 2;
+  state.dealerIndex = ids.length - 2;
   state.discard = [];
+  state.log = [];
 
   return state;
 };
 
-export const dealRound = (names: readonly string[], draws: readonly Card[]) => {
-  const state = finishedRound(names);
+export const dealRound = (
+  ids: readonly string[],
+  draws: readonly Card[],
+  names?: Partial<Record<string, string>>
+) => {
+  const state = finishedRound(ids, names);
   rig(state, draws);
   nextRound(state, "a", random);
 

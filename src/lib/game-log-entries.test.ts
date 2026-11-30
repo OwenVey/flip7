@@ -10,12 +10,11 @@ import {
   startGame,
   stay,
 } from "../game/engine";
-import type { GameState } from "../game/engine";
 import type { GameEvent } from "../game/game-events";
 import { isChat } from "../game/game-log";
 import type { ChatEntry, EventEntry } from "../game/game-log";
 import { DEFAULT_SETTINGS } from "../game/settings";
-import { num, random } from "../test/deal-game";
+import { dealRound, num, playerOf, random, rig } from "../test/deal-game";
 import type { EventCopy, EventDetail, NamePart } from "./game-log-entries";
 import {
   countChatsAfter,
@@ -36,38 +35,8 @@ const NAMES = { a: "Ada", b: "Bo" };
 
 type PlayerId = keyof typeof NAMES;
 
-const playerById = (state: GameState, id: PlayerId) => {
-  const found = state.players.find((player) => player.id === id);
-
-  if (found === undefined) {
-    throw new Error(`No player ${id}`);
-  }
-
-  return found;
-};
-
-const rig = (state: GameState, draws: Card[]) => {
-  state.deck = draws.toReversed();
-};
-
-const deal = (playerIds: PlayerId[], opening: Card[]) => {
-  const state = createGame();
-
-  for (const id of playerIds) {
-    addPlayer(state, id, NAMES[id], 1);
-  }
-
-  startGame(state, "a", random);
-  state.phase = "roundOver";
-  state.round = 0;
-  state.dealerIndex = playerIds.length - 2;
-  state.discard = [];
-  state.log = [];
-  rig(state, opening);
-  nextRound(state, "a", random);
-
-  return state;
-};
+const deal = (playerIds: PlayerId[], opening: Card[]) =>
+  dealRound(playerIds, opening, NAMES);
 
 const ada = { id: "a", name: "Ada" };
 const bo = { id: "b", name: "Bo" };
@@ -438,7 +407,7 @@ const playTwoGames = () => {
   stay(first, "b", random);
   rig(first, [num(6), num(4)]);
   nextRound(first, "a", random);
-  playerById(first, "a").score = DEFAULT_SETTINGS.targetScore;
+  playerOf(first, "a").score = DEFAULT_SETTINGS.targetScore;
   stay(first, "b", random);
   stay(first, "a", random);
   const firstGame = [...first.log];

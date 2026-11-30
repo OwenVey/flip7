@@ -1,7 +1,7 @@
 import * as v from "valibot";
 
 import { HELD_ACTION_KINDS, HIGHEST_NUMBER } from "./cards";
-import { nonNegativeInteger } from "./schema";
+import { nonNegativeInteger, ofType } from "./schema";
 import { RoomSettingsSchema } from "./settings";
 import { NAME_TEXT_LIMIT } from "./text";
 
@@ -14,7 +14,7 @@ export const logPlayerFields = {
   ),
 };
 
-export const LogPlayerSchema = v.object(logPlayerFields);
+const LogPlayerSchema = v.object(logPlayerFields);
 
 const LoggedScoreSchema = v.object({
   ...logPlayerFields,
@@ -42,92 +42,92 @@ const MoverSchema = v.variant("kind", [
   ...OfflineMoverSchema.options,
 ]);
 
-export const eventOf = <
-  const T extends string,
-  const E extends v.ObjectEntries,
->(
-  type: T,
-  entries: E
-) => v.object({ ...entries, type: v.literal(type) });
-
 export const GameEventSchema = v.variant("type", [
-  eventOf("joined", {
+  ofType("joined", {
     player: LogPlayerSchema,
+    /** What a player who joins mid-game waits for before they play. */
     waitsFor: v.nullable(v.picklist(["round", "game"])),
   }),
-  eventOf("botAdded", { player: LogPlayerSchema }),
-  eventOf("evicted", {
+  ofType("botAdded", { player: LogPlayerSchema }),
+  ofType("evicted", {
     how: v.picklist(["kicked", "left", "leftToWatch"]),
     player: LogPlayerSchema,
   }),
   v.variant("how", [
-    eventOf("hostChanged", {
+    ofType("hostChanged", {
+      /** The room handed hosting over after the host went offline. */
       how: v.literal("auto"),
       player: LogPlayerSchema,
     }),
-    eventOf("hostChanged", {
+    ofType("hostChanged", {
+      /** The former host who handed hosting over. */
       by: LogPlayerSchema,
       how: v.literal("given"),
       player: LogPlayerSchema,
     }),
   ]),
-  eventOf("targetScoreSet", {
+  ofType("targetScoreSet", {
     targetScore: RoomSettingsSchema.entries.targetScore,
   }),
-  eventOf("botSpeedSet", { botSpeed: RoomSettingsSchema.entries.botSpeed }),
-  eventOf("lockSet", { locked: RoomSettingsSchema.entries.locked }),
-  eventOf("gameAbandoned", {}),
-  eventOf("roundStarted", { dealer: OptionalLogPlayerSchema }),
-  eventOf("deckReshuffled", {}),
-  eventOf("outOfCards", {}),
-  eventOf("stayed", {
+  ofType("botSpeedSet", { botSpeed: RoomSettingsSchema.entries.botSpeed }),
+  ofType("lockSet", { locked: RoomSettingsSchema.entries.locked }),
+  ofType("gameAbandoned", {}),
+  ofType("roundStarted", { dealer: OptionalLogPlayerSchema }),
+  ofType("deckReshuffled", {}),
+  ofType("outOfCards", {}),
+  ofType("stayed", {
     by: MoverSchema,
     player: LogPlayerSchema,
+    /** What the player's hand scored when they stayed. */
     points: nonNegativeInteger,
   }),
-  eventOf("movedForOffline", {
+  ofType("movedForOffline", {
     by: OfflineMoverSchema,
     move: v.picklist(["hit", "choose"]),
     player: LogPlayerSchema,
   }),
-  eventOf("busted", { card: NumberCardValueSchema, player: LogPlayerSchema }),
-  eventOf("flipSeven", { player: LogPlayerSchema }),
-  eventOf("secondChanceKept", { player: LogPlayerSchema }),
-  eventOf("secondChanceUsed", {
+  ofType("busted", { card: NumberCardValueSchema, player: LogPlayerSchema }),
+  ofType("flipSeven", { player: LogPlayerSchema }),
+  ofType("secondChanceKept", { player: LogPlayerSchema }),
+  ofType("secondChanceUsed", {
     card: NumberCardValueSchema,
     player: LogPlayerSchema,
   }),
-  eventOf("secondChanceGiven", {
+  ofType("secondChanceGiven", {
     by: OptionalLogPlayerSchema,
     target: LogPlayerSchema,
   }),
-  eventOf("secondChanceDiscarded", { player: LogPlayerSchema }),
-  eventOf("frozen", {
+  ofType("secondChanceDiscarded", { player: LogPlayerSchema }),
+  ofType("frozen", {
     by: OptionalLogPlayerSchema,
+    /** What the target's hand scored when they were frozen. */
     points: nonNegativeInteger,
     target: LogPlayerSchema,
   }),
-  eventOf("flipThreeStarted", {
+  ofType("flipThreeStarted", {
     by: OptionalLogPlayerSchema,
     target: LogPlayerSchema,
   }),
-  eventOf("actionAssigned", {
+  ofType("actionAssigned", {
     by: OptionalLogPlayerSchema,
     card: HeldActionKindSchema,
+    /** Null when the target has left the room. */
     target: OptionalLogPlayerSchema,
   }),
-  eventOf("heldActionsDiscarded", {
+  ofType("heldActionsDiscarded", {
     cards: v.pipe(v.array(HeldActionKindSchema), v.nonEmpty()),
   }),
-  eventOf("actionDiscarded", {
+  ofType("actionDiscarded", {
     card: HeldActionKindSchema,
+    /** Null when the target has left the room. */
     target: OptionalLogPlayerSchema,
   }),
-  eventOf("roundOver", {
+  ofType("roundOver", {
     scores: LoggedScoresSchema,
+    /** The score the leaders tied at when the round would otherwise have won the game. */
     tiedAt: v.nullable(nonNegativeInteger),
   }),
-  eventOf("gameWon", {
+  ofType("gameWon", {
     player: LogPlayerSchema,
     points: nonNegativeInteger,
     scores: LoggedScoresSchema,

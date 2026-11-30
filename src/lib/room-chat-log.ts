@@ -57,6 +57,7 @@ const sameContent = (a: LogEntry, b: LogEntry) => {
     );
   }
 
+  // WARNING: equal only because both events came through the wire schema, which writes fields in schema order.
   return JSON.stringify(a.event) === JSON.stringify(b.event);
 };
 

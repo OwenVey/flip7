@@ -19,20 +19,17 @@ export default function ConfirmDialog(props: {
   confirmLabel: JSX.Element;
   confirmVariant: "solid" | "destructive";
   confirmAgent: string;
-  /** Disables the confirm action and, when `blockOpen` is set, prevents opening. */
+  /** Disables the confirm action, and skips it if this turns on while the dialog closes. */
   disabled?: boolean;
-  blockOpen?: boolean;
   onConfirm: () => void;
 }) {
   let confirmed = false;
-
-  const blocked = () => props.blockOpen === true && props.disabled === true;
 
   return (
     <AlertDialog
       controller={props.controller}
       onOpenChange={(open, details) => {
-        if (open && (confirmed || blocked())) {
+        if (open && confirmed) {
           details.cancel();
         } else if (!open) {
           confirmed = details.returnValue === "confirm";
@@ -42,7 +39,7 @@ export default function ConfirmDialog(props: {
         if (!open && confirmed) {
           confirmed = false;
 
-          if (!blocked()) {
+          if (props.disabled !== true) {
             props.onConfirm();
           }
         }

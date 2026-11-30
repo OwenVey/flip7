@@ -9,6 +9,7 @@ import {
   flipThree,
   freeze,
   num,
+  playerOf as seat,
   random,
   rig,
   secondChance,
@@ -17,16 +18,6 @@ import { dealFrame, planDeal } from "./deal-plan";
 import type { DealStep } from "./deal-plan";
 
 const view = (state: GameState) => toRoomView("ABCDE", state);
-
-const seat = (state: GameState, playerId: string) => {
-  const found = state.players.find((player) => player.id === playerId);
-
-  if (!found) {
-    throw new Error(`No player ${playerId}`);
-  }
-
-  return found;
-};
 
 const summary = (steps: DealStep[]) =>
   steps.map((step) => ({

@@ -558,10 +558,15 @@ export const createRoomClient = (deps: RoomClientDeps) => {
 
     const requestId = deps.newId();
     const { promise, resolve } = Promise.withResolvers<boolean>();
+    let fail: () => void;
 
     if (roomCommand) {
-      const timeout = setTimeout(() => {
+      fail = () => {
         settleRoomCommand(requestId, false);
+      };
+
+      const timeout = setTimeout(() => {
+        fail();
 
         if (!quiet) {
           notify("The room couldn't confirm your request.");
@@ -570,17 +575,17 @@ export const createRoomClient = (deps: RoomClientDeps) => {
 
       roomCommands.set(requestId, { quiet, resolve, timeout });
     } else {
+      fail = () => {
+        settleMove(false);
+      };
+
       const timeout = setTimeout(startOver, REPLY_TIMEOUT_MS);
       pendingMove = { requestId, resolve, timeout };
       update({ sending: true });
     }
 
     if (!raw({ ...command, requestId })) {
-      if (roomCommand) {
-        settleRoomCommand(requestId, false);
-      } else {
-        settleMove(false);
-      }
+      fail();
     }
 
     return await promise;

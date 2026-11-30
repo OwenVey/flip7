@@ -27,9 +27,7 @@ export default function LeaveRoom(props: {
           <span>Leave</span>
         </>
       }
-      onConfirm={() => {
-        props.onLeave();
-      }}
+      onConfirm={props.onLeave}
       trigger={
         <Tooltip
           content={

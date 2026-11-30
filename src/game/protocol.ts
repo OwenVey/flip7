@@ -8,7 +8,6 @@ import type { MessageReactions } from "./chat-reactions";
 import { DEAL_HISTORY_LIMIT, DRAW_OUTCOMES, PHASES } from "./engine";
 import type { DealEvent, GameState } from "./engine";
 import {
-  eventOf,
   HeldActionKindSchema,
   logPlayerFields,
   NumberCardValueSchema,
@@ -21,9 +20,12 @@ import { ROUND_STATUSES } from "./player";
 import type { Player } from "./player";
 import {
   AvatarSchema,
+  IdListSchema,
   IdSchema,
   nonNegativeInteger,
-  RequestIdSchema,
+  NullableIdSchema,
+  ofType,
+  UuidSchema,
 } from "./schema";
 import { applyListUpdate, listUpdateSince } from "./sequenced-list";
 import type { ListSpec, ListUpdate, ReceivedList } from "./sequenced-list";
@@ -132,9 +134,6 @@ export type ReceivedLists = {
 };
 
 export const NO_LISTS: ReceivedLists = { dealHistory: null, log: null };
-
-const IdListSchema = v.array(IdSchema);
-const NullableIdSchema = v.nullable(IdSchema);
 
 export const RoomCodeSchema = v.pipe(v.string(), v.regex(CODE_PATTERN));
 
@@ -313,19 +312,19 @@ export const roundStarted = (previous: RoomView, current: RoomView) =>
   (previous.phase === "lobby" || !sameRound(previous, current));
 
 const MessageSchema = v.variant("type", [
-  eventOf("preview", { room: RoomPreviewSchema }),
-  eventOf("welcome", {
-    lastRequestId: v.optional(RequestIdSchema),
+  ofType("preview", { room: RoomPreviewSchema }),
+  ofType("welcome", {
+    lastRequestId: v.optional(UuidSchema),
     playerId: IdSchema,
     token: IdSchema,
   }),
-  eventOf("watching", {}),
-  eventOf("watchError", { message: v.string() }),
-  eventOf("accepted", { requestId: RequestIdSchema }),
-  eventOf("rejected", { message: v.string(), requestId: RequestIdSchema }),
-  eventOf("typing", { active: v.boolean(), playerId: IdSchema }),
-  eventOf("error", { message: v.string() }),
-  eventOf("state", {
+  ofType("watching", {}),
+  ofType("watchError", { message: v.string() }),
+  ofType("accepted", { requestId: UuidSchema }),
+  ofType("rejected", { message: v.string(), requestId: UuidSchema }),
+  ofType("typing", { active: v.boolean(), playerId: IdSchema }),
+  ofType("error", { message: v.string() }),
+  ofType("state", {
     lists: v.object({
       dealHistory: listUpdateSchema(DealEventSchema),
       log: listUpdateSchema(LogEntrySchema),

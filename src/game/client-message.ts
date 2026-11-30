@@ -2,7 +2,7 @@ import * as v from "valibot";
 
 import { ReactionEmojiSchema } from "./chat-reactions";
 import { CHAT_TEXT_LIMIT } from "./game-log";
-import { integer, RequestIdSchema as UuidRequestIdSchema } from "./schema";
+import { integer, UuidSchema } from "./schema";
 import { RoomSettingsSchema } from "./settings";
 import { NAME_TEXT_LIMIT } from "./text";
 
@@ -12,7 +12,7 @@ const encoder = new TextEncoder();
 
 const IdSchema = v.pipe(v.string(), v.maxLength(64));
 
-const RequestIdSchema = v.optional(UuidRequestIdSchema);
+const RequestIdSchema = v.optional(UuidSchema);
 
 const ForIdSchema = v.optional(IdSchema);
 

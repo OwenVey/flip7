@@ -59,19 +59,13 @@ export default function PlayingCard(props: {
 
   const name = () => cardName(props.card, props.bust === true);
 
-  const style = () => {
-    const color =
+  const style = () => ({
+    "--card-color":
       props.card.kind === "number"
         ? `var(--number-${props.card.value})`
-        : undefined;
-
-    return color === undefined && props.index === undefined
-      ? undefined
-      : {
-          ...(color !== undefined && { "--card-color": color }),
-          ...(props.index !== undefined && { "--card-index": props.index }),
-        };
-  };
+        : undefined,
+    "--card-index": props.index,
+  });
 
   const attributes = () => ({
     class: "card",

@@ -11,12 +11,19 @@ type TooltipHint = Parameters<
 
 type CloseProps = TooltipHint & {
   "aria-label": string;
+  class?: string;
   "data-icon": "";
   "data-size": "sm";
 };
 
-const CloseButton = (props: {
+interface CloseButtonProps {
+  class?: string;
   label?: string;
+}
+
+const CloseButton = (props: {
+  class: string | undefined;
+  label: string | undefined;
   render: (closeProps: CloseProps) => JSX.Element;
 }) => {
   const label = () => props.label ?? "Close";
@@ -29,6 +36,7 @@ const CloseButton = (props: {
         props.render({
           ...hint,
           "aria-label": label(),
+          ...(props.class !== undefined && { class: props.class }),
           "data-icon": "",
           "data-size": "sm",
         })
@@ -39,15 +47,17 @@ const CloseButton = (props: {
   );
 };
 
-export const DialogCloseButton = (props: { label?: string }) => (
+export const DialogCloseButton = (props: CloseButtonProps) => (
   <CloseButton
+    class={props.class}
     label={props.label}
     render={(closeProps) => <DialogClose {...closeProps} />}
   />
 );
 
-export const DrawerCloseButton = (props: { label?: string }) => (
+export const DrawerCloseButton = (props: CloseButtonProps) => (
   <CloseButton
+    class={props.class}
     label={props.label}
     render={(closeProps) => <DrawerClose {...closeProps} />}
   />
