@@ -255,6 +255,12 @@
   }
 }
 
+.card-tooltip {
+  @media (prefers-reduced-motion: no-preference) {
+    transition-property: opacity, scale, translate, left, top;
+  }
+}
+
 .card-corner {
   color: var(--card-ink);
   font-family: var(--font-numeral);

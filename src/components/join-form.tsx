@@ -33,7 +33,7 @@ const Frame = (props: ParentProps<{ embedded: boolean }>) => (
   </Show>
 );
 
-const FINE_POINTER_QUERY = "(pointer: fine)";
+export const FINE_POINTER_QUERY = "(pointer: fine)";
 
 export interface JoinFormProps {
   /** Leaves out the card and heading so a dialog can frame the form. */

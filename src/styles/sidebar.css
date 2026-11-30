@@ -183,7 +183,10 @@
 .table-sheet,
 [data-slot="dialog-content"].rules-dialog {
   gap: 0;
-  max-height: min(85dvh, calc(var(--visual-viewport-height, 100dvh) - 1rem));
+  max-height: min(
+    85dvh,
+    calc(var(--available-height, var(--visual-viewport-height, 100dvh)) - 1rem)
+  );
   padding: 0;
   overflow: hidden;
   background: var(--paper);
@@ -326,15 +329,12 @@
 }
 
 [data-slot="drawer-content"].chat-sheet {
-  --chat-sheet-height: min(
-    85dvh,
-    calc(var(--visual-viewport-height, 100dvh) - 1rem)
-  );
+  --chat-sheet-height: min(85dvh, calc(var(--available-height, 100dvh) - 1rem));
   --chat-sheet-hidden: calc(
     (1 - var(--drawer-expand, 1)) *
       max(
         0px,
-        var(--chat-sheet-height) - var(--visual-viewport-height, 100dvh) *
+        var(--chat-sheet-height) - var(--available-height, 100dvh) *
           var(--chat-sheet-lower-snap)
       )
   );
