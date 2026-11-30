@@ -255,7 +255,8 @@
   }
 }
 
-.card-tooltip {
+/* ui-sdk positions shared tooltips with left and top, so sliding between cards transitions those properties. */
+.card-tooltip:not([data-instant]) {
   @media (prefers-reduced-motion: no-preference) {
     transition-property: opacity, scale, translate, left, top;
   }

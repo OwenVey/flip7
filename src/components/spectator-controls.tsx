@@ -24,7 +24,7 @@ import { Show } from "solid-js";
 import { MAX_PLAYERS } from "../game/engine";
 import { rejectWatchInstead } from "../game/moves";
 import type { RoomView } from "../game/protocol";
-import JoinForm, { FINE_POINTER_QUERY } from "./join-form";
+import JoinForm from "./join-form";
 import type { JoinFormProps } from "./join-form";
 import ScrollFade from "./scroll-fade";
 import Tooltip from "./tooltip";
@@ -135,13 +135,6 @@ export const WatchInstead = (props: {
   );
 };
 
-const JOIN_NAME_FIELD = 'input[autocomplete="nickname"]';
-
-const joinDialogFocus = () =>
-  globalThis.matchMedia?.(FINE_POINTER_QUERY).matches
-    ? JOIN_NAME_FIELD
-    : "auto";
-
 /** What a Spectator's header controls need from the room connection. */
 export interface Spectator {
   join: SpectatorJoin;
@@ -212,7 +205,7 @@ export const SpectatorActions = (props: {
             Join
           </span>
         </Tooltip>
-        <DialogContent class="join-dialog" initialFocus={joinDialogFocus()}>
+        <DialogContent class="join-dialog">
           <header class="table-sheet-header">
             <DialogTitle>Take a seat</DialogTitle>
             <Tooltip

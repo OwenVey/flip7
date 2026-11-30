@@ -84,35 +84,23 @@ describe("<SpectatorActions />", () => {
     expect(onJoin.mock.calls[0]?.[0]).toBe("Cy");
   });
 
-  it.each([
-    ["a mouse starts it in the name field", true],
-    ["a touch screen keeps the keyboard away from the name field", false],
-  ])("opens the join dialog: %s", async (_, finePointer) => {
-    // oxlint-disable-next-line landmines-testing/no-test-doubles -- jsdom has no media queries, so report the pointer.
-    vi.stubGlobal("matchMedia", () => ({ matches: finePointer }));
+  it("starts the join dialog in the name field via data-autofocus", async () => {
+    render(() => (
+      <SpectatorActions
+        room={roomOf(2)}
+        join={join()}
+        onStopWatching={vi.fn<() => void>()}
+      />
+    ));
 
-    try {
-      render(() => (
-        <SpectatorActions
-          room={roomOf(2)}
-          join={join()}
-          onStopWatching={vi.fn<() => void>()}
-        />
-      ));
+    joinButton().click();
+    flush();
 
-      joinButton().click();
-      flush();
+    const dialog = await screen.findByRole("dialog", { name: "Take a seat" });
+    const name = within(dialog).getByRole("textbox", { name: "Your name" });
 
-      const dialog = await screen.findByRole("dialog", {
-        name: "Take a seat",
-      });
-
-      const name = within(dialog).getByRole("textbox", { name: "Your name" });
-
-      expect(document.activeElement === name).toBe(finePointer);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect(name).toHaveAttribute("data-autofocus", "");
+    expect(name).toHaveFocus();
   });
 
   it.each([
