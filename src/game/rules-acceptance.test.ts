@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  double,
+  finishedRound,
+  flipThree,
+  freeze,
+  num,
+  playerOf as seat,
+  plus,
+  random,
+  rig,
+  secondChance,
+} from "../test/deal-game";
+import {
   buildDeck,
   calculateRoundScore,
   countUniqueNumberCards,
@@ -20,65 +32,17 @@ import type { GameState } from "./engine";
 import { availableMoves, waitingOn } from "./moves";
 import { toRoomView } from "./protocol";
 
-const random = () => 0.5;
-
-let lastId = 5000;
-
-const newId = () => {
-  lastId += 1;
-
-  return lastId;
-};
-
-const num = (value: number) =>
-  ({ id: newId(), kind: "number", value }) satisfies Card;
-
-const plus = (value: number) =>
-  ({ id: newId(), kind: "modifier", value }) satisfies Card;
-
-const double = () => ({ id: newId(), kind: "double" }) satisfies Card;
-const freeze = () => ({ id: newId(), kind: "freeze" }) satisfies Card;
-const flipThree = () => ({ id: newId(), kind: "flipThree" }) satisfies Card;
-
-const secondChance = () =>
-  ({ id: newId(), kind: "secondChance" }) satisfies Card;
-
 const ids = (cards: readonly Card[]) => cards.map(({ id }) => id);
 const byNumber = (left: number, right: number) => left - right;
 const sortedIds = (cards: readonly Card[]) => ids(cards).toSorted(byNumber);
 
-const seat = (state: GameState, playerId: string) => {
-  const found = state.players.find(({ id }) => id === playerId);
-
-  if (found === undefined) {
-    throw new Error(`No player ${playerId}`);
-  }
-
-  return found;
-};
-
-const rig = (state: GameState, draws: readonly Card[]) => {
-  state.deck = [...draws].toReversed();
-};
-
 const betweenRounds = (names: string[]) => {
-  const state = createGame();
-
-  for (const name of names) {
-    addPlayer(state, name, name, 1);
-  }
-
-  startGame(state, "a", random);
-  state.phase = "roundOver";
-  state.round = 0;
-  state.dealerIndex = names.length - 2;
+  const state = finishedRound(names);
 
   for (const player of state.players) {
     player.hand = [];
     player.score = 0;
   }
-
-  state.discard = [];
 
   return state;
 };

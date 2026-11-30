@@ -1,9 +1,7 @@
 import MessageCircle from "@lucide/solid/icons/message-circle";
-import X from "@lucide/solid/icons/x";
 import {
   Drawer,
   DrawerBackdrop,
-  DrawerClose,
   DrawerContent,
   DrawerHandle,
   DrawerTitle,
@@ -13,6 +11,7 @@ import type { SnapPoint } from "@ui-sdk/solid/drawer";
 import { Show } from "solid-js";
 
 import type { RoomChatLog } from "../lib/room-chat-log";
+import { DrawerCloseButton } from "./close-button";
 import { CHAT_AND_GAME_LOG_TITLE, ChatLog } from "./game-log";
 import Tooltip from "./tooltip";
 
@@ -82,20 +81,7 @@ export default function ChatSheet(props: { chatLog: RoomChatLog }) {
         <DrawerHandle aria-label="Resize" />
         <header class="table-sheet-header">
           <DrawerTitle>{CHAT_AND_GAME_LOG_TITLE}</DrawerTitle>
-          <Tooltip
-            content="Close"
-            type="label"
-            trigger={(hint) => (
-              <DrawerClose
-                {...hint}
-                aria-label="Close"
-                data-size="sm"
-                data-icon=""
-              />
-            )}
-          >
-            <X size={16} aria-hidden="true" />
-          </Tooltip>
+          <DrawerCloseButton />
         </header>
         <div
           class="chat-sheet-body"

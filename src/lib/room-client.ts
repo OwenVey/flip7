@@ -557,10 +557,9 @@ export const createRoomClient = (deps: RoomClientDeps) => {
     }
 
     const requestId = deps.newId();
+    const { promise, resolve } = Promise.withResolvers<boolean>();
 
     if (roomCommand) {
-      const { promise, resolve } = Promise.withResolvers<boolean>();
-
       const timeout = setTimeout(() => {
         settleRoomCommand(requestId, false);
 
@@ -570,21 +569,18 @@ export const createRoomClient = (deps: RoomClientDeps) => {
       }, REPLY_TIMEOUT_MS);
 
       roomCommands.set(requestId, { quiet, resolve, timeout });
-
-      if (!raw({ ...command, requestId })) {
-        settleRoomCommand(requestId, false);
-      }
-
-      return await promise;
+    } else {
+      const timeout = setTimeout(startOver, REPLY_TIMEOUT_MS);
+      pendingMove = { requestId, resolve, timeout };
+      update({ sending: true });
     }
 
-    const { promise, resolve } = Promise.withResolvers<boolean>();
-    const timeout = setTimeout(startOver, REPLY_TIMEOUT_MS);
-    pendingMove = { requestId, resolve, timeout };
-    update({ sending: true });
-
     if (!raw({ ...command, requestId })) {
-      settleMove(false);
+      if (roomCommand) {
+        settleRoomCommand(requestId, false);
+      } else {
+        settleMove(false);
+      }
     }
 
     return await promise;

@@ -1,7 +1,5 @@
-import X from "@lucide/solid/icons/x";
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogTitle,
   DialogTrigger,
@@ -12,9 +10,9 @@ import type { ParentProps } from "solid-js";
 import { FLIP_SEVEN_BONUS } from "../game/cards";
 import type { Card } from "../game/cards";
 import type { TargetScore } from "../game/settings";
+import { DialogCloseButton } from "./close-button";
 import PlayingCard from "./playing-card";
 import ScrollFade from "./scroll-fade";
-import Tooltip from "./tooltip";
 
 const freeze: Card = { id: 0, kind: "freeze" };
 const flipThree: Card = { id: 1, kind: "flipThree" };
@@ -46,20 +44,7 @@ export default function RulesDialog(props: {
       <DialogContent class="rules-dialog" initialFocus="content">
         <header class="table-sheet-header">
           <DialogTitle>How to play</DialogTitle>
-          <Tooltip
-            content="Close rules"
-            type="label"
-            trigger={(hint) => (
-              <DialogClose
-                {...hint}
-                aria-label="Close rules"
-                data-size="sm"
-                data-icon=""
-              />
-            )}
-          >
-            <X size={16} aria-hidden="true" />
-          </Tooltip>
+          <DialogCloseButton label="Close rules" />
         </header>
         <ScrollFade viewportClass="table-sheet-body" label="Game rules">
           <div class="rules-sections">

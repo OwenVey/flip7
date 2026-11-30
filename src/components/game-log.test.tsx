@@ -14,6 +14,7 @@ import { createTableSheets } from "../lib/table-sheets";
 import { chatControls } from "../test/chat";
 import { captureScenario } from "../test/diagnostics";
 import { itemAt } from "../test/item-at";
+import { stubResizeObserver } from "../test/resize-observer";
 import ChatSheet from "./chat-sheet";
 import ChatLogPanel from "./game-log";
 
@@ -503,23 +504,7 @@ describe("<GameLog />", () => {
       toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
     });
 
-    const resizeCallbacks = new Map<Element, () => void>();
-    // oxlint-disable-next-line landmines-testing/no-test-doubles -- Deliver layout changes that jsdom cannot measure.
-    vi.stubGlobal(
-      "ResizeObserver",
-      class extends ResizeObserver {
-        // oxlint-disable-next-line promise/prefer-await-to-callbacks -- ResizeObserver delivers a callback.
-        constructor(callback: ResizeObserverCallback) {
-          super(callback);
-          this.observe = (element) => {
-            resizeCallbacks.set(element, () => {
-              // oxlint-disable-next-line promise/prefer-await-to-callbacks -- Deliver the ResizeObserver notification.
-              callback([], this);
-            });
-          };
-        }
-      }
-    );
+    const resizeCallbacks = stubResizeObserver();
 
     try {
       const [mounted, setMounted] = createSignal(true);

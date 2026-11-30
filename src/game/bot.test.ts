@@ -1,21 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { cardId, num } from "../test/deal-game";
 import { BOT_CATCH_UP_GAP, bustChance, decideBotMove } from "./bot";
 import type { BotView } from "./bot";
 import { buildDeck } from "./cards";
 import type { ActionCard, Card } from "./cards";
 import type { Player } from "./engine";
-
-let nextCardId = 7000;
-
-const cardId = () => {
-  nextCardId += 1;
-
-  return nextCardId;
-};
-
-const num = (value: number) =>
-  ({ id: cardId(), kind: "number", value }) satisfies Card;
 
 const action = (kind: ActionCard["kind"]) =>
   ({ id: cardId(), kind }) satisfies Card;

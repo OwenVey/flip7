@@ -15,6 +15,7 @@ import type { GameEvent } from "../game/game-events";
 import { isChat } from "../game/game-log";
 import type { ChatEntry, EventEntry } from "../game/game-log";
 import { DEFAULT_SETTINGS } from "../game/settings";
+import { num, random } from "../test/deal-game";
 import type { EventCopy, EventDetail, NamePart } from "./game-log-entries";
 import {
   countChatsAfter,
@@ -30,19 +31,6 @@ import {
   timeFormats,
   timeLabel,
 } from "./game-log-entries";
-
-const random = () => 0.5;
-
-let nextId = 1000;
-
-const cardId = () => {
-  nextId += 1;
-
-  return nextId;
-};
-
-const num = (value: number) =>
-  ({ id: cardId(), kind: "number", value }) satisfies Card;
 
 const NAMES = { a: "Ada", b: "Bo" };
 

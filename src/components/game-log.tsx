@@ -76,6 +76,7 @@ import { LOG_FILTERS } from "../lib/room-chat-log";
 import type { ChatLogRound, RoomChatLog } from "../lib/room-chat-log";
 import type { ChatControls } from "../lib/room-connection";
 import { eventCue } from "../lib/room-cues";
+import { createTabHidden } from "../lib/tab-hidden";
 import {
   ChatReactions,
   createReactionPicker,
@@ -607,30 +608,13 @@ const clockIntervalMs = (newestAt: number | undefined, now: number) => {
 const createLogClock = (newestAt: () => number | undefined) => {
   const [now, setNow] = createSignal(Date.now());
 
-  const [hidden, setHidden] = createSignal(
-    typeof document !== "undefined" && document.visibilityState === "hidden"
-  );
+  const hidden = createTabHidden(() => {
+    setNow(Date.now());
+  });
 
   const intervalMs = createMemo(() =>
     hidden() ? null : clockIntervalMs(newestAt(), now())
   );
-
-  const syncVisibility = () => {
-    const isHidden = document.visibilityState === "hidden";
-    setHidden(isHidden);
-
-    if (!isHidden) {
-      setNow(Date.now());
-    }
-  };
-
-  onSettled(() => {
-    document.addEventListener("visibilitychange", syncVisibility);
-
-    return () => {
-      document.removeEventListener("visibilitychange", syncVisibility);
-    };
-  });
 
   createEffect(intervalMs, (delay) => {
     const id =

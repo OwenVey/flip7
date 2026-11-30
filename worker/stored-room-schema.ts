@@ -3,22 +3,21 @@ import * as v from "valibot";
 import { ReactionEmojiSchema } from "../src/game/chat-reactions";
 import { PHASES } from "../src/game/engine";
 import type { GameState } from "../src/game/engine";
+import { WinnerSchema } from "../src/game/game-events";
+import { LogEntrySchema } from "../src/game/game-log";
 import {
   ActionCardSchema,
   CardSchema,
   ChoiceSchema,
   DealEventSchema,
   HeldActionCardSchema,
-  LogEntrySchema,
   PlayerSchema,
   RoomCodeSchema,
-  WinnerSchema,
 } from "../src/game/protocol";
+import { integer, nonNegativeInteger } from "../src/game/schema";
 import { RoomSettingsSchema } from "../src/game/settings";
 import type { StoredRoom } from "../src/game/stored-room";
 
-const integer = v.pipe(v.number(), v.safeInteger());
-const nonNegativeInteger = v.pipe(integer, v.minValue(0));
 const idList = v.array(v.string());
 const nullableId = v.nullable(v.string());
 const cards = v.array(CardSchema);

@@ -250,9 +250,9 @@ main > :is(h1, p) {
   gap: 0.5rem;
 }
 
-/* A ruled "or" between joining and watching. */
-/* Matches the home page's "or join a room" divider. */
-.join-divider {
+/* A ruled "or" divider between primary and secondary room/home actions. */
+.join-divider,
+.home-divider {
   display: flex;
   gap: 0.75rem;
   align-items: center;
@@ -309,7 +309,7 @@ main > :is(h1, p) {
 }
 
 .status-screen[data-delayed] {
-  animation: scene-in 240ms ease-out 400ms both;
+  animation: fade-in 240ms ease-out 400ms both;
 }
 
 /* The deck sits on the panel's top edge, as if set down on the card. */
@@ -336,6 +336,13 @@ main > :is(h1, p) {
       inset 0 0 0 3px var(--gold),
       2px 3px 6px rgb(0 0 0 / 0.35);
   }
+
+  /* No table: a dashed slot where the deck would be, solid enough to cover the panel's edge. */
+  & .card-back[data-empty] {
+    border-width: 2px;
+    border-color: color-mix(in oklab, var(--ink-soft) 60%, var(--paper));
+    background: var(--paper-deep);
+  }
 }
 
 /* The lobby's invite card in miniature: gold-ruled title, the code, then a line of help. */
@@ -353,15 +360,6 @@ main > :is(h1, p) {
 
   & > .room-code {
     font-size: clamp(2rem, 9vw, 3rem);
-  }
-}
-
-.status-screen-art {
-  /* No table: a dashed slot where the deck would be, solid enough to cover the panel's edge. */
-  & .card-back[data-empty] {
-    border-width: 2px;
-    border-color: color-mix(in oklab, var(--ink-soft) 60%, var(--paper));
-    background: var(--paper-deep);
   }
 }
 
@@ -469,28 +467,4 @@ main > :is(h1, p) {
   box-shadow: var(--shadow-print);
   font-weight: 700;
   text-align: center;
-}
-[data-stress-toggle] {
-  position: fixed;
-  inset-inline: 0.5rem;
-  inset-block-end: 0.5rem;
-  z-index: 2147483647;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  width: fit-content;
-  margin-inline: auto;
-  gap: 0.5rem;
-
-  fieldset {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    min-inline-size: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    gap: 0.25rem;
-  }
 }

@@ -176,13 +176,10 @@
 }
 
 /*
- * For the host, another player's avatar opens their actions. A chevron on the
- * corner says so, and the avatar lifts like a button on hover and focus.
+ * Interactive avatars (host player menu and join-form avatar picker) reset the
+ * base button chrome and lift the avatar itself onto an ink shadow instead.
  */
-.player-menu-trigger {
-  --button-height: auto;
-  position: relative;
-  display: block;
+:is(.player-menu-trigger, .name-row .avatar-trigger) {
   padding: 0;
   border: none;
   background: none;
@@ -203,13 +200,13 @@
   }
 
   @media (hover: hover) {
-    &:hover .avatar {
+    &:hover:not(:disabled, [data-disabled]) .avatar {
       transform: translate(-1px, -1px);
       box-shadow: 2px 2px 0 var(--ink);
     }
   }
 
-  &:active .avatar {
+  &:active:not(:disabled, [data-disabled]) .avatar {
     transform: translate(1px, 1px);
     box-shadow: 0 0 0 var(--ink);
   }
@@ -228,6 +225,12 @@
       transition: none;
     }
   }
+}
+
+.player-menu-trigger {
+  --button-height: auto;
+  position: relative;
+  display: block;
 }
 
 .player-menu-badge {
@@ -264,57 +267,14 @@
     position: absolute;
     width: var(--avatar-size);
     height: var(--avatar-size);
-    padding: 0;
     inset-block: 0;
     inset-inline-start: var(--avatar-inset);
     z-index: 1;
     margin-block: auto;
-    border: none;
-    background: none;
-    box-shadow: none;
 
-    /* The base button rule would press the whole trigger; the avatar presses instead. */
-    &:active {
-      transform: none;
-    }
-
-    /* Grows the tap area to 44px without moving the picture. */
-    @media (pointer: coarse) {
-      &::before {
-        content: "";
-        position: absolute;
-        inset: calc((var(--control-height-lg) - var(--avatar-size)) / -2);
-      }
-    }
-  }
-
-  & .avatar-trigger .avatar {
-    width: var(--avatar-size);
-    height: var(--avatar-size);
-    transition: transform var(--duration-instant) ease;
-  }
-
-  /* Lifts onto an ink shadow like the app's buttons, and stays up while the picker is open. */
-  & .avatar-trigger:is([data-open], :focus-visible) .avatar {
-    transform: translate(-1px, -1px);
-    box-shadow: 2px 2px 0 var(--ink);
-  }
-
-  @media (hover: hover) {
-    & .avatar-trigger:hover:not(:disabled, [data-disabled]) .avatar {
-      transform: translate(-1px, -1px);
-      box-shadow: 2px 2px 0 var(--ink);
-    }
-  }
-
-  & .avatar-trigger:active:not(:disabled, [data-disabled]) .avatar {
-    transform: translate(1px, 1px);
-    box-shadow: 0 0 0 var(--ink);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    & .avatar-trigger .avatar {
-      transition: none;
+    & .avatar {
+      width: var(--avatar-size);
+      height: var(--avatar-size);
     }
   }
 }

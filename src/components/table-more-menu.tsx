@@ -1,8 +1,5 @@
-import Check from "@lucide/solid/icons/check";
 import Ellipsis from "@lucide/solid/icons/ellipsis";
-import Link2 from "@lucide/solid/icons/link-2";
 import LogOut from "@lucide/solid/icons/log-out";
-import Share2 from "@lucide/solid/icons/share-2";
 import SlidersHorizontal from "@lucide/solid/icons/sliders-horizontal";
 import type { AlertDialogController } from "@ui-sdk/solid/alert-dialog";
 import {
@@ -14,9 +11,10 @@ import {
   MenuTrigger,
 } from "@ui-sdk/solid/menu";
 import type { PopoverController } from "@ui-sdk/solid/popover";
-import { Match, Show, Switch } from "solid-js";
+import { Show } from "solid-js";
 
 import { createInvite } from "../lib/invite";
+import { InviteIcon } from "./invite-button";
 import Tooltip from "./tooltip";
 
 /** On narrow screens, the table header's occasional actions share one menu so the header fits. */
@@ -25,15 +23,7 @@ export default function TableMoreMenu(props: {
   leaveDisabled?: boolean;
   settings?: PopoverController;
 }) {
-  const { copied, invite, shares } = createInvite();
-
-  const inviteLabel = () => {
-    if (copied()) {
-      return "Link copied";
-    }
-
-    return shares() ? "Share invite link" : "Copy invite link";
-  };
+  const { copied, invite, label, shares } = createInvite();
 
   return (
     <Menu>
@@ -55,16 +45,9 @@ export default function TableMoreMenu(props: {
       <MenuContent side="bottom" align="end">
         <MenuItem closeOnSelect={shares()} onSelect={invite}>
           <MenuItemIcon>
-            <Switch fallback={<Link2 size={16} />}>
-              <Match when={copied()}>
-                <Check size={16} />
-              </Match>
-              <Match when={shares()}>
-                <Share2 size={16} />
-              </Match>
-            </Switch>
+            <InviteIcon copied={copied()} shares={shares()} />
           </MenuItemIcon>
-          {inviteLabel()}
+          {label()}
         </MenuItem>
         <Show when={props.settings}>
           {(settings) => (

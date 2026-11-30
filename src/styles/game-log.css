@@ -933,7 +933,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      animation-name: reaction-fade-in;
+      animation-name: fade-in;
       animation-timing-function: linear;
       transition:
         background-color var(--duration-fast) linear,
@@ -1021,26 +1021,6 @@
       background-color var(--duration-fast) ease-out,
       scale var(--duration-instant) var(--ease-settle);
 
-    &:nth-of-type(2) {
-      --reaction-option-index: 1;
-    }
-
-    &:nth-of-type(3) {
-      --reaction-option-index: 2;
-    }
-
-    &:nth-of-type(4) {
-      --reaction-option-index: 3;
-    }
-
-    &:nth-of-type(5) {
-      --reaction-option-index: 4;
-    }
-
-    &:nth-of-type(6) {
-      --reaction-option-index: 5;
-    }
-
     @media (pointer: coarse) {
       inline-size: 2.25rem;
       block-size: 2.25rem;
@@ -1092,11 +1072,5 @@
   from {
     opacity: 0;
     transform: translateY(0.25rem) scale(0.85);
-  }
-}
-
-@keyframes reaction-fade-in {
-  from {
-    opacity: 0;
   }
 }

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import {
+  flipThree,
+  freeze,
+  num,
+  playerOf,
+  random,
+  rig,
+  secondChance,
+} from "../test/deal-game";
 import type { Card } from "./cards";
 import {
   addBot,
@@ -23,42 +32,11 @@ import { isChat } from "./game-log";
 import type { LogEntry } from "./game-log";
 import { DEFAULT_SETTINGS } from "./settings";
 
-const random = () => 0.5;
-
-let nextId = 1000;
-
-const cardId = () => {
-  nextId += 1;
-
-  return nextId;
-};
-
-const num = (value: number) =>
-  ({ id: cardId(), kind: "number", value }) satisfies Card;
-
-const freeze = () => ({ id: cardId(), kind: "freeze" }) satisfies Card;
-const flipThree = () => ({ id: cardId(), kind: "flipThree" }) satisfies Card;
-
-const secondChance = () =>
-  ({ id: cardId(), kind: "secondChance" }) satisfies Card;
-
 const NAMES = { a: "Ada", b: "Bo", c: "Cy" };
 
 type PlayerId = keyof typeof NAMES;
 
-const playerById = (state: GameState, id: PlayerId) => {
-  const found = state.players.find((player) => player.id === id);
-
-  if (found === undefined) {
-    throw new Error(`No player ${id}`);
-  }
-
-  return found;
-};
-
-const rig = (state: GameState, draws: Card[]) => {
-  state.deck = draws.toReversed();
-};
+const playerById = (state: GameState, id: PlayerId) => playerOf(state, id);
 
 const deal = (playerIds: PlayerId[], opening: Card[]) => {
   const state = createGame();

@@ -19,23 +19,20 @@
   align-items: center;
   justify-content: space-between;
 
+  /* The lobby heading's size, one step down on phones so it fits beside the touch-size buttons. */
   & h1 {
     min-width: 0;
+    font-size: 2rem;
     white-space: nowrap;
+
+    @media (--compact) {
+      font-size: 1.75rem;
+    }
   }
 
   & .row {
     flex: none;
     flex-wrap: nowrap;
-  }
-
-  /* The lobby heading's size, one step down on phones so it fits beside the touch-size buttons. */
-  & h1 {
-    font-size: 2rem;
-
-    @media (--compact) {
-      font-size: 1.75rem;
-    }
   }
 
   /* Small controls on desktop; touch keeps full-size targets. */
@@ -116,10 +113,6 @@
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
-    }
-
-    & .watcher-count-short {
-      display: inline;
     }
   }
 }

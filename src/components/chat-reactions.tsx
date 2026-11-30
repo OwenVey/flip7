@@ -70,11 +70,13 @@ const ReactionButton = (props: {
   class: string;
   label: string;
   selected: boolean;
+  style?: JSX.CSSProperties;
   onClick: (button: HTMLElement) => Promise<void>;
   children: JSX.Element;
 }) => (
   <Button
     class={props.class}
+    style={props.style}
     aria-label={props.label}
     aria-pressed={props.selected ? "true" : "false"}
     onClick={async (event) => {
@@ -200,9 +202,10 @@ export const ReactionPicker = (props: {
         <>
           <PopoverTitle class="sr-only">Add reaction</PopoverTitle>
           <For each={REACTION_EMOJI}>
-            {(emoji) => (
+            {(emoji, index) => (
               <ReactionButton
                 class="chat-reaction-option"
+                style={{ "--reaction-option-index": index() }}
                 label={LABELS[emoji]}
                 selected={
                   state.payload !== undefined &&

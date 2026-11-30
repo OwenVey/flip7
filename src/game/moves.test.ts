@@ -1,33 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import type { Card } from "./cards";
 import {
-  addBot,
-  addPlayer,
-  createGame,
-  hit,
-  nextRound,
-  startGame,
-  stay,
-} from "./engine";
+  dealRound as round,
+  freeze,
+  num,
+  random,
+  rig,
+} from "../test/deal-game";
+import { addBot, addPlayer, createGame, hit, stay } from "./engine";
 import type { GameState } from "./engine";
 import { availableMoves, rejectMove, waitingOn } from "./moves";
 import type { AvailableMoves, Move, MovesView, PlayMove } from "./moves";
-
-const random = () => 0.5;
-
-let nextCardId = 5000;
-
-const cardId = () => {
-  nextCardId += 1;
-
-  return nextCardId;
-};
-
-const num = (value: number) =>
-  ({ id: cardId(), kind: "number", value }) satisfies Card;
-
-const freeze = () => ({ id: cardId(), kind: "freeze" }) satisfies Card;
 
 const lobby = (names: string[]) => {
   const state = createGame();
@@ -37,23 +20,6 @@ const lobby = (names: string[]) => {
   }
 
   return state;
-};
-
-const round = (names: string[], draws: Card[]) => {
-  const state = lobby(names);
-  startGame(state, "a", random);
-  state.phase = "roundOver";
-  state.round = 0;
-  state.dealerIndex = names.length - 2;
-  state.discard = [];
-  state.deck = [...draws].toReversed();
-  nextRound(state, "a", random);
-
-  return state;
-};
-
-const rig = (state: GameState, draws: Card[]) => {
-  state.deck = [...draws].toReversed();
 };
 
 const makeBot = (state: GameState, id: string) => {
