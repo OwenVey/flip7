@@ -500,9 +500,15 @@
     grid-column: 2;
   }
 
+  /* Hiding overflow for the ellipsis moves the name's baseline to its bottom edge, so it sits on the line's bottom, which matches the text only while nothing on the line is taller. Where supported, the name keeps its text baseline instead. */
   & .log-event .log-name {
     max-inline-size: 65%;
     vertical-align: bottom;
+
+    @supports (baseline-source: first) {
+      vertical-align: baseline;
+      baseline-source: first;
+    }
   }
 
   & li[data-mine] {
@@ -576,6 +582,8 @@
     place-items: center;
     inline-size: 1rem;
     aspect-ratio: 5 / 7;
+    /* The chip is taller than a line. Without these margins it stretches its line box, and where the name falls back to bottom alignment (no baseline-source) it would sink below the text. */
+    margin-block: -0.25rem;
     border: 1px solid var(--chip-color);
     border-radius: 0.125rem;
     background: var(--paper-light);
