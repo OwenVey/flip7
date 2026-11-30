@@ -22,25 +22,13 @@
   text-align: center;
 }
 
-/* How far the content fades at each edge. Non-inheriting, so only the viewport repaints as they change. */
-@property --scroll-fade-start {
-  syntax: "<length-percentage>";
-  inherits: false;
-  initial-value: 0px;
-}
-
-@property --scroll-fade-end {
-  syntax: "<length-percentage>";
-  inherits: false;
-  initial-value: 0px;
-}
-
-/* Content with more to scroll fades out under a thin gold edge and its shadow, like a card tucked under the one above it. */
+/* Content with more to scroll fades into the paper under a thin gold edge and its shadow, like a card tucked under the one above it. */
 .scroll-fades {
   /* The scroll distance over which an edge appears. */
   --scroll-fade-depth: 1.75rem;
   /* How far into the box the content fades: past a row's padding, so the text itself fades. */
   --scroll-fade-size: min(3rem, 40%);
+  --scroll-fade-bg: var(--paper);
   --scroll-fade-direction: to bottom;
   --scroll-fade-reverse: to top;
   /* Content above this line, such as a sticky header, never fades. */
@@ -49,10 +37,18 @@
   --scroll-shadow-size: 0.5rem;
   /* A soft gold edge, lighter than the rules, then a short, warm contact shadow on the paper, eased so it has no visible end. */
   --scroll-shadow:
-    color-mix(in oklab, var(--gold-deep) 55%, transparent) var(--scroll-edge),
+    color-mix(in oklab, var(--gold-deep) 55%, transparent) 0 var(--scroll-edge),
     color-mix(in oklab, var(--gold-deep) 24%, transparent) var(--scroll-edge),
-    color-mix(in oklab, var(--gold-deep) 9%, transparent) 45%,
-    color-mix(in oklab, var(--gold-deep) 3%, transparent) 75%, transparent;
+    color-mix(in oklab, var(--gold-deep) 9%, transparent)
+      calc(var(--scroll-shadow-size) * 0.45),
+    color-mix(in oklab, var(--gold-deep) 3%, transparent)
+      calc(var(--scroll-shadow-size) * 0.75),
+    transparent var(--scroll-shadow-size);
+  /* Eased, so most of the fade happens near the edge and doesn't stop in a visible band. */
+  --scroll-veil:
+    var(--scroll-fade-bg),
+    color-mix(in oklab, var(--scroll-fade-bg) 90%, transparent) 30%,
+    color-mix(in oklab, var(--scroll-fade-bg) 60%, transparent) 60%, transparent;
   position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
@@ -68,47 +64,37 @@
   &::after {
     position: absolute;
     z-index: 2;
+    opacity: 0;
     pointer-events: none;
     content: "";
   }
 
-  &::before,
-  &::after {
-    opacity: 0;
-  }
-
   &::before {
-    background: linear-gradient(
-      var(--scroll-fade-direction),
-      var(--scroll-shadow)
-    );
+    background:
+      linear-gradient(var(--scroll-fade-direction), var(--scroll-shadow)),
+      linear-gradient(var(--scroll-fade-direction), var(--scroll-veil));
   }
 
   &::after {
-    background: linear-gradient(
-      var(--scroll-fade-reverse),
-      var(--scroll-shadow)
-    );
+    background:
+      linear-gradient(var(--scroll-fade-reverse), var(--scroll-shadow)),
+      linear-gradient(var(--scroll-fade-reverse), var(--scroll-veil));
   }
 
   &:not([data-horizontal]) {
     &::before,
     &::after {
       inset-inline: 0;
-      height: var(--scroll-shadow-size);
+      height: var(--scroll-fade-size);
     }
 
-    /* Below any sticky header, which the mask also leaves alone. */
+    /* Below any sticky header, which stays clear of the fade. */
     &::before {
       inset-block-start: var(--scroll-fade-inset);
     }
 
     &::after {
       inset-block-end: 0;
-    }
-
-    &.log-body::after {
-      inset-block-end: 1px;
     }
   }
 
@@ -124,7 +110,7 @@
     &::before,
     &::after {
       inset-block: 0;
-      width: var(--scroll-shadow-size);
+      width: var(--scroll-fade-size);
     }
 
     &::before {
@@ -133,34 +119,6 @@
 
     &::after {
       inset-inline-end: 0;
-    }
-  }
-
-  /* Only while the axis overflows, so a box with nothing to scroll gets no mask layer. */
-  &:not([data-horizontal])[data-overflow-y],
-  &[data-horizontal][data-overflow-x] {
-    & > [data-slot="scroll-area-viewport"] {
-      /* Eased, so most of the fade happens near the edge and doesn't stop in a visible band. */
-      mask-image:
-        linear-gradient(black, black),
-        linear-gradient(
-          var(--scroll-fade-direction),
-          transparent,
-          rgb(0 0 0 / 0.1) calc(var(--scroll-fade-start) * 0.3),
-          rgb(0 0 0 / 0.4) calc(var(--scroll-fade-start) * 0.6),
-          black var(--scroll-fade-start),
-          black calc(100% - var(--scroll-fade-end)),
-          rgb(0 0 0 / 0.4) calc(100% - var(--scroll-fade-end) * 0.6),
-          rgb(0 0 0 / 0.1) calc(100% - var(--scroll-fade-end) * 0.3),
-          transparent
-        );
-      mask-position:
-        0 0,
-        0 100%;
-      mask-size:
-        100% var(--scroll-fade-inset),
-        100% calc(100% - var(--scroll-fade-inset));
-      mask-repeat: no-repeat;
     }
   }
 
@@ -180,8 +138,7 @@
     &:not([data-horizontal])[data-overflow-y],
     &[data-horizontal][data-overflow-x] {
       &::before,
-      &::after,
-      & > [data-slot="scroll-area-viewport"] {
+      &::after {
         /* Longhands, because Lightning CSS folds a timeline into the shorthand, which browsers reject. */
         animation-name: scroll-fade-in;
         animation-fill-mode: both;
@@ -195,20 +152,9 @@
         animation-range: calc(100% - var(--scroll-fade-depth)) 100%;
       }
 
-      & > [data-slot="scroll-area-viewport"] {
-        animation-name: scroll-mask-start, scroll-mask-end;
-        animation-range:
-          0 var(--scroll-fade-depth),
-          calc(100% - var(--scroll-fade-depth)) 100%;
-      }
-
       /* Following new messages, or jumping to them, clears the bottom edge at once. */
       &.log-body[data-sticking]::after {
         animation-name: none;
-      }
-
-      &.log-body[data-sticking] > [data-slot="scroll-area-viewport"] {
-        animation-name: scroll-mask-start;
       }
     }
   }
@@ -225,28 +171,6 @@
       /* Animate entry. Reaching an edge clears it in the same frame. */
       @media (prefers-reduced-motion: no-preference) {
         transition: opacity var(--duration-base) ease-out;
-      }
-    }
-
-    @media (prefers-reduced-motion: no-preference) {
-      & > [data-slot="scroll-area-viewport"] {
-        transition:
-          --scroll-fade-start var(--duration-base) ease-out,
-          --scroll-fade-end var(--duration-base) ease-out;
-      }
-    }
-
-    &:not([data-horizontal], [data-at-y-start]),
-    &[data-horizontal]:not([data-at-x-start]) {
-      & > [data-slot="scroll-area-viewport"] {
-        --scroll-fade-start: var(--scroll-fade-size);
-      }
-    }
-
-    &:not([data-horizontal], [data-at-y-end], .log-body[data-sticking]),
-    &[data-horizontal]:not([data-at-x-end]) {
-      & > [data-slot="scroll-area-viewport"] {
-        --scroll-fade-end: var(--scroll-fade-size);
       }
     }
   }
@@ -319,26 +243,6 @@
 
   to {
     opacity: 0;
-  }
-}
-
-@keyframes scroll-mask-start {
-  from {
-    --scroll-fade-start: 0px;
-  }
-
-  to {
-    --scroll-fade-start: var(--scroll-fade-size);
-  }
-}
-
-@keyframes scroll-mask-end {
-  from {
-    --scroll-fade-end: var(--scroll-fade-size);
-  }
-
-  to {
-    --scroll-fade-end: 0px;
   }
 }
 

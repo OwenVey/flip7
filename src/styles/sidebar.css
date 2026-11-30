@@ -470,6 +470,7 @@
     }
 
     & .leaderboard-panel {
+      --leaderboard-head-height: 2rem;
       flex: 0 1 auto;
       grid-template-rows: auto minmax(0, 1fr);
       min-block-size: 0;
@@ -480,24 +481,23 @@
       border-collapse: separate;
       border-spacing: 0;
 
-      /* The scrollbar's offset and the fade's inset below match this height. */
       & thead th {
         position: sticky;
         z-index: 1;
         inset-block-start: 0;
-        height: 2rem;
+        height: var(--leaderboard-head-height);
         background: var(--paper);
       }
     }
 
     /* The track starts under the sticky header row, beside the rows it scrolls. */
     & .leaderboard-body > [data-slot="scroll-area-scrollbar"] {
-      margin-block-start: 2rem;
+      margin-block-start: var(--leaderboard-head-height);
     }
 
     /* Rows fade out below the sticky header row. The top edge covers the row's gold rule instead of doubling it. */
     & .leaderboard-body {
-      --scroll-fade-inset: calc(2rem - 1px);
+      --scroll-fade-inset: calc(var(--leaderboard-head-height) - 1px);
     }
 
     & .log {
