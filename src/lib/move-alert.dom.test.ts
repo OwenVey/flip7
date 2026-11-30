@@ -7,6 +7,7 @@ import type { RoomView } from "../game/protocol";
 import { room } from "../test/room-view";
 import { createMoveAlert } from "./move-alert";
 import type { MoveAlertView } from "./move-alert";
+import { confirmedMoveKey } from "./table-prompt";
 
 const ROOM_TITLE = "Your move · Room ABCDE · Flip 7";
 const ALERT_TITLE = "⚡ Your move!";
@@ -44,7 +45,8 @@ const createAlert = (
           played.push("sound");
         },
       },
-      playerId: () => playerId,
+      confirmedMove: () => confirmedMoveKey(confirmed(), playerId),
+      shownMove: () => confirmedMoveKey(view().room, playerId),
       room: confirmed,
       syncId,
       tabHidden: hidden,

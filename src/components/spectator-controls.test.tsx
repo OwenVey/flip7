@@ -84,7 +84,7 @@ describe("<SpectatorActions />", () => {
     expect(onJoin.mock.calls[0]?.[0]).toBe("Cy");
   });
 
-  it("starts the join dialog in the name field", async () => {
+  it("starts the join dialog in the name field via data-autofocus", async () => {
     render(() => (
       <SpectatorActions
         room={roomOf(2)}
@@ -95,11 +95,12 @@ describe("<SpectatorActions />", () => {
 
     joinButton().click();
     flush();
-    const dialog = await screen.findByRole("dialog", { name: "Take a seat" });
 
-    expect(
-      within(dialog).getByRole("textbox", { name: "Your name" })
-    ).toHaveFocus();
+    const dialog = await screen.findByRole("dialog", { name: "Take a seat" });
+    const name = within(dialog).getByRole("textbox", { name: "Your name" });
+
+    expect(name).toHaveAttribute("data-autofocus", "");
+    expect(name).toHaveFocus();
   });
 
   it.each([

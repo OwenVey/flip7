@@ -11,7 +11,6 @@ import siteIcon from "../assets/favicon.svg?url";
 import type { RoomView } from "../game/protocol";
 import { clearAppBadge, showAppBadge } from "./app-badge";
 import type { DealPlaybackView } from "./deal-playback";
-import { yourMove } from "./table-prompt";
 
 const MOVE_ALERT_TITLE = "⚡ Your move!";
 const MOVE_ALERT_BLINK_MS = 1000;
@@ -120,7 +119,8 @@ interface MoveAlertOptions {
   room: () => RoomView | null;
   /** What Deal playback shows. A whole `DealPlaybackView` fits. */
   view: () => MoveAlertView;
-  playerId: () => string | null;
+  confirmedMove: () => string | null;
+  shownMove: () => string | null;
   /** Changes when the room resyncs, so a Move found on reconnect stays silent. */
   syncId: () => number;
   /** The page title while the tab isn't blinking. */
@@ -147,8 +147,9 @@ const carriesOn = (previous: MoveSeen, next: MoveSeen) =>
 /**
  * The Move alert: everything that tells this viewer the game is waiting on
  * them. It follows Moves as the room confirms them and fires once Deal
- * playback has shown the Move and the viewer can act, exactly when the action
- * bar says "Your move". It plays the turn sound once per Move (a Freeze choice
+ * playback has shown the Move and the viewer can act. The action bar says
+ * "Your move" for the same Move, and keeps saying it while a Pending move is
+ * in flight, when the alert pauses. It plays the turn sound once per Move (a Freeze choice
  * right after your own hit carries the same Move on), vibrates only for a Move
  * that arrived live in a visible tab, and nudges the action bar. On the
  * browser tab, the icon gets a dot, and in a hidden tab the title and dot
@@ -157,15 +158,7 @@ const carriesOn = (previous: MoveSeen, next: MoveSeen) =>
  * title to use.
  */
 export const createMoveAlert = (options: MoveAlertOptions) => {
-  const { tabHidden } = options;
-
-  const moveIn = (room: RoomView | null) =>
-    room === null
-      ? null
-      : yourMove(room, options.playerId(), { dealing: false });
-
-  const confirmedMove = createMemo(() => moveIn(options.room()));
-  const shownMove = createMemo(() => moveIn(options.view().room));
+  const { confirmedMove, shownMove, tabHidden } = options;
 
   const alerting = createMemo(() => {
     const { actionsDisabled, dealing } = options.view();

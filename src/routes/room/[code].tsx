@@ -33,7 +33,7 @@ import { createRoomConnection } from "../../lib/room-connection";
 import { createRoomHaptics } from "../../lib/room-haptics";
 import { createRoomSounds } from "../../lib/room-sounds";
 import { createRoomTable, createRoomTablePage } from "../../lib/room-table";
-import { resultsRound } from "../../lib/table-prompt";
+import { createTableSheets } from "../../lib/table-sheets";
 import { createWakeLock } from "../../lib/wake-lock";
 import { paths } from "../../router";
 
@@ -221,45 +221,53 @@ const Room = (props: { code: string }) => {
           </Match>
           <Match when={roomTable.shown()}>
             {(view) => {
+              const sheets = createTableSheets({
+                inSheet: createSheetTable(),
+                prompt: roomTable.prompt,
+              });
+
               const chatLog = createRoomChatLog({
                 chat: connection.chat,
-                inSheet: createSheetTable(),
                 log: () => view().room.log,
                 reactions: () => connection.room()?.reactions ?? {},
                 playerId: () => view().playerId,
                 players: () => view().room.players,
-                resultsRound: () => resultsRound(view().room, table()),
                 round: () => view().room.round,
+                sheets,
                 typing: connection.typing,
               });
 
               return (
                 <Show
-                  when={view().room.phase === "lobby"}
+                  when={roomTable.prompt()}
                   fallback={
-                    <Table
+                    <Lobby
                       room={view().room}
                       playerId={view().playerId}
                       send={connection.send}
                       chatLog={chatLog}
+                      actionsDisabled={unavailable()}
+                      spectator={spectator()}
+                      onWatchInstead={connection.watchInstead}
+                      watchInsteadPending={connection.watchPending()}
+                    />
+                  }
+                >
+                  {(prompt) => (
+                    <Table
+                      room={view().room}
+                      playerId={view().playerId}
+                      send={connection.send}
+                      prompt={prompt()}
+                      chatLog={chatLog}
+                      sheets={sheets}
                       actionsDisabled={table().actionsDisabled}
                       offline={unavailable()}
                       latestRoom={connection.room()}
                       playback={table()}
                       spectator={spectator()}
                     />
-                  }
-                >
-                  <Lobby
-                    room={view().room}
-                    playerId={view().playerId}
-                    send={connection.send}
-                    chatLog={chatLog}
-                    actionsDisabled={unavailable()}
-                    spectator={spectator()}
-                    onWatchInstead={connection.watchInstead}
-                    watchInsteadPending={connection.watchPending()}
-                  />
+                  )}
                 </Show>
               );
             }}

@@ -1,12 +1,23 @@
-import { createEffect, createMemo, createSignal } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createProjection,
+  createSignal,
+} from "solid-js";
 
 import type { MessageReactions, ReactionEmoji } from "../game/chat-reactions";
 import type { LogPlayer } from "../game/game-events";
+import { isChat } from "../game/game-log";
 import type { LogEntry } from "../game/game-log";
 import type { RoomView } from "../game/protocol";
 import { createChatLogRounds } from "./chat-log-projection";
-import { createChatLogReads } from "./chat-log-reads";
+import { countChatsAfter } from "./game-log-entries";
 import type { ChatControls } from "./room-connection";
+import type { TableSheets } from "./table-sheets";
+
+export const LOG_FILTERS = ["All", "Chat", "Game"] as const;
+
+type LogFilter = (typeof LOG_FILTERS)[number];
 
 interface RoomChatLogSource {
   chat: ChatControls;
@@ -16,18 +27,97 @@ interface RoomChatLogSource {
   players: () => readonly LogPlayer[];
   /** Other players typing a chat message, by player ID. */
   typing: () => readonly string[];
-  /** The layout puts Chat & Log in a sheet instead of beside the page. */
-  inSheet: () => boolean;
-  /** The round whose results the table shows, once Deal playback lets them show. */
-  resultsRound: () => number | null;
+  /** Whether Chat & Log sits in a sheet, and whether that sheet is open. */
+  sheets: Pick<TableSheets, "chatOpen" | "inSheet" | "setChatOpen">;
   /** The room's current round, 0 in the lobby. Its log stays unfolded until the next round starts. */
   round: () => number;
+}
+
+interface ScrollPosition {
+  atEnd: boolean;
+  sticking: boolean;
+}
+
+interface ReadPositions {
+  limit: number;
+  log: LogEntry[];
+  readChatId: number;
+  viewedId: number;
 }
 
 interface Tap {
   emoji: ReactionEmoji | null;
   id: number;
 }
+
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- Compares fields of events already parsed at the wire.
+const sameValue: (a: unknown, b: unknown) => boolean = (a, b) => {
+  if (a === b) {
+    return true;
+  }
+
+  if (
+    !(a instanceof Object) ||
+    !(b instanceof Object) ||
+    Array.isArray(a) !== Array.isArray(b)
+  ) {
+    return false;
+  }
+
+  const fields = new Map(Object.entries(b));
+  const entries = Object.entries(a);
+
+  return (
+    entries.length === fields.size &&
+    entries.every(
+      ([key, value]) => fields.has(key) && sameValue(value, fields.get(key))
+    )
+  );
+};
+
+const sameContent = (a: LogEntry, b: LogEntry) => {
+  if (isChat(a) || isChat(b)) {
+    return (
+      isChat(a) && isChat(b) && a.text === b.text && a.from.id === b.from.id
+    );
+  }
+
+  return sameValue(a.event, b.event);
+};
+
+const sameEntry = (a: LogEntry, b: LogEntry | undefined) =>
+  a === b ||
+  (b !== undefined &&
+    a.id === b.id &&
+    a.at === b.at &&
+    a.game === b.game &&
+    a.round === b.round &&
+    sameContent(a, b));
+
+const survivingReadLimit = (before: LogEntry[], log: LogEntry[]) => {
+  const oldTail = before.at(-1);
+  const tail = log.at(-1);
+
+  if (!oldTail || before === log || (log[0]?.id ?? 0) > oldTail.id) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  if (!tail) {
+    return 0;
+  }
+
+  const formerTail = log.at(oldTail.id - tail.id - 1);
+
+  if (tail.id >= oldTail.id && sameEntry(oldTail, formerTail)) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  const oldEntries = new Map(before.map((entry) => [entry.id, entry]));
+
+  return (
+    log.findLast((entry) => sameEntry(entry, oldEntries.get(entry.id)))?.id ?? 0
+  );
+};
 
 const withReaction = (
   reactions: MessageReactions | undefined,
@@ -92,63 +182,224 @@ const createReactions = (
   return { mine, of, toggle };
 };
 
+const createSpotlight = () => {
+  const [player, setPlayer] = createSignal<LogPlayer | null>(null);
+
+  const ids = createProjection<Partial<Record<string, true>>>(() => {
+    const id = player()?.id;
+
+    return id === undefined ? {} : { [id]: true };
+  }, {});
+
+  return {
+    clear: () => {
+      setPlayer(null);
+    },
+    has: (playerId: string) => ids[playerId] === true,
+    player,
+    toggle: (next: LogPlayer) => {
+      setPlayer((current) => (current?.id === next.id ? null : next));
+    },
+  };
+};
+
 /**
- * The room's Chat & Log for one viewer: the draft, one read state, and
- * whether its sheet is open. Create it once per Room so the draft and unread
- * position carry over from the lobby to the table and between layouts. The
- * sheet makes way for Scores when a round's results show, and reopens only if
- * the viewer opens it during them.
+ * The room's Chat & Log for one viewer: the draft, the filter, what's read
+ * and New, whether the view follows the end, fold choices and the spotlight,
+ * with its sheet from the Room's Table sheets. Create it once per Room so all
+ * of that carries over from the lobby to the table and between layouts. The
+ * view reports scroll facts through `scrolled` and `unfoldSettled`.
  */
 export const createRoomChatLog = (source: RoomChatLogSource) => {
-  const [openedAt, setOpenedAt] = createSignal<number | null>();
+  const { sheets } = source;
+  const [filter, setFilterValue] = createSignal<LogFilter>("All");
 
-  const sheetResultsRound = createMemo(() =>
-    source.inSheet() ? source.resultsRound() : null
-  );
-
-  const sheetOpen = () => {
-    const at = openedAt();
-    const round = sheetResultsRound();
-
-    return (
-      source.inSheet() && at !== undefined && (round === null || at === round)
-    );
+  let reported: ScrollPosition = {
+    atEnd: true,
+    sticking: true,
   };
 
+  const [position, setPosition] = createSignal(reported);
+  const [stickToEnd, setStickToEnd] = createSignal(true);
+  const [newFrom, setNewFrom] = createSignal<number | undefined>();
+
+  const [folds, setFolds] = createSignal<ReadonlyMap<string, boolean>>(
+    new Map()
+  );
+
+  const shown = () => !sheets.inSheet() || sheets.chatOpen();
+  const following = () => position().sticking;
+
+  const visible = createMemo(() => {
+    const log = source.log();
+    const current = filter();
+
+    if (current === "All") {
+      return log;
+    }
+
+    return log.filter((entry) => isChat(entry) === (current === "Chat"));
+  });
+
+  const latestId = createMemo(() => visible().at(-1)?.id ?? 0);
+
+  const watching = createMemo(() => shown() && position().atEnd && following());
+
+  const readingChat = createMemo(() => watching() && filter() !== "Game");
+
+  const readPositions = createMemo<ReadPositions>((previous) => {
+    const log = source.log();
+    const limit = survivingReadLimit(previous?.log ?? log, log);
+
+    const readChatId = Math.min(
+      previous?.readChatId ?? log.at(-1)?.id ?? 0,
+      limit
+    );
+
+    return {
+      limit,
+      log,
+      readChatId: readingChat() ? Math.max(readChatId, latestId()) : readChatId,
+      viewedId: watching()
+        ? latestId()
+        : Math.min(previous?.viewedId ?? 0, limit),
+    };
+  });
+
   createEffect(
-    () => ({ inSheet: source.inSheet(), round: sheetResultsRound() }),
-    ({ inSheet, round }, previous) => {
-      if ((!inSheet && previous?.inSheet === true) || round !== null) {
-        setOpenedAt(undefined);
+    () => readPositions().limit,
+    (limit) => {
+      if (Number.isFinite(limit)) {
+        setNewFrom((marker) =>
+          marker !== undefined && marker > limit ? undefined : marker
+        );
       }
     }
   );
 
-  const { visible, newFrom, ...reads } = createChatLogReads({
-    log: source.log,
-    playerId: source.playerId,
-    shown: () => !source.inSheet() || sheetOpen(),
+  const unreadChats = createMemo(() =>
+    readingChat()
+      ? 0
+      : countChatsAfter(
+          source.log(),
+          source.playerId(),
+          readPositions().readChatId
+        )
+  );
+
+  const newEntries = createMemo(() =>
+    following()
+      ? 0
+      : visible().filter((entry) => entry.id > readPositions().viewedId).length
+  );
+
+  const firstUnseen = createMemo(() =>
+    following()
+      ? undefined
+      : visible().find((entry) => entry.id > readPositions().viewedId)?.id
+  );
+
+  createEffect(firstUnseen, (id) => {
+    if (id !== undefined) {
+      setNewFrom(id);
+    }
   });
 
+  createEffect(
+    () => ({ id: latestId(), isFollowing: following() }),
+    ({ id, isFollowing }, previous) => {
+      if (isFollowing && previous?.isFollowing === true && id !== previous.id) {
+        setNewFrom(undefined);
+      }
+    }
+  );
+
+  const badges = createMemo(
+    () => {
+      const unread = unreadChats();
+      const game = filter() === "Game";
+
+      return {
+        chatFilter: sheets.inSheet() || game ? unread : 0,
+        heading: sheets.inSheet() || game ? 0 : unread,
+      };
+    },
+    {
+      equals: (a, b) =>
+        a.chatFilter === b.chatFilter && a.heading === b.heading,
+    }
+  );
+
+  const chat: ChatControls = {
+    ...source.chat,
+    send: (text) => {
+      const sent = source.chat.send(text);
+
+      if (sent) {
+        setNewFrom(undefined);
+      }
+
+      return sent;
+    },
+  };
+
   return {
-    chat: () => (source.playerId() === null ? undefined : source.chat),
+    badges,
+    chat: () => (source.playerId() === null ? undefined : chat),
+    chatShown: () => shown() && filter() !== "Game",
     draft: createSignal(""),
-    inSheet: source.inSheet,
+    filter,
+    inSheet: sheets.inSheet,
+    newEntries,
+    openViewport: () => {
+      setStickToEnd(true);
+    },
+    playerId: source.playerId,
     players: source.players,
-    reads,
     reactions: createReactions(source),
     rounds: createChatLogRounds({
+      folds: {
+        choose: (key, open) => {
+          if (open && reported.sticking) {
+            setStickToEnd(false);
+          }
+
+          setFolds((current) => new Map(current).set(key, open));
+        },
+        chosen: (key) => folds().get(key),
+      },
       log: source.log,
       newFrom,
       round: source.round,
       visible,
     }),
-    setSheetOpen: (next: boolean) => {
-      setOpenedAt(next && source.inSheet() ? sheetResultsRound() : undefined);
+    scrolled: (next: ScrollPosition) => {
+      if (next.atEnd && !reported.atEnd) {
+        setStickToEnd(true);
+      }
+
+      reported = next;
+      setPosition(next);
     },
-    sheetOpen,
+    setFilter: (next: LogFilter) => {
+      setNewFrom(undefined);
+      setStickToEnd(true);
+      setFilterValue(next);
+    },
+    setSheetOpen: sheets.setChatOpen,
+    sheetOpen: sheets.chatOpen,
+    spotlight: createSpotlight(),
+    stickToEnd,
     typing: source.typing,
+    unreadChats,
+    unfoldSettled: (atEnd: boolean) => {
+      if (atEnd) {
+        setStickToEnd(true);
+      }
+    },
   };
 };
 
 export type RoomChatLog = ReturnType<typeof createRoomChatLog>;
+
+export type { ChatLogRound } from "./chat-log-projection";

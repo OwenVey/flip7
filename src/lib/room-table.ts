@@ -16,6 +16,7 @@ import type { RoomReaders } from "./room-client";
 import type { RoomCue } from "./room-cues";
 import type { RoomHapticCue } from "./room-haptics";
 import { createTableOpening, nudge, revealOwnSeat } from "./table-motion";
+import { confirmedMoveKey, tablePrompt } from "./table-prompt";
 
 /** What the Room table reads from the connection to the room. */
 export type RoomTableSource = RoomReaders<
@@ -97,7 +98,8 @@ export const createRoomTablePage = (root: () => HTMLElement | undefined) =>
  * visibility directly so a pending visibilitychange cannot misclassify an outcome.
  *
  * Returns the playback `view`, the `shown` room and seat (null while there's
- * no table to show), whether the Move alert is on, and the page title.
+ * no table to show), the Table prompt for that room (null in the lobby),
+ * whether the Move alert is on, and the page title.
  */
 export const createRoomTable = (options: RoomTableOptions) => {
   const { page, source } = options;
@@ -143,6 +145,25 @@ export const createRoomTable = (options: RoomTableOptions) => {
     }
   );
 
+  const shown = createMemo(
+    () => {
+      const { room } = view();
+
+      return room && atTable() ? { playerId: source.playerId(), room } : null;
+    },
+    {
+      equals: (a, b) => a?.room === b?.room && a?.playerId === b?.playerId,
+    }
+  );
+
+  const prompt = createMemo(() => {
+    const current = shown();
+
+    return current && current.room.phase !== "lobby"
+      ? tablePrompt(current.room, current.playerId, view())
+      : null;
+  });
+
   const alert = createMoveAlert({
     play: {
       haptic: () => {
@@ -153,7 +174,8 @@ export const createRoomTable = (options: RoomTableOptions) => {
         options.sound("turn");
       },
     },
-    playerId: source.playerId,
+    confirmedMove: () => confirmedMoveKey(source.room(), source.playerId()),
+    shownMove: () => prompt()?.moveKey ?? null,
     room: source.room,
     syncId: source.syncId,
     tabHidden: page.tabHidden,
@@ -169,17 +191,6 @@ export const createRoomTable = (options: RoomTableOptions) => {
     view,
   });
 
-  const shown = createMemo(
-    () => {
-      const { room } = view();
-
-      return room && atTable() ? { playerId: source.playerId(), room } : null;
-    },
-    {
-      equals: (a, b) => a?.room === b?.room && a?.playerId === b?.playerId,
-    }
-  );
-
   onSettled(() => {
     const stopWatchingMotion = page.onMotionChange(playback.syncMotion);
 
@@ -190,5 +201,11 @@ export const createRoomTable = (options: RoomTableOptions) => {
     };
   });
 
-  return { alerting: alert.alerting, shown, title: alert.title, view };
+  return {
+    alerting: alert.alerting,
+    prompt,
+    shown,
+    title: alert.title,
+    view,
+  };
 };

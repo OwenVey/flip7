@@ -31,7 +31,6 @@ import { turnYieldsToOutcome } from "./room-haptics";
 import type { RoomHapticCue } from "./room-haptics";
 import { createRoomTable } from "./room-table";
 import type { RoomTablePage } from "./room-table";
-import { tablePrompt } from "./table-prompt";
 
 const freeze = { id: 1003, kind: "freeze" } as const;
 const number = { id: 1004, kind: "number", value: 7 } as const;
@@ -193,6 +192,9 @@ const playback = (
     steps,
     get shown() {
       return shown();
+    },
+    get prompt() {
+      return roomTable.prompt();
     },
   };
 };
@@ -765,18 +767,45 @@ describe(createRoomTable, () => {
       await table.show(after);
       await vi.advanceTimersByTimeAsync(1);
 
-      const headline = () =>
-        table.shown.room && tablePrompt(table.shown.room, "a", table.shown).bar;
-
-      expect(headline()?.headline).toBe("Dealing to Ben…");
+      expect(table.prompt).toMatchObject({
+        bar: { headline: "Dealing to Ben…" },
+        gameOver: false,
+        resultsRound: null,
+      });
 
       await vi.runAllTimersAsync();
       expect(table.shown.room?.phase).toBe(phase);
-      expect(headline()?.headline).toBe(
-        score === 0 ? "Ben takes the lead" : "Ben wins!"
-      );
+      expect(table.prompt).toMatchObject({
+        bar: { headline: score === 0 ? "Ben takes the lead" : "Ben wins!" },
+        gameOver: score !== 0,
+        resultsRound: score === 0 ? after.round : null,
+      });
     }
   );
+
+  it("keeps the Table prompt's Your move while a Pending move pauses the Move alert", async () => {
+    const game = gameAtFirstTurn();
+    const table = playback(false);
+    await table.show(view(game));
+
+    expect(table.prompt?.bar.yours).toBeTruthy();
+    expect(table.shown).toMatchObject({ actionsDisabled: false, myMove: true });
+
+    await table.show(view(game), false);
+
+    expect(table.prompt?.bar.yours).toBeTruthy();
+    expect(table.shown).toMatchObject({ actionsDisabled: true, myMove: false });
+  });
+
+  it("offers no Table prompt in the lobby", async () => {
+    const game = createGame();
+    addPlayer(game, "a", "Ada", 1);
+    const table = playback(false);
+    await table.show(view(game));
+
+    expect(table.shown.room?.phase).toBe("lobby");
+    expect(table.prompt).toBeNull();
+  });
 
   it("catches up to a queued choice when motion is disabled mid-flight", async () => {
     const game = gameAtFirstTurn();

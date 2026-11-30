@@ -346,8 +346,9 @@
     transition-duration: var(--duration-base);
     transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 
-    &[data-activation-direction="none"] {
-      transition: none;
+    /* Hide until measured; display: none also suppresses a first-placement slide without blocking followHover before the first selection. */
+    &:not([data-visible]) {
+      display: none;
     }
 
     @media (prefers-reduced-motion: reduce) {

@@ -204,6 +204,7 @@ export default function JoinForm(props: JoinFormProps) {
                 }}
                 readonly={props.joining === true}
                 autocomplete="nickname"
+                data-autofocus=""
                 enterkeyhint="go"
                 placeholder="What should we call you?"
                 required

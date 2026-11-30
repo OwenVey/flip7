@@ -1,6 +1,6 @@
 import { expectNoDiagnostics } from "@solidjs/diagnostics";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
-import { createSignal, flush } from "solid-js";
+import { createSignal, flush, Show } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { parseClientMessage } from "../game/client-message";
@@ -10,11 +10,12 @@ import { CHAT_TEXT_LIMIT } from "../game/game-log";
 import type { RoomView } from "../game/protocol";
 import { createRoomChatLog } from "../lib/room-chat-log";
 import type { ChatControls } from "../lib/room-connection";
+import { createTableSheets } from "../lib/table-sheets";
 import { chatControls } from "../test/chat";
 import { captureScenario } from "../test/diagnostics";
 import { itemAt } from "../test/item-at";
 import ChatSheet from "./chat-sheet";
-import ChatLogPanel, { ChatLog } from "./game-log";
+import ChatLogPanel from "./game-log";
 
 const GameLog = (props: {
   log: LogEntry[];
@@ -27,12 +28,11 @@ const GameLog = (props: {
 }) => {
   const chatLog = createRoomChatLog({
     chat: props.chat ?? chatControls(),
-    inSheet: () => false,
+    sheets: createTableSheets({ inSheet: () => false, prompt: () => null }),
     log: () => props.log,
     reactions: () => props.reactions ?? {},
     playerId: () => props.playerId,
     players: () => props.players,
-    resultsRound: () => null,
     round: () => props.round ?? props.log.at(-1)?.round ?? 0,
     typing: () => props.typing,
   });
@@ -283,12 +283,11 @@ describe("<GameLog />", () => {
     render(() => {
       const chatLog = createRoomChatLog({
         chat: chatControls(),
-        inSheet: () => true,
+        sheets: createTableSheets({ inSheet: () => true, prompt: () => null }),
         log: () => [message],
         reactions: () => ({}),
         playerId: () => "a",
         players: () => players,
-        resultsRound: () => null,
         round: () => 1,
         typing: () => [],
       });
@@ -499,7 +498,7 @@ describe("<GameLog />", () => {
     expect(toggle).toHaveAttribute("aria-controls", panel?.id);
   });
 
-  it("stays on an unfolded round instead of following the end", async () => {
+  it("stays on an unfolded round until the view remounts", async () => {
     vi.useFakeTimers({
       toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
     });
@@ -523,14 +522,32 @@ describe("<GameLog />", () => {
     );
 
     try {
-      render(() => (
-        <GameLog log={twoRounds()} playerId="a" players={players} typing={[]} />
-      ));
+      const [mounted, setMounted] = createSignal(true);
+      const log = twoRounds();
+      render(() => {
+        const chatLog = createRoomChatLog({
+          chat: chatControls(),
+          sheets: createTableSheets({
+            inSheet: () => false,
+            prompt: () => null,
+          }),
+          log: () => log,
+          playerId: () => ana.id,
+          players: () => players,
+          reactions: () => ({}),
+          round: () => 2,
+          typing: () => [],
+        });
+
+        return (
+          <Show when={mounted()}>
+            <ChatLogPanel chatLog={chatLog} />
+          </Show>
+        );
+      });
 
       const viewport = screen.getByRole("log");
       const area = viewport.closest('[data-slot="scroll-area"]');
-
-      expect(area).toHaveAttribute("data-sticking");
 
       const toggle = screen.getByRole("button", { name: "Round 1" });
       Object.defineProperties(viewport, {
@@ -556,15 +573,32 @@ describe("<GameLog />", () => {
       expect(viewport.scrollTop).toBe(300);
       expect(area).not.toHaveAttribute("data-sticking");
 
-      viewport.scrollTop = 500;
-      fireEvent.scroll(viewport);
+      setMounted(false);
+      flush();
+
+      // oxlint-disable-next-line landmines-testing/no-test-doubles -- jsdom does not measure the replacement viewport.
+      vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(200);
+
+      // oxlint-disable-next-line landmines-testing/no-test-doubles -- jsdom does not measure the replacement content.
+      vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(700);
+
+      setMounted(true);
+      flush();
+
+      const replacement = screen.getByRole("log");
+      resizeCallbacks.get(replacement)?.();
       vi.advanceTimersToNextFrame();
       await Promise.resolve();
       flush();
 
-      expect(area).toHaveAttribute("data-sticking");
+      expect(replacement.scrollTop).toBe(500);
+      expect(screen.getByRole("button", { name: "Round 1" })).toHaveAttribute(
+        "aria-expanded",
+        "true"
+      );
     } finally {
       cleanup();
+      vi.restoreAllMocks();
       vi.unstubAllGlobals();
       vi.useRealTimers();
     }
@@ -687,131 +721,6 @@ describe("<GameLog />", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Chat" }));
     flush();
     expect(isContinuation("Second")).toBeFalsy();
-  });
-
-  it("puts the New marker above a folded round with the first unread event", async () => {
-    vi.useFakeTimers({
-      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
-    });
-
-    try {
-      const entry = {
-        at: Date.now(),
-        event: { dealer: benNamed, type: "roundStarted" },
-        game: 1,
-        round: 1,
-        id: 1,
-      } satisfies LogEntry;
-
-      const [log, setLog] = createSignal<LogEntry[]>([entry]);
-
-      render(() => (
-        <GameLog log={log()} playerId="a" players={players} typing={[]} />
-      ));
-      const viewport = screen.getByRole("log");
-      Object.defineProperties(viewport, {
-        clientHeight: { value: 200 },
-        scrollHeight: { value: 500 },
-      });
-      viewport.scrollTop = 300;
-      fireEvent.scroll(viewport);
-      vi.advanceTimersToNextFrame();
-      viewport.scrollTop = 100;
-      fireEvent.scroll(viewport);
-      vi.advanceTimersToNextFrame();
-      await Promise.resolve();
-      flush();
-
-      setLog([
-        entry,
-        {
-          ...entry,
-          event: {
-            scores: [{ ...benNamed, points: 8 }],
-            tiedAt: null,
-            type: "roundOver",
-          },
-          id: 2,
-        },
-        {
-          ...entry,
-          event: { dealer: anaNamed, type: "roundStarted" },
-          id: 3,
-          round: 2,
-        },
-      ]);
-      flush();
-
-      expect(
-        screen.getByRole("button", { name: "Jump to latest · 2 new" })
-      ).toBeVisible();
-
-      const marker = screen.getByText("New").parentElement;
-      expect(marker?.nextElementSibling).toHaveTextContent("Round 1");
-    } finally {
-      cleanup();
-      vi.useRealTimers();
-    }
-  });
-
-  it("counts unread chat on the sheet's Chat filter while scrolled up", async () => {
-    vi.useFakeTimers({
-      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
-    });
-
-    try {
-      const entry = {
-        at: Date.now(),
-        event: { dealer: benNamed, type: "roundStarted" },
-        game: 1,
-        round: 1,
-        id: 1,
-      } satisfies LogEntry;
-
-      const [log, setLog] = createSignal<LogEntry[]>([entry]);
-
-      render(() => {
-        const chatLog = createRoomChatLog({
-          chat: chatControls(),
-          inSheet: () => false,
-          log,
-          reactions: () => ({}),
-          playerId: () => "a",
-          players: () => players,
-          resultsRound: () => null,
-          round: () => 1,
-          typing: () => [],
-        });
-
-        return <ChatLog inSheet chatLog={chatLog} />;
-      });
-      const viewport = screen.getByRole("log");
-      Object.defineProperties(viewport, {
-        clientHeight: { value: 200 },
-        scrollHeight: { value: 500 },
-      });
-      viewport.scrollTop = 300;
-      fireEvent.scroll(viewport);
-      vi.advanceTimersToNextFrame();
-      viewport.scrollTop = 100;
-      fireEvent.scroll(viewport);
-      vi.advanceTimersToNextFrame();
-      await Promise.resolve();
-      flush();
-
-      setLog([
-        entry,
-        { at: entry.at, from: ben, game: 1, id: 2, round: 1, text: "gl" },
-      ]);
-      flush();
-
-      expect(
-        screen.getByRole("radio", { name: "Chat, 1 unread" })
-      ).toHaveTextContent("Chat1");
-    } finally {
-      cleanup();
-      vi.useRealTimers();
-    }
   });
 
   it("keeps round headings over chat in the Chat filter", () => {

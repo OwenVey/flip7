@@ -72,6 +72,7 @@ export interface PlayerPrompt {
  * player, and which results Deal playback lets them see. See GLOSSARY.md.
  */
 export interface TablePrompt {
+  moveKey: string | null;
   bar: BarPrompt;
   /** Each player's prompt, by player ID. */
   players: ReadonlyMap<string, PlayerPrompt>;
@@ -79,6 +80,8 @@ export interface TablePrompt {
   resultsRound: number | null;
   /** The game is over and Deal playback has finished, so the result may show. */
   gameOver: boolean;
+  /** What the viewer may do as host. */
+  host: AvailableMoves["host"];
 }
 
 const NONE: PromptControls = { kind: "none" };
@@ -460,23 +463,7 @@ const promptFor = (
   return turnPrompt(room, playerId, moves, roundPoints);
 };
 
-/**
- * The Move this viewer owes right now, as a key that changes with each new
- * Move, or null. Null during Deal playback, for a Spectator, and for a host who
- * could move for an offline player. The action bar says "Your move" exactly
- * when this is set, and the Move alert keys on it.
- */
-export const yourMove = (
-  room: RoomView,
-  playerId: string | null,
-  playback: Pick<PromptPlayback, "dealing">
-) => {
-  if (playback.dealing) {
-    return null;
-  }
-
-  const { choice, turn } = availableMoves(room, playerId);
-
+const moveKeyFor = (room: RoomView, { choice, turn }: AvailableMoves) => {
   if (choice !== null && choice.forId === undefined && room.choice) {
     return `${room.round}:choice:${room.choice.card.id}`;
   }
@@ -486,8 +473,13 @@ export const yourMove = (
     : null;
 };
 
-/** The round whose results may show, once Deal playback has dealt them. */
-export const resultsRound = (
+/** Identifies the viewer’s Move in the latest confirmed room for alert cues. */
+export const confirmedMoveKey = (
+  room: RoomView | null,
+  playerId: string | null
+) => (room === null ? null : moveKeyFor(room, availableMoves(room, playerId)));
+
+const resultsRound = (
   room: RoomView,
   playback: Pick<PromptPlayback, "dealing">
 ) => (room.phase === "roundOver" && !playback.dealing ? room.round : null);
@@ -531,12 +523,16 @@ export const tablePrompt = (
   const moves = availableMoves(room, playerId);
   const gameOver = room.phase === "gameOver" && !playback.dealing;
 
+  const moveKey = playback.dealing ? null : moveKeyFor(room, moves);
+
   const prompt: TablePrompt = {
+    moveKey,
     bar: {
       ...promptFor(room, playerId, moves, playback),
-      yours: yourMove(room, playerId, playback) !== null,
+      yours: moveKey !== null,
     },
     gameOver,
+    host: moves.host,
     resultsRound: resultsRound(room, playback),
     players: new Map(
       room.players.map(({ id }) => [

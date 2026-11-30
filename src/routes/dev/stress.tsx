@@ -11,7 +11,8 @@ import { DATASETS, PHASES, stressRoom, VIEWERS } from "../../dev/stress-rooms";
 import { roundPointsFor } from "../../lib/deal-playback";
 import { createRoomChatLog } from "../../lib/room-chat-log";
 import type { RoomConnection } from "../../lib/room-connection";
-import { resultsRound } from "../../lib/table-prompt";
+import { tablePrompt } from "../../lib/table-prompt";
+import { createTableSheets } from "../../lib/table-sheets";
 import NotFound from "../[...404]";
 
 const LABELS = {
@@ -103,45 +104,59 @@ const StressPage = () => {
       <main class="room-page">
         <Show when={view()} keyed>
           {(current) => {
+            const playback = {
+              dealing: false,
+              moment: null,
+              roundPoints: roundPointsFor(current.room),
+              step: null,
+            };
+
+            const prompt =
+              current.room.phase === "lobby"
+                ? null
+                : tablePrompt(current.room, current.playerId, playback);
+
+            const sheets = createTableSheets({
+              inSheet: createSheetTable(),
+              prompt: () => prompt,
+            });
+
             const chatLog = createRoomChatLog({
               chat,
-              inSheet: createSheetTable(),
               log: () => current.room.log,
               reactions: () => current.room.reactions,
               playerId: () => current.playerId,
               players: () => current.room.players,
-              resultsRound: () =>
-                resultsRound(current.room, { dealing: false }),
               round: () => current.room.round,
+              sheets,
               typing: () => current.typing,
             });
 
             return (
               <Show
-                when={current.room.phase === "lobby"}
+                when={prompt}
                 fallback={
-                  <Table
+                  <Lobby
                     room={current.room}
                     playerId={current.playerId}
                     send={send}
                     chatLog={chatLog}
-                    playback={{
-                      dealing: false,
-                      moment: null,
-                      roundPoints: roundPointsFor(current.room),
-                      step: null,
-                    }}
+                    onWatchInstead={ignore}
+                    watchInsteadPending={false}
                   />
                 }
               >
-                <Lobby
-                  room={current.room}
-                  playerId={current.playerId}
-                  send={send}
-                  chatLog={chatLog}
-                  onWatchInstead={ignore}
-                  watchInsteadPending={false}
-                />
+                {(shown) => (
+                  <Table
+                    room={current.room}
+                    playerId={current.playerId}
+                    send={send}
+                    prompt={shown()}
+                    chatLog={chatLog}
+                    sheets={sheets}
+                    playback={playback}
+                  />
+                )}
               </Show>
             );
           }}
