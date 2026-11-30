@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 
 import type { TablePrompt } from "./table-prompt";
 
@@ -9,6 +9,25 @@ interface TableSheetsSource {
   prompt: () => Pick<TablePrompt, "resultsRound"> | null;
 }
 
+interface ViewerChoice {
+  sheet: "chat" | "scores" | null;
+  layoutVisit: number;
+  tableVisit: number;
+  resultsCount: number;
+  openedDuringResults: boolean;
+}
+
+const trackEntries = (flag: () => boolean) =>
+  createMemo<{ active: boolean; visit: number }>((previous) => {
+    const active = flag();
+    const visit = previous?.visit ?? 0;
+
+    return {
+      active,
+      visit: active && previous?.active !== true ? visit + 1 : visit,
+    };
+  });
+
 /**
  * Which sheet is open on a small screen: Chat & Log, Scores or neither.
  * When a round's results show, Scores takes the sheet and Chat & Log makes
@@ -17,62 +36,94 @@ interface TableSheetsSource {
  * Create it once per Room, next to the Room's Chat & Log.
  */
 export const createTableSheets = (source: TableSheetsSource) => {
-  const [openSheet, setOpenSheet] = createSignal<
-    "scores" | { round: number | null } | null
-  >(null);
+  const sheetLayout = trackEntries(source.inSheet);
+  const atTable = createMemo(() => source.prompt() !== null);
+  const tableSession = trackEntries(atTable);
 
   const sheetResultsRound = createMemo(() =>
     source.inSheet() ? (source.prompt()?.resultsRound ?? null) : null
   );
 
-  const atTable = createMemo(() => source.prompt() !== null);
+  const sheetResults = createMemo<{ round: number | null; count: number }>(
+    (previous) => {
+      const round = sheetResultsRound();
+      const count = previous?.count ?? 0;
 
-  createEffect(source.inSheet, (inSheet) => {
-    if (!inSheet) {
-      setOpenSheet(null);
+      return {
+        count: round !== null && round !== previous?.round ? count + 1 : count,
+        round,
+      };
     }
+  );
+
+  const [choice, setChoice] = createSignal<ViewerChoice>({
+    layoutVisit: 0,
+    openedDuringResults: false,
+    resultsCount: 0,
+    sheet: null,
+    tableVisit: 0,
   });
 
-  createEffect(sheetResultsRound, (round, previous) => {
-    if (round !== null) {
-      setOpenSheet("scores");
-    } else if (previous !== null && previous !== undefined) {
-      setOpenSheet((sheet) => (sheet === "scores" ? null : sheet));
-    }
-  });
+  const choose = (sheet: "chat" | "scores" | null) => {
+    setChoice({
+      layoutVisit: sheetLayout().visit,
+      openedDuringResults: sheetResults().round !== null,
+      resultsCount: sheetResults().count,
+      sheet,
+      tableVisit: tableSession().visit,
+    });
+  };
 
-  createEffect(atTable, (shown) => {
-    if (!shown) {
-      setOpenSheet((sheet) => (sheet === "scores" ? null : sheet));
+  // WARNING: derive the open sheet; opening a ui-sdk Drawer from an effect overflows the stack in ui-sdk 0.1.0-beta.18 to beta.20.
+  const openSheet = createMemo<"chat" | "scores" | null>(() => {
+    const layout = sheetLayout();
+    const results = sheetResults();
+    const table = tableSession();
+    const chosen = choice();
+
+    if (!layout.active) {
+      return null;
     }
+
+    if (chosen.resultsCount !== results.count) {
+      return results.round !== null && table.active ? "scores" : null;
+    }
+
+    if (chosen.layoutVisit !== layout.visit) {
+      return null;
+    }
+
+    if (chosen.sheet === "scores") {
+      if (!table.active || chosen.tableVisit !== table.visit) {
+        return null;
+      }
+
+      if (chosen.openedDuringResults && results.round === null) {
+        return null;
+      }
+
+      return "scores";
+    }
+
+    return chosen.sheet;
   });
 
   return {
-    chatOpen: () => {
-      const sheet = openSheet();
-      const round = sheetResultsRound();
-
-      return (
-        source.inSheet() &&
-        sheet !== null &&
-        sheet !== "scores" &&
-        (round === null || sheet.round === round)
-      );
-    },
+    chatOpen: () => openSheet() === "chat",
     inSheet: source.inSheet,
-    scoresOpen: () => source.inSheet() && atTable() && openSheet() === "scores",
+    scoresOpen: () => openSheet() === "scores",
     setChatOpen: (open: boolean) => {
       if (open && source.inSheet()) {
-        setOpenSheet({ round: sheetResultsRound() });
-      } else {
-        setOpenSheet((sheet) => (sheet === "scores" ? sheet : null));
+        choose("chat");
+      } else if (openSheet() === "chat") {
+        choose(null);
       }
     },
     setScoresOpen: (open: boolean) => {
       if (open && source.inSheet() && atTable()) {
-        setOpenSheet("scores");
-      } else {
-        setOpenSheet((sheet) => (sheet === "scores" ? null : sheet));
+        choose("scores");
+      } else if (openSheet() === "scores") {
+        choose(null);
       }
     },
   };

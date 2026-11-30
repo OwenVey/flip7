@@ -135,8 +135,6 @@ export const WatchInstead = (props: {
   );
 };
 
-const JOIN_NAME_FIELD = 'input[autocomplete="nickname"]';
-
 /** What a Spectator's header controls need from the room connection. */
 export interface Spectator {
   join: SpectatorJoin;
@@ -207,7 +205,7 @@ export const SpectatorActions = (props: {
             Join
           </span>
         </Tooltip>
-        <DialogContent class="join-dialog" initialFocus={JOIN_NAME_FIELD}>
+        <DialogContent class="join-dialog">
           <header class="table-sheet-header">
             <DialogTitle>Take a seat</DialogTitle>
             <Tooltip

@@ -24,6 +24,11 @@ const setup = (inSheetAtStart = true) => {
   flush();
 
   return {
+    enterTable: () => {
+      settle(() => {
+        setAtTable(true);
+      });
+    },
     leaveTable: () => {
       settle(() => {
         setAtTable(false);
@@ -117,8 +122,8 @@ describe(createTableSheets, () => {
     expect(openSheets(sheets)).toStrictEqual({ chat: false, scores: true });
   });
 
-  it("closes Scores when the table gives way to the lobby", () => {
-    const { leaveTable, sheets, toggle } = setup();
+  it("closes Scores when the table gives way to the lobby and keeps it closed on the next game", () => {
+    const { enterTable, leaveTable, sheets, toggle } = setup();
     toggle("scores", true);
 
     expect(sheets.scoresOpen()).toBeTruthy();
@@ -126,5 +131,22 @@ describe(createTableSheets, () => {
     leaveTable();
 
     expect(sheets.scoresOpen()).toBeFalsy();
+
+    enterTable();
+
+    expect(sheets.scoresOpen()).toBeFalsy();
+  });
+
+  it("reopens Scores for round 1 results in a rematch after round 1 results were dismissed", () => {
+    const { results, sheets, toggle } = setup();
+    results(1);
+    toggle("chat", true);
+
+    expect(openSheets(sheets)).toStrictEqual({ chat: true, scores: false });
+
+    results(null);
+    results(1);
+
+    expect(openSheets(sheets)).toStrictEqual({ chat: false, scores: true });
   });
 });

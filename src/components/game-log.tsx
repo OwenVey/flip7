@@ -736,7 +736,7 @@ export const ChatLog = (props: { chatLog: RoomChatLog; inSheet?: boolean }) => {
             }
           }}
         >
-          <SegmentedControlIndicator />
+          <SegmentedControlIndicator followHover />
           <For each={LOG_FILTERS}>
             {(option) => (
               <SegmentedControlItem
