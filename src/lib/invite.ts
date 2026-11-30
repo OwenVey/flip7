@@ -71,5 +71,21 @@ export const createInvite = () => {
     await copy(location.href);
   };
 
-  return { copied, invite, shares };
+  const label = () => {
+    if (copied()) {
+      return "Link copied";
+    }
+
+    return shares() ? "Share invite link" : "Copy invite link";
+  };
+
+  const shortLabel = () => {
+    if (copied()) {
+      return "Copied";
+    }
+
+    return shares() ? "Share" : "Copy link";
+  };
+
+  return { copied, invite, label, shares, shortLabel };
 };

@@ -2,6 +2,7 @@ import * as v from "valibot";
 
 import { ReactionEmojiSchema } from "./chat-reactions";
 import { CHAT_TEXT_LIMIT } from "./game-log";
+import { integer, UuidSchema } from "./schema";
 import { RoomSettingsSchema } from "./settings";
 import { NAME_TEXT_LIMIT } from "./text";
 
@@ -11,7 +12,7 @@ const encoder = new TextEncoder();
 
 const IdSchema = v.pipe(v.string(), v.maxLength(64));
 
-const RequestIdSchema = v.optional(v.pipe(v.string(), v.uuid()));
+const RequestIdSchema = v.optional(UuidSchema);
 
 const ForIdSchema = v.optional(IdSchema);
 
@@ -54,7 +55,7 @@ const GameCommandSchema = v.variant("type", [
   v.object({ requestId: RequestIdSchema, type: v.literal("leave") }),
   v.object({
     emoji: v.nullable(ReactionEmojiSchema),
-    messageId: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+    messageId: v.pipe(integer, v.minValue(1)),
     requestId: RequestIdSchema,
     type: v.literal("react"),
   }),

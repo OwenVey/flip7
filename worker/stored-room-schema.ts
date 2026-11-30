@@ -3,30 +3,33 @@ import * as v from "valibot";
 import { ReactionEmojiSchema } from "../src/game/chat-reactions";
 import { PHASES } from "../src/game/engine";
 import type { GameState } from "../src/game/engine";
+import { WinnerSchema } from "../src/game/game-events";
+import { LogEntrySchema } from "../src/game/game-log";
 import {
   ActionCardSchema,
   CardSchema,
   ChoiceSchema,
   DealEventSchema,
   HeldActionCardSchema,
-  LogEntrySchema,
   PlayerSchema,
   RoomCodeSchema,
-  WinnerSchema,
 } from "../src/game/protocol";
+import {
+  IdListSchema,
+  IdSchema,
+  integer,
+  nonNegativeInteger,
+  NullableIdSchema,
+} from "../src/game/schema";
 import { RoomSettingsSchema } from "../src/game/settings";
 import type { StoredRoom } from "../src/game/stored-room";
 
-const integer = v.pipe(v.number(), v.safeInteger());
-const nonNegativeInteger = v.pipe(integer, v.minValue(0));
-const idList = v.array(v.string());
-const nullableId = v.nullable(v.string());
 const cards = v.array(CardSchema);
 
 const QueuedActionSchema = v.object({
   card: HeldActionCardSchema,
-  ownerId: v.string(),
-  targetId: v.string(),
+  ownerId: IdSchema,
+  targetId: IdSchema,
 });
 
 const GameStateSchema: v.GenericSchema<unknown, GameState> = v.object({
@@ -35,13 +38,14 @@ const GameStateSchema: v.GenericSchema<unknown, GameState> = v.object({
     v.object({
       assigned: v.array(QueuedActionSchema),
       cards: v.array(HeldActionCardSchema),
-      chooserId: v.string(),
+      chooserId: IdSchema,
     })
   ),
   atOpeningSlot: v.boolean(),
   chatReactions: v.map(
     v.pipe(integer, v.minValue(1)),
-    v.map(v.string(), ReactionEmojiSchema)
+    // oxlint-disable-next-line unicorn/no-array-method-this-argument -- valibot map schema, not Array#map.
+    v.map(IdSchema, ReactionEmojiSchema)
   ),
   choice: ChoiceSchema,
   dealHistory: v.array(DealEventSchema),
@@ -56,31 +60,29 @@ const GameStateSchema: v.GenericSchema<unknown, GameState> = v.object({
       card: ActionCardSchema,
       deferred: v.array(HeldActionCardSchema),
       remaining: nonNegativeInteger,
-      targetId: v.string(),
+      targetId: IdSchema,
     })
   ),
-  flipThreeTargetIds: idList,
+  flipThreeTargetIds: IdListSchema,
   games: nonNegativeInteger,
-  hostId: nullableId,
+  hostId: NullableIdSchema,
   log: v.array(LogEntrySchema),
   logClearedAt: nonNegativeInteger,
   logSeq: nonNegativeInteger,
-  openingSlots: idList,
+  openingSlots: IdListSchema,
   outOfCards: v.boolean(),
   phase: v.picklist(PHASES),
   players: v.array(PlayerSchema),
   round: nonNegativeInteger,
   settings: RoomSettingsSchema,
   turnAnchor: integer,
-  turnId: nullableId,
+  turnId: NullableIdSchema,
   winner: WinnerSchema,
-  winnerIds: idList,
+  winnerIds: IdListSchema,
 });
 
 export const StoredRoomSchema: v.GenericSchema<unknown, StoredRoom> = v.object({
-  botTurn: v.nullable(
-    v.object({ at: nonNegativeInteger, playerId: v.string() })
-  ),
+  botTurn: v.nullable(v.object({ at: nonNegativeInteger, playerId: IdSchema })),
   broadcastSeqs: v.object({
     dealHistory: nonNegativeInteger,
     log: nonNegativeInteger,
@@ -89,9 +91,9 @@ export const StoredRoomSchema: v.GenericSchema<unknown, StoredRoom> = v.object({
   game: GameStateSchema,
   hostLeftAt: v.nullable(nonNegativeInteger),
   lastActiveAt: nonNegativeInteger,
-  lastRequests: v.record(v.string(), v.string()),
+  lastRequests: v.record(IdSchema, v.string()),
   stall: v.nullable(
-    v.object({ playerId: v.string(), since: nonNegativeInteger })
+    v.object({ playerId: IdSchema, since: nonNegativeInteger })
   ),
-  tokens: v.record(v.string(), v.string()),
+  tokens: v.record(IdSchema, v.string()),
 });

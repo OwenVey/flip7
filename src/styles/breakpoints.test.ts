@@ -1,25 +1,14 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-const stylesDir = import.meta.dirname;
-const tableSource = path.resolve(stylesDir, "../components/table-common.ts");
+import { readStyles, readWithoutComments } from "../test/styles";
 
-const readWithoutComments = async (file: string) => {
-  const css = await readFile(path.join(stylesDir, file), "utf-8");
-
-  return css.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
-};
-
-const readStyles = async () => {
-  const entries = await readdir(stylesDir);
-  const files = entries.filter((file) => file.endsWith(".css"));
-
-  return await Promise.all(
-    files.map(async (file) => ({ file, css: await readWithoutComments(file) }))
-  );
-};
+const tableSource = path.resolve(
+  import.meta.dirname,
+  "../components/table-common.ts"
+);
 
 const customMedia = async () => {
   const base = await readWithoutComments("tokens.css");

@@ -1,28 +1,38 @@
 import * as v from "valibot";
 
 import { FLIP_THREE_COUNT, projectActionCards } from "./action-card-resolution";
-import { isAvatar } from "./avatars";
-import {
-  ADDITIVE_MODIFIER_VALUES,
-  HELD_ACTION_KINDS,
-  HIGHEST_NUMBER,
-} from "./cards";
+import { ADDITIVE_MODIFIER_VALUES } from "./cards";
 import type { Card, HeldActionCard } from "./cards";
 import { ReactionEmojiSchema, toReactionsView } from "./chat-reactions";
 import type { MessageReactions } from "./chat-reactions";
 import { DEAL_HISTORY_LIMIT, DRAW_OUTCOMES, PHASES } from "./engine";
 import type { DealEvent, GameState } from "./engine";
-import { LOG_LIMIT } from "./game-log";
+import {
+  HeldActionKindSchema,
+  logPlayerFields,
+  NumberCardValueSchema,
+  WinnerSchema,
+} from "./game-events";
+import { LOG_LIMIT, LogEntrySchema } from "./game-log";
 import type { LogEntry } from "./game-log";
 import { MAX_SPECTATORS } from "./moves";
 import { ROUND_STATUSES } from "./player";
 import type { Player } from "./player";
+import {
+  AvatarSchema,
+  IdListSchema,
+  IdSchema,
+  nonNegativeInteger,
+  NullableIdSchema,
+  ofType,
+  UuidSchema,
+} from "./schema";
 import { applyListUpdate, listUpdateSince } from "./sequenced-list";
 import type { ListSpec, ListUpdate, ReceivedList } from "./sequenced-list";
 import { RoomSettingsSchema } from "./settings";
+import type { RoomSettings } from "./settings";
 import { clipText, NAME_TEXT_LIMIT } from "./text";
 
-export const NAME_MAX_LENGTH = NAME_TEXT_LIMIT.graphemes;
 export const HEARTBEAT_PING = "ping";
 export const HEARTBEAT_PONG = "pong";
 
@@ -97,49 +107,11 @@ export const cleanName = (raw: string) =>
     NAME_TEXT_LIMIT
   ).trim();
 
-export interface RoomView
-  extends
-    Pick<
-      GameState,
-      | "dealHistory"
-      | "dealSeq"
-      | "drawSeq"
-      | "games"
-      | "hostId"
-      | "log"
-      | "phase"
-      | "players"
-      | "round"
-      | "settings"
-      | "turnId"
-      | "winner"
-      | "winnerIds"
-    >,
-    ReturnType<typeof projectActionCards> {
-  code: string;
-  dealerId: string | null;
-  deckCount: number;
-  discardCount: number;
-  /** The reactions to each chat message, by message ID. */
-  reactions: Partial<Record<number, MessageReactions>>;
-  spectatorCount: number;
-}
-
-/** Both views of the room belong to the same game. */
-export const sameGame = (previous: RoomView, current: RoomView) =>
-  current.games === previous.games;
-
-/** Both views of the room show the same round of the same game. */
-export const sameRound = (previous: RoomView, current: RoomView) =>
-  sameGame(previous, current) && current.round === previous.round;
-
-/** A round was dealt between two views of the room: a game started, or the next round began. */
-export const roundStarted = (previous: RoomView, current: RoomView) =>
-  current.phase !== "lobby" &&
-  (previous.phase === "lobby" || !sameRound(previous, current));
-
 /** The parts of the room view that are sent as new entries rather than in full. */
-export type RoomLists = Pick<RoomView, "dealHistory" | "log">;
+export interface RoomLists {
+  dealHistory: DealEvent[];
+  log: LogEntry[];
+}
 
 export type RoomListName = keyof RoomLists;
 
@@ -149,9 +121,6 @@ const ROOM_LISTS = {
   dealHistory: { limit: DEAL_HISTORY_LIMIT, seqOf: (event) => event.seq },
   log: { limit: LOG_LIMIT, seqOf: (entry) => entry.id },
 } satisfies { [K in RoomListName]: ListSpec<ListEntry<K>> };
-
-/** The room view as sent: everything but the lists, which come as updates. */
-export type SentRoomView = Omit<RoomView, RoomListName>;
 
 /** Each list's new entries since the previous state message. */
 export type RoomListUpdates = { [K in RoomListName]: ListUpdate<ListEntry<K>> };
@@ -165,13 +134,6 @@ export type ReceivedLists = {
 };
 
 export const NO_LISTS: ReceivedLists = { dealHistory: null, log: null };
-
-const nonNegativeInteger = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
-const IdSchema = v.pipe(v.string(), v.nonEmpty(), v.maxLength(64));
-const IdListSchema = v.array(IdSchema);
-const NullableIdSchema = v.nullable(IdSchema);
-const RequestIdSchema = v.pipe(v.string(), v.uuid());
-const AvatarSchema = v.nullable(v.custom<number>(isAvatar));
 
 export const RoomCodeSchema = v.pipe(v.string(), v.regex(CODE_PATTERN));
 
@@ -206,14 +168,7 @@ const listUpdateSchema = <EntrySchema extends v.GenericSchema>(
     seq: nonNegativeInteger,
   });
 
-const NumberCardValueSchema = v.pipe(
-  nonNegativeInteger,
-  v.maxValue(HIGHEST_NUMBER)
-);
-
 const cardFields = { id: nonNegativeInteger };
-
-const HeldActionKindSchema = v.picklist(HELD_ACTION_KINDS);
 
 export const HeldActionCardSchema = v.object({
   ...cardFields,
@@ -269,148 +224,12 @@ export const DealEventSchema: v.GenericSchema<unknown, DealEvent> = v.variant(
   ]
 );
 
-const LATEST_DATE_MS = 8_640_000_000_000_000;
-
-const logPlayerFields = {
-  id: v.pipe(v.string(), v.nonEmpty()),
-  name: v.pipe(v.string(), v.nonEmpty(), v.maxGraphemes(NAME_MAX_LENGTH)),
-};
-
-const LogPlayerSchema = v.object(logPlayerFields);
-
-const LoggedScoreSchema = v.object({
-  ...logPlayerFields,
-  points: nonNegativeInteger,
-});
-
-export const WinnerSchema = v.nullable(LoggedScoreSchema);
-
-const OptionalLogPlayerSchema = v.nullable(LogPlayerSchema);
-
-const LoggedScoresSchema = v.array(LoggedScoreSchema);
-
-const OfflineMoverSchema = v.variant("kind", [
-  v.object({ host: LogPlayerSchema, kind: v.literal("host") }),
-  v.object({ kind: v.literal("game") }),
-]);
-
-const MoverSchema = v.variant("kind", [
-  v.object({ kind: v.literal("player") }),
-  ...OfflineMoverSchema.options,
-]);
-
-const eventOf = <const T extends string, const E extends v.ObjectEntries>(
-  type: T,
-  entries: E
-) => v.object({ ...entries, type: v.literal(type) });
-
-const GameEventSchema = v.variant("type", [
-  eventOf("joined", {
-    player: LogPlayerSchema,
-    waitsFor: v.nullable(v.picklist(["round", "game"])),
-  }),
-  eventOf("botAdded", { player: LogPlayerSchema }),
-  eventOf("evicted", {
-    how: v.picklist(["kicked", "left", "leftToWatch"]),
-    player: LogPlayerSchema,
-  }),
-  v.variant("how", [
-    eventOf("hostChanged", {
-      how: v.literal("auto"),
-      player: LogPlayerSchema,
-    }),
-    eventOf("hostChanged", {
-      by: LogPlayerSchema,
-      how: v.literal("given"),
-      player: LogPlayerSchema,
-    }),
-  ]),
-  eventOf("targetScoreSet", {
-    targetScore: RoomSettingsSchema.entries.targetScore,
-  }),
-  eventOf("botSpeedSet", { botSpeed: RoomSettingsSchema.entries.botSpeed }),
-  eventOf("lockSet", { locked: RoomSettingsSchema.entries.locked }),
-  eventOf("gameAbandoned", {}),
-  eventOf("roundStarted", { dealer: OptionalLogPlayerSchema }),
-  eventOf("deckReshuffled", {}),
-  eventOf("outOfCards", {}),
-  eventOf("stayed", {
-    by: MoverSchema,
-    player: LogPlayerSchema,
-    points: nonNegativeInteger,
-  }),
-  eventOf("movedForOffline", {
-    by: OfflineMoverSchema,
-    move: v.picklist(["hit", "choose"]),
-    player: LogPlayerSchema,
-  }),
-  eventOf("busted", { card: NumberCardValueSchema, player: LogPlayerSchema }),
-  eventOf("flipSeven", { player: LogPlayerSchema }),
-  eventOf("secondChanceKept", { player: LogPlayerSchema }),
-  eventOf("secondChanceUsed", {
-    card: NumberCardValueSchema,
-    player: LogPlayerSchema,
-  }),
-  eventOf("secondChanceGiven", {
-    by: OptionalLogPlayerSchema,
-    target: LogPlayerSchema,
-  }),
-  eventOf("secondChanceDiscarded", { player: LogPlayerSchema }),
-  eventOf("frozen", {
-    by: OptionalLogPlayerSchema,
-    points: nonNegativeInteger,
-    target: LogPlayerSchema,
-  }),
-  eventOf("flipThreeStarted", {
-    by: OptionalLogPlayerSchema,
-    target: LogPlayerSchema,
-  }),
-  eventOf("actionAssigned", {
-    by: OptionalLogPlayerSchema,
-    card: HeldActionKindSchema,
-    target: OptionalLogPlayerSchema,
-  }),
-  eventOf("heldActionsDiscarded", {
-    cards: v.pipe(v.array(HeldActionKindSchema), v.nonEmpty()),
-  }),
-  eventOf("actionDiscarded", {
-    card: HeldActionKindSchema,
-    target: OptionalLogPlayerSchema,
-  }),
-  eventOf("roundOver", {
-    scores: LoggedScoresSchema,
-    tiedAt: v.nullable(nonNegativeInteger),
-  }),
-  eventOf("gameWon", {
-    player: LogPlayerSchema,
-    points: nonNegativeInteger,
-    scores: LoggedScoresSchema,
-  }),
-]);
-
-const logEntryFields = {
-  at: v.pipe(nonNegativeInteger, v.maxValue(LATEST_DATE_MS)),
-  game: nonNegativeInteger,
-  id: nonNegativeInteger,
-  round: nonNegativeInteger,
-};
-
-export const LogEntrySchema: v.GenericSchema<unknown, LogEntry> = v.union([
-  v.object({
-    ...logEntryFields,
-    from: v.object({
-      ...logPlayerFields,
-      avatar: AvatarSchema,
-    }),
-    text: v.string(),
-  }),
-  v.object({ ...logEntryFields, event: GameEventSchema }),
-]);
-
 const MessageKeySchema = v.pipe(v.string(), v.regex(/^[1-9]\d*$/u));
 
-const ReactionsSchema: v.GenericSchema<unknown, RoomView["reactions"]> =
-  v.record(MessageKeySchema, v.record(IdSchema, ReactionEmojiSchema));
+const ReactionsSchema: v.GenericSchema<
+  unknown,
+  Partial<Record<number, MessageReactions>>
+> = v.record(MessageKeySchema, v.record(IdSchema, ReactionEmojiSchema));
 
 export const PlayerSchema = v.object({
   avatar: AvatarSchema,
@@ -441,58 +260,78 @@ export const ChoiceSchema = v.nullable(
   })
 );
 
+const SentRoomViewSchema = v.object({
+  choice: ChoiceSchema,
+  code: RoomCodeSchema,
+  dealerId: NullableIdSchema,
+  dealSeq: nonNegativeInteger,
+  deckCount: nonNegativeInteger,
+  discardCount: nonNegativeInteger,
+  drawSeq: nonNegativeInteger,
+  flips: v.array(
+    v.object({
+      remaining: v.pipe(nonNegativeInteger, v.maxValue(FLIP_THREE_COUNT)),
+      targetId: IdSchema,
+    })
+  ),
+  games: nonNegativeInteger,
+  held: v.array(v.object({ card: ActionCardSchema, ownerId: IdSchema })),
+  hostId: NullableIdSchema,
+  phase: v.picklist(PHASES),
+  players: v.array(PlayerSchema),
+  reactions: ReactionsSchema,
+  round: nonNegativeInteger,
+  settings: v.looseObject(RoomSettingsSchema.entries),
+  spectatorCount: SpectatorCountSchema,
+  turnId: NullableIdSchema,
+  winner: WinnerSchema,
+  winnerIds: IdListSchema,
+});
+
+/** The room view as sent: everything but the lists, which come as updates. */
+export type SentRoomView = Omit<
+  v.InferOutput<typeof SentRoomViewSchema>,
+  "settings"
+> & {
+  settings: RoomSettings;
+};
+
+export type RoomView = SentRoomView & RoomLists;
+
+/** Both views of the room belong to the same game. */
+export const sameGame = (previous: RoomView, current: RoomView) =>
+  current.games === previous.games;
+
+/** Both views of the room show the same round of the same game. */
+export const sameRound = (previous: RoomView, current: RoomView) =>
+  sameGame(previous, current) && current.round === previous.round;
+
+/** A round was dealt between two views of the room: a game started, or the next round began. */
+export const roundStarted = (previous: RoomView, current: RoomView) =>
+  current.phase !== "lobby" &&
+  (previous.phase === "lobby" || !sameRound(previous, current));
+
 const MessageSchema = v.variant("type", [
-  eventOf("preview", { room: RoomPreviewSchema }),
-  eventOf("welcome", {
-    lastRequestId: v.optional(RequestIdSchema),
+  ofType("preview", { room: RoomPreviewSchema }),
+  ofType("welcome", {
+    lastRequestId: v.optional(UuidSchema),
     playerId: IdSchema,
     token: IdSchema,
   }),
-  eventOf("watching", {}),
-  eventOf("watchError", { message: v.string() }),
-  eventOf("accepted", { requestId: RequestIdSchema }),
-  eventOf("rejected", { message: v.string(), requestId: RequestIdSchema }),
-  eventOf("typing", { active: v.boolean(), playerId: IdSchema }),
-  eventOf("error", { message: v.string() }),
-  eventOf("state", {
+  ofType("watching", {}),
+  ofType("watchError", { message: v.string() }),
+  ofType("accepted", { requestId: UuidSchema }),
+  ofType("rejected", { message: v.string(), requestId: UuidSchema }),
+  ofType("typing", { active: v.boolean(), playerId: IdSchema }),
+  ofType("error", { message: v.string() }),
+  ofType("state", {
     lists: v.object({
       dealHistory: listUpdateSchema(DealEventSchema),
       log: listUpdateSchema(LogEntrySchema),
     } satisfies {
       [Name in RoomListName]: v.GenericSchema<unknown, RoomListUpdates[Name]>;
     }),
-    room: v.object({
-      choice: ChoiceSchema,
-      code: RoomCodeSchema,
-      dealerId: NullableIdSchema,
-      dealSeq: nonNegativeInteger,
-      deckCount: nonNegativeInteger,
-      discardCount: nonNegativeInteger,
-      drawSeq: nonNegativeInteger,
-      flips: v.array(
-        v.object({
-          remaining: v.pipe(nonNegativeInteger, v.maxValue(FLIP_THREE_COUNT)),
-          targetId: IdSchema,
-        })
-      ),
-      games: nonNegativeInteger,
-      held: v.array(v.object({ card: ActionCardSchema, ownerId: IdSchema })),
-      hostId: NullableIdSchema,
-      phase: v.picklist(PHASES),
-      players: v.array(PlayerSchema),
-      reactions: ReactionsSchema,
-      round: nonNegativeInteger,
-      settings: v.looseObject(RoomSettingsSchema.entries),
-      spectatorCount: SpectatorCountSchema,
-      turnId: NullableIdSchema,
-      winner: WinnerSchema,
-      winnerIds: IdListSchema,
-    } satisfies {
-      [Field in keyof SentRoomView]: v.GenericSchema<
-        unknown,
-        SentRoomView[Field]
-      >;
-    }),
+    room: SentRoomViewSchema,
   }),
 ]);
 

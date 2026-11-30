@@ -1,75 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import type { Card } from "../game/cards";
-import {
-  addPlayer,
-  choose,
-  createGame,
-  hit,
-  nextRound,
-  startGame,
-} from "../game/engine";
+import { choose, hit, nextRound } from "../game/engine";
 import type { GameState } from "../game/engine";
 import { toRoomView } from "../game/protocol";
+import {
+  dealRound as setup,
+  finishedRound,
+  flipThree,
+  freeze,
+  num,
+  playerOf as seat,
+  random,
+  rig,
+  secondChance,
+} from "../test/deal-game";
 import { dealFrame, planDeal } from "./deal-plan";
 import type { DealStep } from "./deal-plan";
 
-const random = () => 0.5;
-
-let nextId = 2000;
-
-const id = () => {
-  nextId += 1;
-
-  return nextId;
-};
-
-const num = (value: number) =>
-  ({ id: id(), kind: "number", value }) satisfies Card;
-
-const freeze = () => ({ id: id(), kind: "freeze" }) satisfies Card;
-const flipThree = () => ({ id: id(), kind: "flipThree" }) satisfies Card;
-const secondChance = () => ({ id: id(), kind: "secondChance" }) satisfies Card;
-
 const view = (state: GameState) => toRoomView("ABCDE", state);
-
-const rig = (state: GameState, draws: Card[]) => {
-  state.deck = [...draws].toReversed();
-};
-
-const finishedRound = (names: string[]) => {
-  const state = createGame();
-
-  for (const name of names) {
-    addPlayer(state, name, name, 1);
-  }
-
-  startGame(state, "a", random);
-  state.phase = "roundOver";
-  state.round = 0;
-  state.dealerIndex = names.length - 2;
-  state.discard = [];
-
-  return state;
-};
-
-const setup = (names: string[], draws: Card[]) => {
-  const state = finishedRound(names);
-  rig(state, draws);
-  nextRound(state, "a", random);
-
-  return state;
-};
-
-const seat = (state: GameState, playerId: string) => {
-  const found = state.players.find((player) => player.id === playerId);
-
-  if (!found) {
-    throw new Error(`No player ${playerId}`);
-  }
-
-  return found;
-};
 
 const summary = (steps: DealStep[]) =>
   steps.map((step) => ({

@@ -15,6 +15,8 @@ import { tablePrompt } from "../../lib/table-prompt";
 import { createTableSheets } from "../../lib/table-sheets";
 import NotFound from "../[...404]";
 
+import "./stress.css";
+
 const LABELS = {
   demo: "Demo data",
   full: "Full room",
