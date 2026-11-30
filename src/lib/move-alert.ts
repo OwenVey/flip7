@@ -11,7 +11,6 @@ import siteIcon from "../assets/favicon.svg?url";
 import type { RoomView } from "../game/protocol";
 import { clearAppBadge, showAppBadge } from "./app-badge";
 import type { DealPlaybackView } from "./deal-playback";
-import { yourMove } from "./table-prompt";
 
 const MOVE_ALERT_TITLE = "⚡ Your move!";
 const MOVE_ALERT_BLINK_MS = 1000;
@@ -120,7 +119,8 @@ interface MoveAlertOptions {
   room: () => RoomView | null;
   /** What Deal playback shows. A whole `DealPlaybackView` fits. */
   view: () => MoveAlertView;
-  playerId: () => string | null;
+  confirmedMove: () => string | null;
+  shownMove: () => string | null;
   /** Changes when the room resyncs, so a Move found on reconnect stays silent. */
   syncId: () => number;
   /** The page title while the tab isn't blinking. */
@@ -158,15 +158,7 @@ const carriesOn = (previous: MoveSeen, next: MoveSeen) =>
  * title to use.
  */
 export const createMoveAlert = (options: MoveAlertOptions) => {
-  const { tabHidden } = options;
-
-  const moveIn = (room: RoomView | null) =>
-    room === null
-      ? null
-      : yourMove(room, options.playerId(), { dealing: false });
-
-  const confirmedMove = createMemo(() => moveIn(options.room()));
-  const shownMove = createMemo(() => moveIn(options.view().room));
+  const { confirmedMove, shownMove, tabHidden } = options;
 
   const alerting = createMemo(() => {
     const { actionsDisabled, dealing } = options.view();

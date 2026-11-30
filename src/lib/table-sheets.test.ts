@@ -76,7 +76,6 @@ describe(createTableSheets, () => {
   it("keeps Chat & Log open when the viewer opens it during the results, until the next results show", () => {
     const { results, sheets, toggle } = setup();
     results(1);
-    toggle("scores", false);
     toggle("chat", true);
 
     expect(openSheets(sheets)).toStrictEqual({ chat: true, scores: false });
@@ -93,6 +92,7 @@ describe(createTableSheets, () => {
   it("leaves both sheets closed when the layout puts Chat & Log beside the table", () => {
     const { results, sheets, toggle } = setup(false);
     toggle("chat", true);
+    toggle("scores", true);
     results(1);
 
     expect(sheets.inSheet()).toBeFalsy();
@@ -106,6 +106,15 @@ describe(createTableSheets, () => {
     setInSheet(true);
 
     expect(sheets.chatOpen()).toBeFalsy();
+  });
+
+  it("switches from Chat & Log to Scores and ignores a late chat close", () => {
+    const { sheets, toggle } = setup();
+    toggle("chat", true);
+    toggle("scores", true);
+    toggle("chat", false);
+
+    expect(openSheets(sheets)).toStrictEqual({ chat: false, scores: true });
   });
 
   it("closes Scores when the table gives way to the lobby", () => {

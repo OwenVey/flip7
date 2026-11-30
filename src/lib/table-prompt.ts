@@ -72,6 +72,7 @@ export interface PlayerPrompt {
  * player, and which results Deal playback lets them see. See GLOSSARY.md.
  */
 export interface TablePrompt {
+  moveKey: string | null;
   bar: BarPrompt;
   /** Each player's prompt, by player ID. */
   players: ReadonlyMap<string, PlayerPrompt>;
@@ -462,24 +463,7 @@ const promptFor = (
   return turnPrompt(room, playerId, moves, roundPoints);
 };
 
-/**
- * The Move this viewer owes right now, as a key that changes with each new
- * Move, or null. Null during Deal playback, for a Spectator, and for a host who
- * could move for an offline player. The action bar says "Your move" exactly
- * when this is set. The Room table's Move alert keys on it too, and pauses
- * while the viewer can't act.
- */
-export const yourMove = (
-  room: RoomView,
-  playerId: string | null,
-  playback: Pick<PromptPlayback, "dealing">
-) => {
-  if (playback.dealing) {
-    return null;
-  }
-
-  const { choice, turn } = availableMoves(room, playerId);
-
+const moveKeyFor = (room: RoomView, { choice, turn }: AvailableMoves) => {
   if (choice !== null && choice.forId === undefined && room.choice) {
     return `${room.round}:choice:${room.choice.card.id}`;
   }
@@ -488,6 +472,12 @@ export const yourMove = (
     ? `${room.round}:turn:${room.drawSeq}`
     : null;
 };
+
+/** Identifies the viewer’s Move in the latest confirmed room for alert cues. */
+export const confirmedMoveKey = (
+  room: RoomView | null,
+  playerId: string | null
+) => (room === null ? null : moveKeyFor(room, availableMoves(room, playerId)));
 
 const resultsRound = (
   room: RoomView,
@@ -533,10 +523,13 @@ export const tablePrompt = (
   const moves = availableMoves(room, playerId);
   const gameOver = room.phase === "gameOver" && !playback.dealing;
 
+  const moveKey = playback.dealing ? null : moveKeyFor(room, moves);
+
   const prompt: TablePrompt = {
+    moveKey,
     bar: {
       ...promptFor(room, playerId, moves, playback),
-      yours: yourMove(room, playerId, playback) !== null,
+      yours: moveKey !== null,
     },
     gameOver,
     host: moves.host,

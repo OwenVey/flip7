@@ -17,8 +17,9 @@ interface TableSheetsSource {
  * Create it once per Room, next to the Room's Chat & Log.
  */
 export const createTableSheets = (source: TableSheetsSource) => {
-  const [chatOpenedAt, setChatOpenedAt] = createSignal<number | null>();
-  const [scoresOpen, setScoresOpen] = createSignal(false);
+  const [openSheet, setOpenSheet] = createSignal<
+    "scores" | { round: number | null } | null
+  >(null);
 
   const sheetResultsRound = createMemo(() =>
     source.inSheet() ? (source.prompt()?.resultsRound ?? null) : null
@@ -26,49 +27,53 @@ export const createTableSheets = (source: TableSheetsSource) => {
 
   const atTable = createMemo(() => source.prompt() !== null);
 
-  const chatOpen = () => {
-    const at = chatOpenedAt();
-    const round = sheetResultsRound();
-
-    return (
-      source.inSheet() && at !== undefined && (round === null || at === round)
-    );
-  };
-
-  createEffect(
-    () => ({ inSheet: source.inSheet(), round: sheetResultsRound() }),
-    ({ inSheet, round }, previous) => {
-      if ((!inSheet && previous?.inSheet === true) || round !== null) {
-        setChatOpenedAt(undefined);
-      }
+  createEffect(source.inSheet, (inSheet) => {
+    if (!inSheet) {
+      setOpenSheet(null);
     }
-  );
+  });
 
   createEffect(sheetResultsRound, (round, previous) => {
     if (round !== null) {
-      setScoresOpen(true);
+      setOpenSheet("scores");
     } else if (previous !== null && previous !== undefined) {
-      setScoresOpen(false);
+      setOpenSheet((sheet) => (sheet === "scores" ? null : sheet));
     }
   });
 
   createEffect(atTable, (shown) => {
     if (!shown) {
-      setScoresOpen(false);
+      setOpenSheet((sheet) => (sheet === "scores" ? null : sheet));
     }
   });
 
   return {
-    chatOpen,
-    inSheet: source.inSheet,
-    scoresOpen,
-    setChatOpen: (open: boolean) => {
-      setChatOpenedAt(
-        open && source.inSheet() ? sheetResultsRound() : undefined
+    chatOpen: () => {
+      const sheet = openSheet();
+      const round = sheetResultsRound();
+
+      return (
+        source.inSheet() &&
+        sheet !== null &&
+        sheet !== "scores" &&
+        (round === null || sheet.round === round)
       );
     },
+    inSheet: source.inSheet,
+    scoresOpen: () => source.inSheet() && atTable() && openSheet() === "scores",
+    setChatOpen: (open: boolean) => {
+      if (open && source.inSheet()) {
+        setOpenSheet({ round: sheetResultsRound() });
+      } else {
+        setOpenSheet((sheet) => (sheet === "scores" ? sheet : null));
+      }
+    },
     setScoresOpen: (open: boolean) => {
-      setScoresOpen(open);
+      if (open && source.inSheet() && atTable()) {
+        setOpenSheet("scores");
+      } else {
+        setOpenSheet((sheet) => (sheet === "scores" ? null : sheet));
+      }
     },
   };
 };

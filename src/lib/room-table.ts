@@ -16,7 +16,7 @@ import type { RoomReaders } from "./room-client";
 import type { RoomCue } from "./room-cues";
 import type { RoomHapticCue } from "./room-haptics";
 import { createTableOpening, nudge, revealOwnSeat } from "./table-motion";
-import { tablePrompt } from "./table-prompt";
+import { confirmedMoveKey, tablePrompt } from "./table-prompt";
 
 /** What the Room table reads from the connection to the room. */
 export type RoomTableSource = RoomReaders<
@@ -145,32 +145,6 @@ export const createRoomTable = (options: RoomTableOptions) => {
     }
   );
 
-  const alert = createMoveAlert({
-    play: {
-      haptic: () => {
-        options.haptic("turn");
-      },
-      nudge: page.nudge,
-      sound: () => {
-        options.sound("turn");
-      },
-    },
-    playerId: source.playerId,
-    room: source.room,
-    syncId: source.syncId,
-    tabHidden: page.tabHidden,
-    title: () => {
-      let prefix = source.watching() ? "Watching · " : "";
-
-      if (alert.alerting()) {
-        prefix = "Your move · ";
-      }
-
-      return `${prefix}Room ${options.code} · Flip 7`;
-    },
-    view,
-  });
-
   const shown = createMemo(
     () => {
       const { room } = view();
@@ -188,6 +162,33 @@ export const createRoomTable = (options: RoomTableOptions) => {
     return current && current.room.phase !== "lobby"
       ? tablePrompt(current.room, current.playerId, view())
       : null;
+  });
+
+  const alert = createMoveAlert({
+    play: {
+      haptic: () => {
+        options.haptic("turn");
+      },
+      nudge: page.nudge,
+      sound: () => {
+        options.sound("turn");
+      },
+    },
+    confirmedMove: () => confirmedMoveKey(source.room(), source.playerId()),
+    shownMove: () => prompt()?.moveKey ?? null,
+    room: source.room,
+    syncId: source.syncId,
+    tabHidden: page.tabHidden,
+    title: () => {
+      let prefix = source.watching() ? "Watching · " : "";
+
+      if (alert.alerting()) {
+        prefix = "Your move · ";
+      }
+
+      return `${prefix}Room ${options.code} · Flip 7`;
+    },
+    view,
   });
 
   onSettled(() => {
