@@ -89,7 +89,7 @@ Open [localhost:3000](http://localhost:3000), create a room, and copy its link.
 | `pnpm test:agent <path>` | Runs focused tests with compact failure output |
 | `pnpm test:browser` | Runs native Chromium component tests. First run `pnpm exec playwright install --only-shell chromium` |
 | `pnpm test:workers` | Runs SQLite GameRoom persistence and alarm tests in local workerd |
-| `pnpm test:e2e` | Builds the app and plays a two-player Room in Chromium against the local Worker. Needs the same Chromium install |
+| `pnpm test:e2e` | Builds the app, plays a two-player Room in Chromium against the local Worker, and runs axe accessibility scans of open dialogs. Needs the same Chromium install |
 | `pnpm check` | Checks lint and formatting with Ultracite |
 | `pnpm fix` | Applies Ultracite fixes |
 | `pnpm typecheck` | Regenerates Worker types and checks both TypeScript projects |
