@@ -13,7 +13,7 @@
     "test:browser": "vitest run --project=browser",
     "test:e2e": "pnpm build && playwright test",
     "test:workers": "vitest run --project=workers",
-    "typecheck": "cf workers types && tsc --noEmit && tsc --noEmit -p worker/tsconfig.json",
+    "typecheck": "cf workers types && tsc --noEmit && tsc --noEmit -p worker/tsconfig.json && tsc --noEmit -p worker/test/tsconfig.json",
     "deploy": "vite build && cf deploy --prebuilt",
     "check": "ultracite check",
     "fix": "ultracite fix",

@@ -7,12 +7,12 @@
 | Rules, room state, clocks, protocol, pure projections, Worker helpers | Colocated `*.test.ts` | `node` project |
 | Solid client reactivity, browser-client logic, route or component behavior, agent actions | Colocated `*.dom.test.ts` or `*.test.tsx` | `dom` project: jsdom and Solid Testing Library |
 | Native focus, input, layout, or a browser API jsdom would have to fake | Colocated `*.browser.test.ts` or `*.browser.test.tsx` | `browser` project: headless Chromium, run only by `pnpm test:browser` |
-| SQLite Room persistence and Durable Object alarm delivery | `worker/*.workers.test.ts` | `workers` project: local workerd, run by `pnpm test:workers` |
+| SQLite Room persistence and Durable Object alarm delivery | `worker/test/*.workers.test.ts` | `workers` project: local workerd, run by `pnpm test:workers` |
 | Room creation, joining, WebSocket delivery, hydration and rejoining across real browsers | `e2e/*.e2e.test.ts` | Playwright Test against the built app in local workerd, run only by `pnpm test:e2e` |
 
 Browser Mode mounts a component. It does not start the Flip 7 Worker or test room admission, WebSocket delivery, or hydration end to end. The end-to-end tests do, with each player in its own browser context, so keep them few and leave rules to the layers above. The deck is random there, so assert what every player can see (the log, the deck count, the scores) rather than a particular card.
 
-The Workers project uses the SQLite binding from `cloudflare.config.ts` and needs loopback access. Use a distinct Room code per test because storage is isolated by file. Use `evictDurableObject` to exercise a reload from storage and `runDurableObjectAlarm` to deliver a scheduled alarm without waiting. Keep timer math in the Node tests.
+The Workers project uses the SQLite binding from `cloudflare.config.ts` and needs loopback access. Its tests live in `worker/test/` so its `tsconfig.json` keeps the plugin types out of the Worker typecheck. Use a distinct Room code per test because storage is isolated by file. Use `evictDurableObject` to exercise a reload from storage and `runDurableObjectAlarm` to deliver a scheduled alarm without waiting. Keep timer math in the Node tests.
 
 Property tests in `src/game/rules-properties.test.ts` use fast-check with a fixed, low `numRuns`. When one fails, rerun it with the printed `{ seed, path }` passed to `assert`, then turn the shrunk counterexample into a scripted fixture in the rules acceptance or engine tests.
 

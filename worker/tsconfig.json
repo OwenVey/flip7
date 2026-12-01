@@ -22,5 +22,5 @@
     "../.cloudflare/types/index.d.ts",
     "../cloudflare.config.ts"
   ],
-  "exclude": ["../src/game/**/*.test.ts"]
+  "exclude": ["../src/game/**/*.test.ts", "./test/**"]
 }

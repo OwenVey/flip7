@@ -5,7 +5,7 @@ import { evictDurableObject, runDurableObjectAlarm } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 
-import { IDLE_EXPIRY_MS } from "../src/game/timers";
+import { IDLE_EXPIRY_MS } from "../../src/game/timers";
 
 describe("GameRoom in workerd", () => {
   it("restores a Room from SQLite after Durable Object eviction", async () => {
