@@ -21,6 +21,7 @@ import {
   integer,
   nonNegativeInteger,
   NullableIdSchema,
+  RejoinTokenSchema,
   UuidSchema,
 } from "../src/game/schema";
 import { RoomSettingsSchema } from "../src/game/settings";
@@ -103,5 +104,5 @@ export const StoredRoomSchema = v.object({
   stall: v.nullable(
     v.object({ playerId: IdSchema, since: nonNegativeInteger })
   ),
-  tokens: v.record(IdSchema, v.string()),
+  tokens: v.record(IdSchema, RejoinTokenSchema),
 }) satisfies v.GenericSchema<unknown, StoredRoom>;

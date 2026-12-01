@@ -91,8 +91,13 @@ export interface RoomClientDeps {
   newId: () => string;
   /** Called once the Room closes with `RELOAD_REQUIRED_CLOSE_CODE`. */
   reloadRequired?: () => void;
-  /** Where the rejoin token for this room is kept. */
-  token: { get: () => string | null; set: (token: string | null) => void };
+  /** Where the rejoin token for this room is kept. The browser makes it and saves it before its first join. */
+  token: {
+    get: () => string | null;
+    /** Save `candidate` if no token is stored yet, or adopt the stored token. Returns `null` when storage refuses the write. */
+    claim: (candidate: string) => string | null;
+    clear: () => void;
+  };
   watchPreference: { get: () => boolean; set: (watching: boolean) => void };
 }
 
@@ -150,6 +155,8 @@ export const createRoomClient = (deps: RoomClientDeps) => {
   let askedForLists = false;
   let seatedPlayerId: string | null = null;
   let awaitingWelcome = false;
+  // WARNING: Keep the unwelcomed join, and resend it with the saved token after a reconnect, or a join the Room saved leaves an orphan player.
+  let joinRequest: { name: string; avatar?: number } | null = null;
   let joinTimeout: ReturnType<typeof setTimeout> | undefined;
   let resyncTimeout: ReturnType<typeof setTimeout> | undefined;
   let noticeId = 0;
@@ -274,7 +281,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
     clearTyping();
 
     if (state.joining) {
-      finishJoin("Connection lost while joining. Try again when reconnected.");
+      finishJoin("Connection lost while joining. Reconnecting…");
     }
 
     update({
@@ -307,10 +314,15 @@ export const createRoomClient = (deps: RoomClientDeps) => {
     socket.close();
   };
 
+  const clearJoin = () => {
+    joinRequest = null;
+    deps.token.clear();
+  };
+
   const forget = () => {
     seatedPlayerId = null;
     synced = false;
-    deps.token.set(null);
+    clearJoin();
     update({ playerId: null, room: null });
   };
 
@@ -372,7 +384,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
     if (seatedPlayerId !== null) {
       seatedPlayerId = null;
       receipts = [];
-      deps.token.set(null);
+      clearJoin();
       settleMove(false);
       dropRoomCommands();
       update({ playerId: null, ready: false });
@@ -446,7 +458,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
 
       case "welcome": {
         awaitingWelcome = false;
-        deps.token.set(message.token);
+        joinRequest = null;
         deps.watchPreference.set(false);
         synced = false;
         seatedPlayerId = message.playerId;
@@ -457,9 +469,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
           watching: false,
         });
 
-        if (state.joining) {
-          finishJoin();
-        }
+        finishJoin();
 
         return;
       }
@@ -493,7 +503,9 @@ export const createRoomClient = (deps: RoomClientDeps) => {
           awaitingWelcome = false;
           clearSyncTimeout();
 
-          if (!state.watching) {
+          if (state.watching) {
+            clearJoin();
+          } else {
             forget();
             settleMove(false);
           }
@@ -760,12 +772,31 @@ export const createRoomClient = (deps: RoomClientDeps) => {
         return;
       }
 
+      // WARNING: The token must survive a reload before the Room can bind it.
+      const candidate = deps.newId();
+      const token = deps.token.claim(candidate);
+
+      if (token === null) {
+        finishJoin("Allow this browser to save site data before joining.");
+
+        return;
+      }
+
+      const minted = token === candidate;
+
       awaitingWelcome = true;
       update({ joinError: "", joining: true });
       joinTimeout = setTimeout(startOver, REPLY_TIMEOUT_MS);
+      joinRequest = { avatar, name };
 
-      if (!raw({ avatar, name, token: null, type: "join" })) {
+      if (!raw({ avatar, name, token, type: "join" })) {
         awaitingWelcome = false;
+        joinRequest = null;
+
+        if (minted) {
+          deps.token.clear();
+        }
+
         finishJoin("Not connected yet. Try again in a moment.");
       }
     },
@@ -793,7 +824,17 @@ export const createRoomClient = (deps: RoomClientDeps) => {
       clearSyncTimeout();
       watchSync();
       awaitingWelcome = true;
-      raw({ name: "", token: saved, type: "join" });
+
+      if (joinRequest !== null) {
+        update({ joinError: "", joining: true });
+      }
+
+      raw({
+        avatar: joinRequest?.avatar,
+        name: joinRequest?.name ?? "",
+        token: saved,
+        type: "join",
+      });
     },
 
     received: (message: ServerMessage) => {

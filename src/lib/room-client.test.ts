@@ -9,6 +9,7 @@ import type { LogEntry } from "../game/game-log";
 import {
   PROTOCOL_VERSION,
   RECEIPT_LIMIT,
+  REJOIN_TOKEN_PATTERN,
   RELOAD_REQUIRED_CLOSE_CODE,
   ROOM_BUSY_CLOSE_CODE,
   ROOM_MISSING_CLOSE_CODE,
@@ -240,10 +241,15 @@ const testPlayer = (players: TestPlayer[]) => {
         },
       },
       token: {
-        get: () => player.token,
-        set: (token) => {
-          player.token = token;
+        claim: (candidate) => {
+          player.token ??= candidate;
+
+          return player.token;
         },
+        clear: () => {
+          player.token = null;
+        },
+        get: () => player.token,
       },
     }),
     link: null,
@@ -279,7 +285,7 @@ describe("joining through the room client", () => {
       playerId: "id-1",
       ready: true,
     });
-    expect(ana.token).toBe("id-2");
+    expect(net.stored().tokens).toStrictEqual({ "id-1": ana.token });
     expect(ana.client.state.room?.players.map((p) => p.name)).toStrictEqual([
       "Ana",
     ]);
@@ -305,6 +311,46 @@ describe("joining through the room client", () => {
       status: "open",
     });
     expect(net.stored().game.players).toHaveLength(2);
+  });
+
+  it("resumes the first join the Room saved when its welcome was lost, without adding a player", async () => {
+    const net = await network();
+    const ana = net.testPlayer();
+    net.connect(ana);
+    await net.flush();
+
+    ana.client.join("Ana");
+    const { token } = ana;
+    await net.flushToServer();
+    await net.drop(ana);
+
+    expect(net.stored().game.players).toMatchObject([
+      { connected: false, name: "Ana" },
+    ]);
+    expect(ana.client.state).toMatchObject({
+      joinError: "Connection lost while joining. Reconnecting…",
+      joining: false,
+      playerId: null,
+    });
+
+    net.connect(ana);
+    await net.flush();
+
+    expect(ana.client.state).toMatchObject({
+      joinError: "",
+      needsName: false,
+      playerId: "id-1",
+      ready: true,
+    });
+    expect({
+      hostId: net.stored().game.hostId,
+      players: net.stored().game.players,
+      token: ana.token,
+    }).toMatchObject({
+      hostId: "id-1",
+      players: [{ connected: true, id: "id-1", name: "Ana" }],
+      token,
+    });
   });
 
   it("lets a player correct a rejected name and retry", async () => {
@@ -1639,10 +1685,15 @@ const scripted = (overrides: Partial<RoomClientDeps> = {}) => {
       },
     },
     token: {
-      get: () => token,
-      set: (next) => {
-        token = next;
+      claim: (candidate) => {
+        token ??= candidate;
+
+        return token;
       },
+      clear: () => {
+        token = null;
+      },
+      get: () => token,
     },
     watchPreference: { get: () => false, set: () => {} },
     ...overrides,
@@ -1656,6 +1707,28 @@ const scripted = (overrides: Partial<RoomClientDeps> = {}) => {
     retries: () => retries,
     token: () => token,
   };
+};
+
+const firstJoin = () => {
+  let saved: string | null = null;
+
+  const room = scripted({
+    token: {
+      claim: (candidate) => {
+        saved ??= candidate;
+
+        return saved;
+      },
+      clear: () => {
+        saved = null;
+      },
+      get: () => saved,
+    },
+  });
+
+  room.client.opened();
+
+  return { ...room, saved: () => saved };
 };
 
 const staysInRoomAfterClose = (code: number) => {
@@ -1673,6 +1746,212 @@ describe("the room client on its own", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  describe("on a first join", () => {
+    it("saves a new token before sending the join that carries it", () => {
+      const events: string[] = [];
+      let saved: string | null = null;
+      const frames: string[] = [];
+
+      const { client } = scripted({
+        socket: {
+          close: () => {},
+          isOpen: () => true,
+          reconnect: () => {},
+          replace: () => {},
+          send: (frame) => {
+            frames.push(frame);
+            events.push(`sent ${frame}`);
+
+            return true;
+          },
+        },
+        token: {
+          claim: (candidate) => {
+            saved ??= candidate;
+            events.push(`saved ${saved}`);
+
+            return saved;
+          },
+          clear: () => {
+            saved = null;
+          },
+          get: () => saved,
+        },
+      });
+
+      client.opened();
+      client.join("Ana", 3);
+
+      const join = parseClientMessage(frames.at(-1) ?? "");
+
+      expect(join).toStrictEqual({
+        avatar: 3,
+        name: "Ana",
+        token: saved,
+        type: "join",
+      });
+      expect(saved).toMatch(REJOIN_TOKEN_PATTERN);
+      expect(events).toStrictEqual([`saved ${saved}`, `sent ${frames.at(-1)}`]);
+    });
+
+    it("resends the join with the same token after the join times out", () => {
+      const room = firstJoin();
+      room.client.join("Ana", 3);
+      const token = room.saved();
+
+      vi.advanceTimersByTime(REPLY_TIMEOUT_MS);
+      expect(room.replacements()).toBe(1);
+      expect(room.saved()).toBe(token);
+
+      room.client.opened();
+
+      expect(parseClientMessage(room.frames.at(-1) ?? "")).toStrictEqual({
+        avatar: 3,
+        name: "Ana",
+        token,
+        type: "join",
+      });
+
+      room.client.received({ playerId: "ana", receipts: [], type: "welcome" });
+      room.client.opened();
+
+      expect(parseClientMessage(room.frames.at(-1) ?? "")).toStrictEqual({
+        name: "",
+        token,
+        type: "join",
+      });
+    });
+
+    it("forgets the token when the Room refuses the join", () => {
+      const room = firstJoin();
+      room.client.join("Ana");
+      room.client.received({
+        message: "This room is locked. Ask the host to unlock it.",
+        type: "error",
+      });
+
+      expect(room.saved()).toBeNull();
+      expect(room.client.state).toMatchObject({
+        joinError: "This room is locked. Ask the host to unlock it.",
+        needsName: true,
+      });
+    });
+
+    it("shows the Room's refusal instead of a stale reconnect error after a join retry fails", () => {
+      const room = firstJoin();
+      room.client.join("Ana", 3);
+
+      vi.advanceTimersByTime(REPLY_TIMEOUT_MS);
+      expect(room.client.state).toMatchObject({
+        joinError: "Connection lost while joining. Reconnecting…",
+        joining: false,
+      });
+
+      room.client.opened();
+      expect(room.client.state).toMatchObject({
+        joinError: "",
+        joining: true,
+      });
+
+      room.client.received({
+        message: "Someone here is already called Ana.",
+        type: "error",
+      });
+
+      expect(room.saved()).toBeNull();
+      expect(room.client.state).toMatchObject({
+        joinError: "Someone here is already called Ana.",
+        joining: false,
+        needsName: true,
+        status: "open",
+      });
+    });
+
+    it("clears a newly minted token when the join frame fails to send", () => {
+      let saved: string | null = null;
+      let canSend = false;
+      const frames: string[] = [];
+
+      const { client } = scripted({
+        socket: {
+          close: () => {},
+          isOpen: () => true,
+          reconnect: () => {},
+          replace: () => {},
+          send: (frame) => {
+            if (!canSend) {
+              return false;
+            }
+
+            frames.push(frame);
+
+            return true;
+          },
+        },
+        token: {
+          claim: (candidate) => {
+            saved ??= candidate;
+
+            return saved;
+          },
+          clear: () => {
+            saved = null;
+          },
+          get: () => saved,
+        },
+      });
+
+      client.opened();
+      client.join("Ana");
+
+      expect(saved).toBeNull();
+      expect(client.state).toMatchObject({
+        joinError: "Not connected yet. Try again in a moment.",
+        joining: false,
+      });
+
+      canSend = true;
+      client.opened();
+      expect(frames).toStrictEqual([]);
+      expect(client.state.needsName).toBeTruthy();
+    });
+
+    it("keeps a token saved by another tab when the join frame fails to send", () => {
+      const otherTabToken = crypto.randomUUID();
+      let saved: string | null = null;
+
+      const { client } = scripted({
+        socket: {
+          close: () => {},
+          isOpen: () => true,
+          reconnect: () => {},
+          replace: () => {},
+          send: () => false,
+        },
+        token: {
+          claim: (candidate) => {
+            saved ??= candidate;
+
+            return saved;
+          },
+          clear: () => {
+            saved = null;
+          },
+          get: () => saved,
+        },
+      });
+
+      client.opened();
+      saved = otherTabToken;
+      client.join("Ana");
+
+      expect(saved).toBe(otherTabToken);
+      expect(client.state.joinError).toBe(
+        "Not connected yet. Try again in a moment."
+      );
+    });
   });
 
   it("asks for a name again when the saved token is refused", () => {
@@ -1792,7 +2071,7 @@ describe("the room client on its own", () => {
 
   it("reconnects a Visitor whose join window ran out while the page is showing", () => {
     const { client, isClosed } = scripted({
-      token: { get: () => null, set: () => {} },
+      token: { claim: () => null, clear: () => {}, get: () => null },
     });
 
     client.browserStateChanged({ online: true, visible: true });
@@ -1808,7 +2087,7 @@ describe("the room client on its own", () => {
 
   it("waits for a hidden page to show again before reconnecting a Visitor whose join window ran out", () => {
     const { client, isClosed, replacements } = scripted({
-      token: { get: () => null, set: () => {} },
+      token: { claim: () => null, clear: () => {}, get: () => null },
     });
 
     client.browserStateChanged({ online: true, visible: false });

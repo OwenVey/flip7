@@ -8,6 +8,8 @@ A multiplayer push-your-luck card game played in shared rooms, where players joi
 
 **Seat**: One open connection bound to a player. A player can have several seats (for example, two tabs) and is offline when they have none. _Avoid_: socket, connection (when you mean the player's presence)
 
+**Rejoin token**: The secret a browser makes and saves before it first joins a room. The room binds it to the player that join adds, and any Seat that presents it later is seated as that player, so a join whose reply was lost resumes instead of adding someone new. Leaving, being removed or choosing Watch forgets it. Names never identify a returning player. _Avoid_: session, password, join key
+
 **Spectator**: A person watching a room's live table without a seat or a role in play.
 
 **Visitor**: A connection to a room that hasn't joined or started watching, such as a browser on the join screen. It sees only the join preview, doesn't keep the room open, and is closed after five minutes; the browser reconnects. A room holds a limited number of Visitors and connections, and makes space by closing its longest-waiting Visitor. A validated token rejoin keeps its slot while the Seat is saved. _Avoid_: guest, lurker

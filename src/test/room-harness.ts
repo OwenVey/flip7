@@ -22,7 +22,14 @@ export type HarnessMessage = ClientMessage extends infer M
 export const harness = async ({ create = true } = {}) => {
   let clock = START;
   let ids = 0;
+  let tokens = 0;
   const reports: string[] = [];
+
+  const newToken = () => {
+    tokens += 1;
+
+    return `00000000-0000-4000-8000-${String(tokens).padStart(12, "0")}`;
+  };
 
   const deps: RoomDeps = {
     newId: () => {
@@ -94,7 +101,7 @@ export const harness = async ({ create = true } = {}) => {
   const join = async (
     id: string,
     name: string,
-    token: string | null = null,
+    token: string = newToken(),
     avatar?: number
   ) => {
     if (!net.all().some((socket) => socket.id === id)) {
@@ -103,7 +110,7 @@ export const harness = async ({ create = true } = {}) => {
 
     const seen = await send(id, { avatar, name, token, type: "join" });
 
-    return welcomeIn(seen[id] ?? []);
+    return { ...welcomeIn(seen[id] ?? []), token };
   };
 
   const restart = async () =>

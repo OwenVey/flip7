@@ -80,7 +80,7 @@ describe(createRoomStore, () => {
     const room = newStoredRoom("ABCDE", NOW);
 
     const { storage } = fakeStorage({
-      room: { ...room, tokens: { privatePlayerId: ["private token"] } },
+      room: { ...room, tokens: { privatePlayerId: "private token" } },
     });
 
     await expect(createRoomStore(storage).load(NOW)).resolves.toStrictEqual({
@@ -89,7 +89,7 @@ describe(createRoomStore, () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith({
       event: "stored_room_rejected",
       field: "tokens.*",
-      validation: "string",
+      validation: "regex",
     });
   });
 

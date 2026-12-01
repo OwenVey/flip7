@@ -168,20 +168,19 @@ describe("joining a room", () => {
     const h = await harness();
     h.connect("tab");
 
-    const seen = await h.send("tab", {
-      name: "  Ana  ",
-      token: null,
-      type: "join",
-    });
+    const token = crypto.randomUUID();
+    const seen = await h.send("tab", { name: "  Ana  ", token, type: "join" });
 
     expect(typesTo(seen, "tab")).toStrictEqual(["welcome", "state", "state"]);
     expect(welcomeIn(seen.tab ?? [])).toStrictEqual({
-      receipts: [],
       playerId: "id-1",
-      token: "id-2",
+      receipts: [],
       type: "welcome",
     });
-    expect(h.stored().game.players.map((p) => p.name)).toStrictEqual(["Ana"]);
+    expect({
+      names: h.stored().game.players.map((p) => p.name),
+      tokens: h.stored().tokens,
+    }).toStrictEqual({ names: ["Ana"], tokens: { "id-1": token } });
     expect(h.admission("tab")).toStrictEqual({
       playerId: "id-1",
       seatedAt: START,
@@ -196,7 +195,7 @@ describe("joining a room", () => {
 
     const seen = await h.send("tab", {
       name: "   ",
-      token: null,
+      token: crypto.randomUUID(),
       type: "join",
     });
 
@@ -211,7 +210,7 @@ describe("joining a room", () => {
 
     const seen = await h.send("tab", {
       name: "\u200B\u2060\uFEFF",
-      token: null,
+      token: crypto.randomUUID(),
       type: "join",
     });
 
@@ -229,7 +228,7 @@ describe("joining a room", () => {
 
   it("seats a player with the avatar they picked", async () => {
     const h = await harness();
-    const { playerId } = await h.join("tab", "Ana", null, 7);
+    const { playerId } = await h.join("tab", "Ana", undefined, 7);
 
     expect(player(h, playerId).avatar).toBe(7);
   });
@@ -237,7 +236,7 @@ describe("joining a room", () => {
   it("assigns an avatar nobody has when the pick is missing or unknown", async () => {
     const h = await harness();
     const ana = await h.join("ana-tab", "Ana");
-    const ben = await h.join("ben-tab", "Ben", null, 99);
+    const ben = await h.join("ben-tab", "Ben", undefined, 99);
 
     expect(player(h, ana.playerId).avatar).toBe(13);
     expect(player(h, ben.playerId).avatar).toBe(14);
@@ -245,7 +244,7 @@ describe("joining a room", () => {
 
   it("keeps the first avatar when a player rejoins by token", async () => {
     const h = await harness();
-    const ana = await h.join("tab-1", "Ana", null, 3);
+    const ana = await h.join("tab-1", "Ana", undefined, 3);
 
     await h.join("tab-2", "", ana.token, 15);
 
@@ -256,9 +255,38 @@ describe("joining a room", () => {
     const h = await harness();
     const first = await h.join("tab", "Ana");
 
-    await expect(h.join("tab", "Someone")).resolves.toStrictEqual(first);
+    await expect(h.join("tab", "Someone")).resolves.toMatchObject({
+      playerId: first.playerId,
+    });
+    await expect(h.join("tab", "Ana", first.token)).resolves.toStrictEqual(
+      first
+    );
     expect(h.stored().game.players).toHaveLength(1);
   });
+
+  it.each([
+    { label: "a missing", token: null },
+    { label: "a malformed", token: "not-a-uuid" },
+    { label: "an over-long", token: `${crypto.randomUUID()}x` },
+  ])(
+    "rejects a join with $label token without adding a player",
+    async ({ token }) => {
+      const h = await harness();
+      h.connect("tab");
+
+      const seen = await h.traffic(async () => {
+        await h
+          .room()
+          .receive("tab", JSON.stringify({ name: "Ana", token, type: "join" }));
+      });
+
+      expect(seen.tab).toStrictEqual([
+        { message: "That message wasn't understood.", type: "error" },
+      ]);
+      expect(h.stored().game.players).toStrictEqual([]);
+      expect(h.stored().tokens).toStrictEqual({});
+    }
+  );
 
   it("rejoins by token from a second tab and after going offline", async () => {
     const h = await harness();
@@ -975,7 +1003,11 @@ describe("clocks", () => {
     h.advance(IDLE_EXPIRY_MS - 1);
     h.connect("visitor");
 
-    await h.send("visitor", { name: "Visitor", token: null, type: "join" });
+    await h.send("visitor", {
+      name: "Visitor",
+      token: crypto.randomUUID(),
+      type: "join",
+    });
     await h.send("visitor", { text: "Hello", type: "chat" });
     await h.send("visitor", { type: "start" });
     await h.send("visitor", { type: "watch" });
@@ -1132,7 +1164,11 @@ describe("room settings", () => {
 
     h.connect("cara-tab");
     await expect(
-      h.send("cara-tab", { name: "Cara", token: null, type: "join" })
+      h.send("cara-tab", {
+        name: "Cara",
+        token: crypto.randomUUID(),
+        type: "join",
+      })
     ).resolves.toStrictEqual({
       "cara-tab": [
         {
@@ -1185,7 +1221,11 @@ describe("room settings", () => {
     h.connect("cara-tab");
     expect(
       repliesTo(
-        await h.send("cara-tab", { name: "Cara", token: null, type: "join" }),
+        await h.send("cara-tab", {
+          name: "Cara",
+          token: crypto.randomUUID(),
+          type: "join",
+        }),
         "cara-tab"
       )
     ).toStrictEqual([
@@ -1276,7 +1316,7 @@ describe("sending the log", () => {
 
     const joined = await h.send("ben-tab", {
       name: "Ben",
-      token: null,
+      token: crypto.randomUUID(),
       type: "join",
     });
 
@@ -1341,7 +1381,6 @@ describe("sending the log", () => {
     expect(welcomeIn(rejoined["new-tab"] ?? [])).toMatchObject({
       receipts: [requestId(1)],
       playerId: ana.playerId,
-      token: ana.token,
     });
     expect(statesIn(rejoined["new-tab"] ?? [])[0]?.lists.log).toStrictEqual({
       after: null,
@@ -2203,12 +2242,119 @@ describe("a Room without a saved record", () => {
   });
 });
 
+const lostJoin = async (
+  h: Harness,
+  id: string,
+  name: string,
+  token: string
+) => {
+  await h.connectSettled(id);
+  h.store.onNextSave(() => {
+    h.net.vanish(id);
+  });
+
+  const seen = await h.send(id, { name, token, type: "join" });
+
+  return messagesIn(seen[id] ?? []);
+};
+
+describe("a first join the browser never heard back from", () => {
+  it.each(["Ana", "", "Someone else"])(
+    "resumes the same Host when the browser retries with its token and the name %j",
+    async (retryName) => {
+      const h = await harness();
+      const token = crypto.randomUUID();
+      await expect(lostJoin(h, "tab", "Ana", token)).resolves.toStrictEqual([]);
+      const [saved] = h.stored().game.players;
+
+      expect({ hostId: h.stored().game.hostId, saved }).toMatchObject({
+        hostId: saved?.id,
+        saved: { connected: false, name: "Ana" },
+      });
+
+      const retried = await h.join("tab-2", retryName, token);
+
+      expect({
+        admission: h.admission("tab-2"),
+        hostId: h.stored().game.hostId,
+        playerId: retried.playerId,
+        players: h.stored().game.players,
+        tokens: h.stored().tokens,
+      }).toMatchObject({
+        admission: { playerId: saved?.id },
+        hostId: saved?.id,
+        playerId: saved?.id,
+        players: [{ connected: true, id: saved?.id, name: "Ana" }],
+        tokens: { [String(saved?.id)]: token },
+      });
+      expect(Object.keys(h.stored().tokens)).toHaveLength(1);
+    }
+  );
+
+  it("lets the token back into a Room locked since the join", async () => {
+    const h = await harness();
+    await h.join("host", "Host");
+    const token = crypto.randomUUID();
+    await lostJoin(h, "ben-tab", "Ben", token);
+    await h.send("host", { locked: true, type: "configure" });
+
+    const retried = await h.join("ben-tab-2", "Ben", token);
+
+    expect(h.stored().game.players).toMatchObject([
+      { name: "Host" },
+      { connected: true, id: retried.playerId, name: "Ben" },
+    ]);
+    h.connect("cara-tab");
+    await expect(
+      h.send("cara-tab", {
+        name: "Cara",
+        token: crypto.randomUUID(),
+        type: "join",
+      })
+    ).resolves.toMatchObject({
+      "cara-tab": [
+        {
+          message: "This room is locked. Ask the host to unlock it.",
+          type: "error",
+        },
+      ],
+    });
+  });
+
+  it("lets the token back into a Room its own join filled", async () => {
+    const h = await harness();
+    const host = await h.join("host", "Host");
+
+    while (h.stored().game.players.length < MAX_PLAYERS - 1) {
+      await h.send("host", { type: "addBot" });
+    }
+
+    const token = crypto.randomUUID();
+    await lostJoin(h, "ben-tab", "Ben", token);
+    expect(h.stored().game.players).toHaveLength(MAX_PLAYERS);
+
+    const retried = await h.join("ben-tab-2", "Ben", token);
+
+    expect(h.stored().game.players).toHaveLength(MAX_PLAYERS);
+    expect(player(h, retried.playerId)).toMatchObject({
+      connected: true,
+      name: "Ben",
+    });
+    expect(h.stored().game.hostId).toBe(host.playerId);
+  });
+});
+
 describe("a failed step", () => {
   it("does not admit a failed join or lose the next broadcast after a failed save", async () => {
     const h = await harness();
     await h.join("host", "Host");
     h.connect("visitor");
-    const joinRequest = { name: "Visitor", token: null, type: "join" } as const;
+
+    const joinRequest = {
+      name: "Visitor",
+      token: crypto.randomUUID(),
+      type: "join",
+    } as const;
 
     h.store.fail("save");
     expect(
@@ -2395,7 +2541,11 @@ describe("a failed step", () => {
     h.connect("visitor");
     h.socket("visitor").failAttach = true;
 
-    await h.send("visitor", { name: "Visitor", token: null, type: "join" });
+    await h.send("visitor", {
+      name: "Visitor",
+      token: crypto.randomUUID(),
+      type: "join",
+    });
 
     expect(closesOf(h.socket("visitor"))).toStrictEqual([1011]);
     expect(latestState(h, "host").room.players).toMatchObject([
@@ -2413,7 +2563,11 @@ describe("a failed step", () => {
       h.net.vanish("visitor");
     });
 
-    await h.send("visitor", { name: "Visitor", token: null, type: "join" });
+    await h.send("visitor", {
+      name: "Visitor",
+      token: crypto.randomUUID(),
+      type: "join",
+    });
 
     expect(latestState(h, "host").room.players).toMatchObject([
       { connected: true, name: "Host" },

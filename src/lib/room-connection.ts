@@ -73,8 +73,14 @@ export const createRoomConnection = (code: string, reload: () => void) => {
   const tokenStorage = fresh ? tabStorage : profileStorage;
 
   const roomTokenKey = tokenKey(code);
-  const savedToken = tokenStorage.getItem(roomTokenKey);
-  let token = savedToken === "" ? null : savedToken;
+
+  const readToken = () => {
+    const saved = tokenStorage.getItem(roomTokenKey);
+
+    return saved !== null && REJOIN_TOKEN_PATTERN.test(saved) ? saved : null;
+  };
+
+  let token = readToken();
 
   const [watchPreference, setWatchPreference] = makePersisted(
     createSignal(false, { ownedWrite: true }),
@@ -139,17 +145,36 @@ export const createRoomConnection = (code: string, reload: () => void) => {
       },
     },
     token: {
-      get: () => token,
-      set: (next) => {
-        token = next;
+      // WARNING: Recheck storage before minting a token, or this tab can overwrite another tab’s seat.
+      claim: (candidate) => {
+        const saved = readToken();
 
-        if (next === null) {
-          forgetRoom(tokenStorage, code);
-        } else {
-          tokenStorage.setItem(roomTokenKey, next);
+        if (saved !== null) {
+          token = saved;
           rememberRoom(tokenStorage, code, Date.now());
+
+          return saved;
         }
+
+        tokenStorage.setItem(roomTokenKey, candidate);
+
+        if (readToken() !== candidate) {
+          return null;
+        }
+
+        token = candidate;
+        rememberRoom(tokenStorage, code, Date.now());
+
+        return candidate;
       },
+      clear: () => {
+        if (token !== null && token === readToken()) {
+          forgetRoom(tokenStorage, code);
+        }
+
+        token = null;
+      },
+      get: () => (token ??= readToken()),
     },
   });
 

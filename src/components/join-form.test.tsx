@@ -307,7 +307,7 @@ describe("<JoinForm />", () => {
     const join = {
       avatar: 1,
       name: onJoin.mock.calls[0]?.[0],
-      token: null,
+      token: crypto.randomUUID(),
       type: "join",
     };
 

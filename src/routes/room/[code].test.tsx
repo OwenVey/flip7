@@ -225,7 +225,6 @@ describe(RoomPage, () => {
       receive(socket, {
         playerId: "a",
         receipts: [],
-        token: "test-token",
         type: "welcome",
       });
       receive(socket, toStateMessage(roomCode, gameAtFirstTurn()));
@@ -366,8 +365,33 @@ describe(RoomPage, () => {
     expect(update.reload).toHaveBeenCalledOnce();
   });
 
+  const openJoinPreview = async (game = createGame()) => {
+    renderRoom(memoryHistory(`/room/${roomCode}`));
+    await advanceTime(0);
+    const socket = TestSocket.current;
+
+    if (socket === undefined) {
+      throw new Error("Expected the room to connect");
+    }
+
+    socket.dispatchEvent(new Event("open"));
+    receive(socket, toRoomPreview(roomCode, game, 0));
+    flush();
+
+    return { game, socket };
+  };
+
+  it("ignores a corrupt saved token and asks for a name", async () => {
+    stubRoomBrowser();
+    localStorage.setItem(tokenKey(roomCode), "not-a-token");
+    const { socket } = await openJoinPreview();
+
+    expect(socket.sent).toStrictEqual([]);
+    expect(screen.getByRole("button", { name: "Join room" })).toBeVisible();
+  });
+
   it.each([tokenKey(roomCode), "flip7:recent", `flip7:watch:${roomCode}`])(
-    "finishes joining and reconnects when writing %s fails",
+    "handles a write failure for %s and reconnects after joining",
     async (blockedKey) => {
       stubRoomBrowser();
       localStorage.setItem(NAME_KEY, "Ada");
@@ -390,38 +414,43 @@ describe(RoomPage, () => {
         }
       );
 
-      renderRoom(memoryHistory(`/room/${roomCode}`));
-      await advanceTime(0);
-      const socket = TestSocket.current;
+      const { game, socket } = await openJoinPreview();
 
-      if (socket === undefined) {
-        throw new Error("Expected the room to connect");
-      }
-
-      socket.dispatchEvent(new Event("open"));
-      const game = createGame();
-      receive(socket, toRoomPreview(roomCode, game, 0));
-      flush();
-
+      refuseWrites = true;
       screen.getByRole("button", { name: "Join room" }).click();
       flush();
-      expect(screen.getByRole("button", { name: "Joining…" })).toBeDisabled();
+
+      const tokenWriteBlocked = blockedKey === tokenKey(roomCode);
+      expect(socket.sent).toHaveLength(tokenWriteBlocked ? 0 : 1);
+      expect(
+        screen.queryByText(
+          "Allow this browser to save site data before joining."
+        ) !== null
+      ).toBe(tokenWriteBlocked);
+
+      if (tokenWriteBlocked) {
+        refuseWrites = false;
+        screen.getByRole("button", { name: "Join room" }).click();
+        flush();
+      }
+
+      const joined = parseClientMessage(socket.sent.at(-1) ?? "");
+
+      if (joined?.type !== "join") {
+        throw new Error("Expected a join");
+      }
 
       addPlayer(game, "ada", "Ada", 1);
       addPlayer(game, "ben", "Ben", 2);
-      refuseWrites = true;
       receive(socket, {
         playerId: "ada",
         receipts: [],
-        token: "test-token",
         type: "welcome",
       });
       receive(socket, toStateMessage(roomCode, game));
       await advanceTime(0);
       expect(screen.getByRole("button", { name: "Start game" })).toBeVisible();
-      expect(localStorage.getItem(tokenKey(roomCode))).toBe(
-        blockedKey === tokenKey(roomCode) ? null : "test-token"
-      );
+      expect(localStorage.getItem(tokenKey(roomCode))).toBe(joined.token);
 
       socket.close();
       socket.dispatchEvent(new CloseEvent("close", { code: 1006 }));
@@ -435,11 +464,45 @@ describe(RoomPage, () => {
       reconnected.dispatchEvent(new Event("open"));
       expect(parseClientMessage(reconnected.sent.at(-1) ?? "")).toStrictEqual({
         name: "",
-        token: "test-token",
+        token: joined.token,
         type: "join",
       });
     }
   );
+
+  it("reuses a token saved by another tab and preserves a newer token on rejection", async () => {
+    stubRoomBrowser();
+    localStorage.setItem(NAME_KEY, "Ada");
+    const { socket } = await openJoinPreview();
+
+    const token = crypto.randomUUID();
+    localStorage.setItem(tokenKey(roomCode), token);
+    screen.getByRole("button", { name: "Join room" }).click();
+    flush();
+    expect(parseClientMessage(socket.sent.at(-1) ?? "")).toMatchObject({
+      token,
+      type: "join",
+    });
+    expect(localStorage.getItem(tokenKey(roomCode))).toBe(token);
+
+    const newerToken = crypto.randomUUID();
+    localStorage.setItem(tokenKey(roomCode), newerToken);
+    receive(socket, { message: "This room is locked.", type: "error" });
+    flush();
+
+    expect(localStorage.getItem(tokenKey(roomCode))).toBe(newerToken);
+
+    screen.getByRole("button", { name: "Join room" }).click();
+    flush();
+
+    expect(parseClientMessage(socket.sent.at(-1) ?? "")).toMatchObject({
+      token: newerToken,
+      type: "join",
+    });
+    expect(
+      screen.queryByText("Allow this browser to save site data before joining.")
+    ).toBeNull();
+  });
 
   it("keeps the room title and favicon in sync as the move alert blinks", async () => {
     stubRoomBrowser();
@@ -492,7 +555,6 @@ describe(RoomPage, () => {
     receive(socket, {
       playerId,
       receipts: [],
-      token: "test-token",
       type: "welcome",
     });
     receive(socket, toStateMessage(roomCode, game));
@@ -538,7 +600,6 @@ describe(RoomPage, () => {
     receive(socket, {
       playerId: "ada",
       receipts: [],
-      token: "test-token",
       type: "welcome",
     });
     receive(socket, toStateMessage(roomCode, game));
@@ -590,7 +651,6 @@ describe(RoomPage, () => {
     receive(socket, {
       playerId: "b",
       receipts: [],
-      token: "test-token",
       type: "welcome",
     });
     receive(socket, toStateMessage(roomCode, game));

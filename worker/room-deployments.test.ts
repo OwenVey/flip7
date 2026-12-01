@@ -147,7 +147,6 @@ describe("Room deployment preservation", () => {
     expect(welcome).toMatchObject({
       playerId: FIXTURE_ANA_ID,
       receipts: [FIXTURE_ANA_RECEIPT],
-      token: FIXTURE_ANA_TOKEN,
       type: "welcome",
     });
     expect(state?.room).toMatchObject({

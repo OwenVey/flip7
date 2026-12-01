@@ -64,7 +64,11 @@ describe("Room steps that overlap in storage", () => {
         await h.send("ana-tab", { requestId: requestId(1), type: "addBot" });
       },
       async () => {
-        await h.send("ben-tab", { name: "Ben", token: null, type: "join" });
+        await h.send("ben-tab", {
+          name: "Ben",
+          token: crypto.randomUUID(),
+          type: "join",
+        });
       }
     );
 
@@ -81,7 +85,11 @@ describe("Room steps that overlap in storage", () => {
     h.connect("ana-tab");
 
     const join = async () => {
-      await h.send("ana-tab", { name: "Ana", token: null, type: "join" });
+      await h.send("ana-tab", {
+        name: "Ana",
+        token: crypto.randomUUID(),
+        type: "join",
+      });
     };
 
     await h.overlap(join, join);
