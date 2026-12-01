@@ -146,7 +146,7 @@ describe(createMoveAlert, () => {
     tick();
 
     expect(alert.title()).toBe(ROOM_TITLE);
-    expect(icon()).toBe(siteIcon);
+    expect(iconHref()).toBe(siteIcon);
     alert.dispose();
   });
 
@@ -203,7 +203,7 @@ describe(createMoveAlert, () => {
     alert.setHidden(true);
     tick();
     alert.setAlerting(false);
-    expect([alert.title(), icon()]).toStrictEqual([ROOM_TITLE, siteIcon]);
+    expect([alert.title(), iconHref()]).toStrictEqual([ROOM_TITLE, siteIcon]);
 
     alert.setAlerting(true);
     expect([alert.title(), icon()]).toStrictEqual([ALERT_TITLE, "dot"]);
@@ -217,7 +217,7 @@ describe(createMoveAlert, () => {
     alert.dispose();
 
     expect(vi.getTimerCount()).toBe(0);
-    expect(icon()).toBe(siteIcon);
+    expect(iconHref()).toBe(siteIcon);
   });
 
   it("badges the installed app's icon only while the move waits in a hidden app", async () => {

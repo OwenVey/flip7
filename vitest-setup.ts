@@ -26,6 +26,8 @@ if (typeof document !== "undefined") {
   });
   HTMLElement.prototype.showPopover = vi.fn<() => void>();
   HTMLElement.prototype.hidePopover = vi.fn<() => void>();
+  // oxlint-disable-next-line landmines-testing/no-test-doubles -- jsdom does not implement scrolling.
+  window.scrollTo = vi.fn<() => void>();
   Element.prototype.getAnimations = () => [];
   Element.prototype.scrollIntoView = vi.fn<() => void>();
   Object.defineProperty(Element.prototype, "scrollTo", {
