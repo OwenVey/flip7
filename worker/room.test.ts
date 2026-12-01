@@ -13,6 +13,7 @@ import {
 } from "../src/game/protocol";
 import type { ServerMessage } from "../src/game/protocol";
 import type { Admission } from "../src/game/stored-room";
+import { withServerConnectionId } from "./connection-id";
 import { fakeStorage } from "./fake-room-storage";
 import { GameRoom } from "./room";
 import type { RoomStorage } from "./room-store";
@@ -170,8 +171,9 @@ const harness = async () => {
       protocol === null ? "" : `?${PROTOCOL_QUERY_PARAM}=${protocol}`;
 
     await room.onConnect(asConnection(ws), {
-      request: new Request(
-        `https://flip7.test/parties/game-room/ABCDE${query}`
+      request: withServerConnectionId(
+        new Request(`https://flip7.test/parties/game-room/ABCDE${query}`),
+        id
       ),
     });
 
