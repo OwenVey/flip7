@@ -71,18 +71,30 @@ export const groupLog = (entries: LogEntry[]) => {
 /** Names an icon; the Chat & Log maps each one to its component. */
 export type EventIconKey =
   | "arrow-right"
+  | "circle-off"
   | "circle-x"
   | "coins"
+  | "crown"
+  | "eye"
+  | "flag"
   | "flame"
+  | "gauge"
   | "heart"
+  | "heart-off"
+  | "layers"
   | "lock"
   | "lock-open"
+  | "log-out"
   | "playing-cards"
   | "playing-cards-fan"
   | "shuffle"
   | "snowflake"
+  | "target"
+  | "trash"
   | "trophy"
-  | "user-plus";
+  | "user-plus"
+  | "user-x"
+  | "wifi-off";
 
 /** Words, or a player named by them, as an event's copy shows them. */
 export type NamePart = { text: string } | { player: LogPlayer };
@@ -260,14 +272,16 @@ const movedForOfflineCopy = (
     return happened(
       event.move === "hit"
         ? phrase`${player} is offline and has no cards, so the game hit for them.`
-        : phrase`${player} is offline, so the game played their card.`
+        : phrase`${player} is offline, so the game played their card.`,
+      "wifi-off"
     );
   }
 
   return happened(
     event.move === "hit"
       ? phrase`${by.host} hit for ${player}, who is offline.`
-      : phrase`${by.host} chose for ${player}, who is offline.`
+      : phrase`${by.host} chose for ${player}, who is offline.`,
+    "wifi-off"
   );
 };
 
@@ -289,7 +303,8 @@ const heldActionsDiscardedCopy = (cards: HeldActionKind[]) => {
   const verb = cards.length === 1 ? "was" : "were";
 
   return happened(
-    phrase`${names} set aside during the Flip Three ${verb} discarded.`
+    phrase`${names} set aside during the Flip Three ${verb} discarded.`,
+    "trash"
   );
 };
 
@@ -319,26 +334,30 @@ export const eventCopy = (entry: EventEntry, hasRoundHeading: boolean) => {
     }
 
     case "evicted": {
-      const how = {
-        kicked: " was removed by the host.",
-        left: " left.",
-        leftToWatch: " left to watch.",
-      }[event.how];
+      const [how, icon] = (
+        {
+          kicked: [" was removed by the host.", "user-x"],
+          left: [" left.", "log-out"],
+          leftToWatch: [" left to watch.", "eye"],
+        } as const
+      )[event.how];
 
-      return happened(phrase`${event.player}${how}`);
+      return happened(phrase`${event.player}${how}`, icon);
     }
 
     case "hostChanged": {
       return happened(
         event.how === "given"
           ? phrase`${event.by} made ${event.player} the host.`
-          : phrase`${event.player} is now the host.`
+          : phrase`${event.player} is now the host.`,
+        "crown"
       );
     }
 
     case "targetScoreSet": {
       return happened(
-        phrase`The host set the winning score to ${event.targetScore}.`
+        phrase`The host set the winning score to ${event.targetScore}.`,
+        "target"
       );
     }
 
@@ -346,7 +365,8 @@ export const eventCopy = (entry: EventEntry, hasRoundHeading: boolean) => {
       return happened(
         event.botSpeed === "fast"
           ? phrase`The host sped up the bots.`
-          : phrase`The host set the bots back to normal speed.`
+          : phrase`The host set the bots back to normal speed.`,
+        "gauge"
       );
     }
 
@@ -357,15 +377,21 @@ export const eventCopy = (entry: EventEntry, hasRoundHeading: boolean) => {
     }
 
     case "gameAbandoned": {
-      return happened(phrase`Not enough players left, so the game ended.`);
+      return happened(
+        phrase`Not enough players left, so the game ended.`,
+        "circle-off"
+      );
     }
 
     case "roundStarted": {
       const dealer = someone(event.dealer);
 
-      return hasRoundHeading
-        ? announced(phrase`${dealer} deals.`, "playing-cards")
-        : announced(phrase`Round ${entry.round} begins. ${dealer} deals.`);
+      return announced(
+        hasRoundHeading
+          ? phrase`${dealer} deals.`
+          : phrase`Round ${entry.round} begins. ${dealer} deals.`,
+        "playing-cards"
+      );
     }
 
     case "deckReshuffled": {
@@ -373,7 +399,7 @@ export const eventCopy = (entry: EventEntry, hasRoundHeading: boolean) => {
     }
 
     case "outOfCards": {
-      return announced(phrase`Deck empty · round ended.`);
+      return announced(phrase`Deck empty · round ended.`, "layers");
     }
 
     case "stayed": {
@@ -412,7 +438,8 @@ export const eventCopy = (entry: EventEntry, hasRoundHeading: boolean) => {
 
     case "secondChanceDiscarded": {
       return happened(
-        phrase`${event.player} discarded an extra Second Chance.`
+        phrase`${event.player} discarded an extra Second Chance.`,
+        "heart-off"
       );
     }
 
@@ -450,7 +477,8 @@ export const eventCopy = (entry: EventEntry, hasRoundHeading: boolean) => {
 
     case "actionDiscarded": {
       return happened(
-        phrase`${CARD_NAMES[event.card]} for ${event.target ?? "a player who left"} was discarded, since they're out of the round.`
+        phrase`${CARD_NAMES[event.card]} for ${event.target ?? "a player who left"} was discarded, since they're out of the round.`,
+        "trash"
       );
     }
 
@@ -458,7 +486,8 @@ export const eventCopy = (entry: EventEntry, hasRoundHeading: boolean) => {
       return announced(
         event.tiedAt === null
           ? phrase`Round ${entry.round} is over.`
-          : phrase`Round ${entry.round} is over. Tied at ${event.tiedAt}, so play continues.`
+          : phrase`Round ${entry.round} is over. Tied at ${event.tiedAt}, so play continues.`,
+        "flag"
       );
     }
 

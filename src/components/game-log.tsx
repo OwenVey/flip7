@@ -1,19 +1,31 @@
 import ArrowDown from "@lucide/solid/icons/arrow-down";
 import ArrowRight from "@lucide/solid/icons/arrow-right";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
+import CircleOff from "@lucide/solid/icons/circle-off";
 import CircleX from "@lucide/solid/icons/circle-x";
 import Coins from "@lucide/solid/icons/coins";
+import Crown from "@lucide/solid/icons/crown";
+import Eye from "@lucide/solid/icons/eye";
+import Flag from "@lucide/solid/icons/flag";
 import Flame from "@lucide/solid/icons/flame";
+import Gauge from "@lucide/solid/icons/gauge";
 import Heart from "@lucide/solid/icons/heart";
+import HeartOff from "@lucide/solid/icons/heart-off";
+import Layers from "@lucide/solid/icons/layers";
 import Lock from "@lucide/solid/icons/lock";
 import LockOpen from "@lucide/solid/icons/lock-open";
+import LogOut from "@lucide/solid/icons/log-out";
 import PlayingCards from "@lucide/solid/icons/playing-cards";
 import PlayingCardsFan from "@lucide/solid/icons/playing-cards-fan";
 import Send from "@lucide/solid/icons/send";
 import Shuffle from "@lucide/solid/icons/shuffle";
 import Snowflake from "@lucide/solid/icons/snowflake";
+import Target from "@lucide/solid/icons/target";
+import Trash from "@lucide/solid/icons/trash";
 import Trophy from "@lucide/solid/icons/trophy";
 import UserPlus from "@lucide/solid/icons/user-plus";
+import UserX from "@lucide/solid/icons/user-x";
+import WifiOff from "@lucide/solid/icons/wifi-off";
 import { dynamic } from "@solidjs/web";
 import { Button } from "@ui-sdk/solid/button";
 import {
@@ -99,16 +111,28 @@ const eventIcons = {
   "arrow-right": ArrowRight,
   "circle-x": CircleX,
   coins: Coins,
+  eye: Eye,
   flame: Flame,
   heart: Heart,
   lock: Lock,
   "lock-open": LockOpen,
+  "log-out": LogOut,
   "playing-cards": PlayingCards,
   "playing-cards-fan": PlayingCardsFan,
   shuffle: Shuffle,
   snowflake: Snowflake,
   trophy: Trophy,
   "user-plus": UserPlus,
+  "user-x": UserX,
+  "circle-off": CircleOff,
+  crown: Crown,
+  flag: Flag,
+  gauge: Gauge,
+  "heart-off": HeartOff,
+  layers: Layers,
+  target: Target,
+  trash: Trash,
+  "wifi-off": WifiOff,
 } satisfies Record<EventIconKey, typeof Flame>;
 
 const LogTime = (props: { at: number; now: number }) => {

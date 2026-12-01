@@ -162,7 +162,7 @@ describe(eventCopy, () => {
     [
       "an extra Second Chance",
       { player: ada, type: "secondChanceDiscarded" },
-      happening("[Ada] discarded an extra Second Chance."),
+      happening("[Ada] discarded an extra Second Chance.", "heart-off"),
     ],
     [
       "a held card assigned to yourself",
@@ -178,26 +178,32 @@ describe(eventCopy, () => {
       "held cards discarded",
       { cards: ["freeze", "flipThree"], type: "heldActionsDiscarded" },
       happening(
-        "Freeze and Flip Three set aside during the Flip Three were discarded."
+        "Freeze and Flip Three set aside during the Flip Three were discarded.",
+        "trash"
       ),
     ],
     [
       "a held card discarded",
       { cards: ["freeze"], type: "heldActionsDiscarded" },
-      happening("Freeze set aside during the Flip Three was discarded."),
+      happening(
+        "Freeze set aside during the Flip Three was discarded.",
+        "trash"
+      ),
     ],
     [
       "a card for a player who left",
       { card: "freeze", target: null, type: "actionDiscarded" },
       happening(
-        "Freeze for a player who left was discarded, since they're out of the round."
+        "Freeze for a player who left was discarded, since they're out of the round.",
+        "trash"
       ),
     ],
     [
       "a card for a player out of the round",
       { card: "flipThree", target: bo, type: "actionDiscarded" },
       happening(
-        "Flip Three for [Bo] was discarded, since they're out of the round."
+        "Flip Three for [Bo] was discarded, since they're out of the round.",
+        "trash"
       ),
     ],
     [
@@ -208,7 +214,10 @@ describe(eventCopy, () => {
         player: ada,
         type: "movedForOffline",
       },
-      happening("[Ada] is offline and has no cards, so the game hit for them."),
+      happening(
+        "[Ada] is offline and has no cards, so the game hit for them.",
+        "wifi-off"
+      ),
     ],
     [
       "the game playing an offline player's card",
@@ -218,7 +227,7 @@ describe(eventCopy, () => {
         player: ada,
         type: "movedForOffline",
       },
-      happening("[Ada] is offline, so the game played their card."),
+      happening("[Ada] is offline, so the game played their card.", "wifi-off"),
     ],
     [
       "the host hitting for an offline player",
@@ -228,7 +237,7 @@ describe(eventCopy, () => {
         player: bo,
         type: "movedForOffline",
       },
-      happening("[Ada] hit for [Bo], who is offline."),
+      happening("[Ada] hit for [Bo], who is offline.", "wifi-off"),
     ],
     [
       "the host choosing for an offline player",
@@ -238,7 +247,7 @@ describe(eventCopy, () => {
         player: bo,
         type: "movedForOffline",
       },
-      happening("[Ada] chose for [Bo], who is offline."),
+      happening("[Ada] chose for [Bo], who is offline.", "wifi-off"),
     ],
     [
       "a join",
@@ -258,42 +267,42 @@ describe(eventCopy, () => {
     [
       "a kick",
       { how: "kicked", player: bo, type: "evicted" },
-      happening("[Bo] was removed by the host."),
+      happening("[Bo] was removed by the host.", "user-x"),
     ],
     [
       "a leave",
       { how: "left", player: bo, type: "evicted" },
-      happening("[Bo] left."),
+      happening("[Bo] left.", "log-out"),
     ],
     [
       "leaving to watch",
       { how: "leftToWatch", player: bo, type: "evicted" },
-      happening("[Bo] left to watch."),
+      happening("[Bo] left to watch.", "eye"),
     ],
     [
       "a new host after the host went offline",
       { how: "auto", player: bo, type: "hostChanged" },
-      happening("[Bo] is now the host."),
+      happening("[Bo] is now the host.", "crown"),
     ],
     [
       "a new host the host chose",
       { by: ada, how: "given", player: bo, type: "hostChanged" },
-      happening("[Ada] made [Bo] the host."),
+      happening("[Ada] made [Bo] the host.", "crown"),
     ],
     [
       "a winning score",
       { targetScore: 300, type: "targetScoreSet" },
-      happening("The host set the winning score to 300."),
+      happening("The host set the winning score to 300.", "target"),
     ],
     [
       "fast bots",
       { botSpeed: "fast", type: "botSpeedSet" },
-      happening("The host sped up the bots."),
+      happening("The host sped up the bots.", "gauge"),
     ],
     [
       "normal bots",
       { botSpeed: "normal", type: "botSpeedSet" },
-      happening("The host set the bots back to normal speed."),
+      happening("The host set the bots back to normal speed.", "gauge"),
     ],
     [
       "a lock",
@@ -308,7 +317,7 @@ describe(eventCopy, () => {
     [
       "a game without enough players",
       { type: "gameAbandoned" },
-      happening("Not enough players left, so the game ended."),
+      happening("Not enough players left, so the game ended.", "circle-off"),
     ],
     [
       "a reshuffle",
@@ -318,17 +327,17 @@ describe(eventCopy, () => {
     [
       "an empty deck",
       { type: "outOfCards" },
-      announcement("Deck empty · round ended."),
+      announcement("Deck empty · round ended.", "layers"),
     ],
     [
       "a round's end",
       { scores: [], tiedAt: null, type: "roundOver" },
-      announcement("Round 1 is over."),
+      announcement("Round 1 is over.", "flag"),
     ],
     [
       "a tie at the winning score",
       { scores: [], tiedAt: 210, type: "roundOver" },
-      announcement("Round 1 is over. Tied at 210, so play continues."),
+      announcement("Round 1 is over. Tied at 210, so play continues.", "flag"),
     ],
     [
       "a win",
@@ -355,7 +364,7 @@ describe(eventCopy, () => {
       announcement("[Bo] deals.", "playing-cards")
     );
     expect(read(eventCopy(entry, false))).toStrictEqual(
-      announcement("Round 2 begins. [Bo] deals.")
+      announcement("Round 2 begins. [Bo] deals.", "playing-cards")
     );
     expect(
       read(
