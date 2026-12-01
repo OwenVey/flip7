@@ -10,9 +10,16 @@ const memoryStore = () => {
   let alarm: number | null = null;
   let failure: "save" | "clear" | null = null;
   let saveHook: (() => void) | null = null;
+  let held: ((released: boolean) => void)[] | null = null;
 
   const write = async (kind: "save" | "clear", run: () => void) => {
     await Promise.resolve();
+
+    if (held) {
+      const { promise, resolve } = Promise.withResolvers<boolean>();
+      held.push(resolve);
+      await promise;
+    }
 
     if (kind === "save" && saveHook) {
       const hook = saveHook;
@@ -59,6 +66,18 @@ const memoryStore = () => {
     },
     fail: (kind: "save" | "clear") => {
       failure = kind;
+    },
+    holdWrites: () => {
+      held = [];
+    },
+    heldWrites: () => held?.length ?? 0,
+    releaseWrites: () => {
+      const waiting = held ?? [];
+      held = null;
+
+      for (const resume of waiting) {
+        resume(true);
+      }
     },
     onNextSave: (run: () => void) => {
       saveHook = run;
