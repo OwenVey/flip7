@@ -1,101 +1,34 @@
-import { setTimeout as nextTask } from "node:timers/promises";
-
 import { describe, expect, it } from "vitest";
 
-import { closesOf, framesOf, memoryRoom } from "../test/room-adapters";
-import type { ClientMessage } from "./client-message";
+import { framesOf } from "../test/room-adapters";
+import { harness } from "../test/room-harness";
 import { isChat } from "./game-log";
-import { PROTOCOL_VERSION } from "./protocol";
-import type { ServerMessage } from "./protocol";
-import type { RoomDeps } from "./room";
-
-const START = 1_000_000;
 
 const requestId = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-const idle = async () => {
-  await nextTask(0);
-};
-
-const overlapping = async ({ create = true } = {}) => {
-  let ids = 0;
-  const reports: string[] = [];
-
-  const deps: RoomDeps = {
-    newId: () => {
-      ids += 1;
-
-      return `id-${ids}`;
-    },
-    now: () => START,
-    random: () => 0.5,
-    report: (event) => {
-      reports.push(event);
-    },
-  };
-
-  const { net, room, store } = memoryRoom(deps);
-  await room().load();
-
-  if (create) {
-    await room().create("ABCDE");
-  }
-
-  const connect = (id: string) => {
-    const socket = net.open(id);
-    room().connect(id, PROTOCOL_VERSION);
-
-    return socket;
-  };
-
-  const send = async (id: string, message: ClientMessage) => {
-    await room().receive(id, JSON.stringify(message));
-  };
-
-  const join = async (id: string, name: string) => {
-    connect(id);
-    await send(id, { name, token: null, type: "join" });
-
-    const welcome = framesOf(net.socket(id)).find(
-      (message): message is Extract<ServerMessage, { type: "welcome" }> =>
-        message.type === "welcome"
-    );
-
-    if (!welcome) {
-      throw new Error(`Expected ${id} to be welcomed`);
-    }
-
-    return welcome;
-  };
+const overlapping = async (options?: { create?: boolean }) => {
+  const room = await harness(options);
 
   const overlap = async <A, B>(
     first: () => Promise<A>,
     second: () => Promise<B>
   ) => {
-    store.holdWrites();
+    const write = room.store.holdWrites();
+    let secondResult: Promise<B>;
     const a = first();
-    await idle();
-    expect(store.heldWrites()).toBe(1);
 
-    const b = second();
-    await idle();
-    store.releaseWrites();
-
-    return await Promise.allSettled([a, b]);
-  };
-
-  const stored = () => {
-    const record = store.record();
-
-    if (!record) {
-      throw new Error("Expected a saved Room");
+    try {
+      await Promise.race([write.started, Promise.allSettled([a])]);
+      secondResult = second();
+    } finally {
+      write.release();
     }
 
-    return record;
+    return await Promise.allSettled([a, secondResult]);
   };
 
-  return { connect, join, net, overlap, reports, room, send, store, stored };
+  return { ...room, overlap };
 };
 
 describe("Room steps that overlap in storage", () => {
@@ -215,30 +148,19 @@ describe("Room steps that overlap in storage", () => {
     ).toStrictEqual(["state", "state"]);
   });
 
-  it("runs the next step after an overlapping step fails to save", async () => {
-    const h = await overlapping();
-    await h.join("ana-tab", "Ana");
+  it("runs the next create after the first create rejects", async () => {
+    const h = await overlapping({ create: false });
     h.store.fail("save");
 
-    await h.overlap(
-      async () => {
-        await h.send("ana-tab", {
-          requestId: requestId(1),
-          type: "addBot",
-        });
-      },
-      async () => {
-        await h.send("ana-tab", { text: "after", type: "chat" });
-      }
+    const results = await h.overlap(
+      async () => await h.room().create("ABCDE"),
+      async () => await h.room().create("FGHIJ")
     );
 
-    const { game } = h.stored();
-
-    expect(h.reports).toStrictEqual(["room_message_failed"]);
-    expect(game.players.map(({ bot }) => bot)).toStrictEqual([false]);
-    expect(game.log.filter(isChat).map(({ text }) => text)).toStrictEqual([
-      "after",
+    expect(results).toStrictEqual([
+      { reason: h.store.storageFailure, status: "rejected" },
+      { status: "fulfilled", value: true },
     ]);
-    expect(closesOf(h.net.socket("ana-tab"))).toStrictEqual([]);
+    expect(h.stored().code).toBe("FGHIJ");
   });
 });

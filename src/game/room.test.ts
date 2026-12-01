@@ -1,15 +1,17 @@
 /* oxlint-disable eslint/no-await-in-loop -- Messages reach the Room one at a time, in order. */
 import { describe, expect, it } from "vitest";
 
-import {
-  closesOf,
-  framesOf,
-  isMessage,
-  memoryRoom,
-} from "../test/room-adapters";
+import { closesOf, framesOf, isMessage } from "../test/room-adapters";
 import type { Delivery } from "../test/room-adapters";
+import {
+  harness,
+  messagesIn,
+  random,
+  START,
+  welcomeIn,
+} from "../test/room-harness";
+import type { Harness, Traffic } from "../test/room-harness";
 import type { Card } from "./cards";
-import type { ClientMessage } from "./client-message";
 import {
   chat,
   DEAL_HISTORY_LIMIT,
@@ -24,172 +26,20 @@ import { MAX_SPECTATORS } from "./moves";
 import {
   HEARTBEAT_STALE_MS,
   NO_LISTS,
-  PROTOCOL_VERSION,
   receiveState,
   ROOM_MISSING_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
   TYPING_RELAY_MS,
 } from "./protocol";
-import type { ServerMessage, StateMessage } from "./protocol";
-import type { RoomDeps } from "./room";
+import type { StateMessage } from "./protocol";
 import { REQUEST_LIMIT_WINDOW_MS } from "./room-request-limits";
-import type { StoredRoom } from "./stored-room";
 import { ABSENT_GRACE_MS, HOST_GRACE_MS, IDLE_EXPIRY_MS } from "./timers";
-
-const START = 1_000_000;
-const random = () => 0.5;
 
 const num = (id: number, value: number) =>
   ({ id, kind: "number", value }) satisfies Card;
 
 const requestId = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-
-type Traffic = Record<string, Delivery[]>;
-
-const harness = async ({ create = true } = {}) => {
-  let clock = START;
-  let ids = 0;
-  const reports: string[] = [];
-
-  const deps: RoomDeps = {
-    newId: () => {
-      ids += 1;
-
-      return `id-${ids}`;
-    },
-    now: () => clock,
-    random,
-    report: (event) => {
-      reports.push(event);
-    },
-  };
-
-  const { net, restart: restartRoom, room, store } = memoryRoom(deps);
-  await room().load();
-
-  if (create) {
-    await room().create("ABCDE");
-  }
-
-  const traffic = async (run: () => Promise<void> | void) => {
-    const before = new Map(
-      net.all().map((socket) => [socket.id, socket.deliveries.length])
-    );
-
-    await run();
-
-    const seen: Traffic = {};
-
-    for (const socket of net.all()) {
-      const fresh = socket.deliveries.slice(before.get(socket.id) ?? 0);
-
-      if (fresh.length > 0) {
-        seen[socket.id] = fresh;
-      }
-    }
-
-    return seen;
-  };
-
-  const connect = (id: string) => {
-    const socket = net.open(id);
-    room().connect(id, PROTOCOL_VERSION);
-
-    return socket;
-  };
-
-  const send = async (id: string, message: ClientMessage) =>
-    await traffic(async () => {
-      await room().receive(id, JSON.stringify(message));
-    });
-
-  const join = async (
-    id: string,
-    name: string,
-    token: string | null = null,
-    avatar?: number
-  ) => {
-    if (!net.all().some((socket) => socket.id === id)) {
-      connect(id);
-    }
-
-    const seen = await send(id, { avatar, name, token, type: "join" });
-
-    return welcomeIn(seen[id] ?? []);
-  };
-
-  const restart = async () =>
-    await traffic(async () => {
-      await restartRoom();
-    });
-
-  const stored = () => {
-    const record = store.record();
-
-    if (!record) {
-      throw new Error("Expected a saved Room");
-    }
-
-    return record;
-  };
-
-  return {
-    admission: (id: string) => net.socket(id).attachment,
-    advance: (ms: number) => {
-      clock += ms;
-    },
-    alarm: async () =>
-      await traffic(async () => {
-        await room().alarm();
-      }),
-    closed: async (id: string) => {
-      net.drop(id);
-
-      return await traffic(async () => {
-        await room().closed(id);
-      });
-    },
-    connect,
-    edit: async (change: (saved: StoredRoom) => void) => {
-      store.edit(change);
-
-      return await restart();
-    },
-    exists: () => room().exists(),
-    join,
-    net,
-    now: () => clock,
-    ping: (id: string) => {
-      net.ping(id, clock);
-    },
-    reports,
-    restart,
-    room,
-    send,
-    socket: (id: string) => net.socket(id),
-    store,
-    stored,
-    traffic,
-  };
-};
-
-type Harness = Awaited<ReturnType<typeof harness>>;
-
-const messagesIn = (deliveries: Delivery[]) => deliveries.filter(isMessage);
-
-const welcomeIn = (deliveries: Delivery[]) => {
-  const welcome = messagesIn(deliveries).find(
-    (message): message is Extract<ServerMessage, { type: "welcome" }> =>
-      message.type === "welcome"
-  );
-
-  if (!welcome) {
-    throw new Error("Expected a welcome");
-  }
-
-  return welcome;
-};
 
 const statesIn = (deliveries: Delivery[]) =>
   messagesIn(deliveries).filter(
