@@ -16,6 +16,7 @@ import type { ApplyUpdate, PwaUpdateBrowser } from "./service-worker-updates";
 type RoomHold = Accessor<boolean>;
 
 interface RoomHoldRegistry {
+  forceReload: () => void;
   register: (hold: RoomHold) => void;
   release: (hold: RoomHold) => void;
 }
@@ -35,6 +36,23 @@ export const holdUpdatesInRoom = (hold: RoomHold) => {
   });
 };
 
+/**
+ * Returns a callback that releases any Room update hold, so a waiting service
+ * worker applies and reloads the page. With no update on the way it reloads
+ * at once, and a second call always reloads.
+ */
+export const useForceReload = () => {
+  const registry = useContext(RoomHolds);
+
+  return () => {
+    if (registry === undefined) {
+      browserUpdates.reload();
+    } else {
+      registry.forceReload();
+    }
+  };
+};
+
 interface WaitingUpdate {
   apply: ApplyUpdate;
 }
@@ -49,21 +67,55 @@ export const PwaUpdates = (
   const [roomHold, setRoomHold] = createSignal<RoomHold>();
   const [waiting, setWaiting] = createSignal<WaitingUpdate>();
   const [activated, setActivated] = createSignal(false);
+  const [forcingReload, setForcingReload] = createSignal(false);
+  let activeHold: RoomHold | undefined;
   let requested: WaitingUpdate | undefined;
   let reloading = false;
 
+  const reload = (browser: PwaUpdateBrowser) => {
+    if (!reloading) {
+      reloading = true;
+      browser.reload();
+    }
+  };
+
   const registry: RoomHoldRegistry = {
+    forceReload: () => {
+      const browser = props.browser ?? browserUpdates;
+
+      if (forcingReload()) {
+        reload(browser);
+
+        return;
+      }
+
+      setForcingReload(true);
+
+      if (!waiting() && !activated()) {
+        void (async () => {
+          if ((await browser.checkForUpdate?.()) !== true) {
+            reload(browser);
+          }
+        })();
+      }
+    },
     register: (hold) => {
+      activeHold = hold;
       setRoomHold(() => hold);
     },
     release: (hold) => {
-      setRoomHold((current) => (current === hold ? undefined : current));
+      if (activeHold === hold) {
+        activeHold = undefined;
+        setRoomHold(undefined);
+        setForcingReload(false);
+      }
     },
   };
 
   createEffect(
     () => {
-      const holdingRoom = Boolean(roomRoute()) && (roomHold()?.() ?? true);
+      const holdingRoom =
+        !forcingReload() && Boolean(roomRoute()) && (roomHold()?.() ?? true);
 
       return {
         activated: activated(),
@@ -78,8 +130,7 @@ export const PwaUpdates = (
       }
 
       if (update.activated) {
-        reloading = true;
-        update.browser.reload();
+        reload(update.browser);
       } else if (update.waiting && update.waiting !== requested) {
         requested = update.waiting;
         void update.waiting.apply();

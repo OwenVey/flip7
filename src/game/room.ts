@@ -1,7 +1,12 @@
 import { parseClientMessage } from "./client-message";
 import type { ClientMessage } from "./client-message";
 import { findPlayer } from "./engine";
-import { ROOM_MISSING_CLOSE_CODE } from "./protocol";
+import {
+  PROTOCOL_VERSION,
+  RELOAD_REQUIRED_CLOSE_CODE,
+  ROOM_MISSING_CLOSE_CODE,
+  ROOM_UPDATING_CLOSE_CODE,
+} from "./protocol";
 import type { PreviewMessage, ServerMessage } from "./protocol";
 import { JOIN_FIRST, planRoom } from "./room-plan";
 import type {
@@ -15,10 +20,16 @@ import { createRoomRequestLimits } from "./room-request-limits";
 import { isSeat, newStoredRoom } from "./stored-room";
 import type { Admission, StoredRoom } from "./stored-room";
 
+/** What `RoomStore.load` found in storage. */
+export type LoadRoomResult =
+  | { kind: "loaded"; room: StoredRoom }
+  | { kind: "missing" }
+  | { kind: "unsupported" };
+
 /** Where the Room keeps its record and alarm between messages. */
 export interface RoomStore {
-  /** The saved Room, or null when there is none. */
-  load: () => Promise<StoredRoom | null>;
+  /** Loads the saved Room, reports missing, or preserves an unsupported format until it expires at `now`. */
+  load: (now: number) => Promise<LoadRoomResult>;
   /** Saves the Room and sets the alarm for `alarmAt`, together. */
   save: (room: StoredRoom, alarmAt: number) => Promise<void>;
   /** Deletes the Room and its alarm. */
@@ -100,6 +111,7 @@ type Plan = (room: ReturnType<typeof planRoom>) => RoomOutcome | RoomPassing;
  */
 export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   let stored: StoredRoom | null = null;
+  let unsupported = false;
   const departures: Admission[] = [];
   const limits = createRoomRequestLimits();
 
@@ -140,9 +152,20 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     }
   };
 
-  const closeAll = () => {
+  const closeAll = (code = ROOM_MISSING_CLOSE_CODE, reason = "Room closed") => {
     for (const { id } of connections.open()) {
-      close(id, ROOM_MISSING_CLOSE_CODE, "Room closed");
+      close(id, code, reason);
+    }
+  };
+
+  const adopt = (loaded: LoadRoomResult) => {
+    stored = loaded.kind === "loaded" ? loaded.room : null;
+    unsupported = loaded.kind === "unsupported";
+
+    if (unsupported) {
+      closeAll(ROOM_UPDATING_CLOSE_CODE, "Room updating");
+    } else if (!stored) {
+      closeAll();
     }
   };
 
@@ -371,8 +394,30 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     }
   };
 
+  const rejectConnect = (protocolVersion: number | null) => {
+    if (unsupported) {
+      return { code: ROOM_UPDATING_CLOSE_CODE, reason: "Room updating" };
+    }
+
+    if (!stored) {
+      return { code: ROOM_MISSING_CLOSE_CODE, reason: "Room closed" };
+    }
+
+    if (protocolVersion !== PROTOCOL_VERSION) {
+      return { code: RELOAD_REQUIRED_CLOSE_CODE, reason: "Reload required" };
+    }
+
+    return null;
+  };
+
   return {
     alarm: async () => {
+      if (unsupported) {
+        adopt(await store.load(deps.now()));
+
+        return;
+      }
+
       await flush();
       await apply((room) => room.alarm());
       await flush();
@@ -383,10 +428,16 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       await flush();
     },
 
-    connect: (id: string) => {
-      if (!stored) {
-        close(id, ROOM_MISSING_CLOSE_CODE, "Room closed");
+    connect: (id: string, protocolVersion: number | null) => {
+      const rejection = rejectConnect(protocolVersion);
 
+      if (rejection) {
+        close(id, rejection.code, rejection.reason);
+
+        return;
+      }
+
+      if (!stored) {
         return;
       }
 
@@ -395,7 +446,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     },
 
     create: async (code: string) => {
-      if (stored) {
+      if (stored || unsupported) {
         return false;
       }
 
@@ -406,24 +457,32 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       return true;
     },
 
+    enforceProtocol: (id: string, protocolVersion: number | null) => {
+      if (stored && protocolVersion !== PROTOCOL_VERSION) {
+        close(id, RELOAD_REQUIRED_CLOSE_CODE, "Reload required");
+      }
+    },
+
     errored: async (id: string) => {
       close(id, CONNECTION_FAILED, "Connection failed");
       await flush();
     },
 
-    exists: () => stored !== null,
+    exists: () => stored !== null || unsupported,
 
     load: async () => {
-      stored = await store.load();
-
-      if (!stored) {
-        closeAll();
-      }
+      adopt(await store.load(deps.now()));
     },
 
     receive,
 
+    rejectConnect,
+
     start: async () => {
+      if (!stored) {
+        return;
+      }
+
       await apply((room) => room.reconcile());
       await flush();
     },

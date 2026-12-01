@@ -4,8 +4,10 @@ import type { ClientMessage, GameCommand } from "../game/client-message";
 import {
   NO_LISTS,
   receiveState,
+  RELOAD_REQUIRED_CLOSE_CODE,
   ROOM_MISSING_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
+  ROOM_UPDATING_CLOSE_CODE,
   TYPING_SEND_MS,
   TYPING_SHOWN_MS,
 } from "../game/protocol";
@@ -21,6 +23,8 @@ export type ConnectionStatus =
   | "connecting"
   | "open"
   | "reconnecting"
+  | "updating"
+  | "reloadRequired"
   | "missing"
   | "removed";
 
@@ -80,6 +84,8 @@ export interface RoomClientDeps {
   socket: RoomSocket;
   roomExists: () => Promise<boolean>;
   newId: () => string;
+  /** Called once the Room closes with `RELOAD_REQUIRED_CLOSE_CODE`. */
+  reloadRequired?: () => void;
   /** Where the rejoin token for this room is kept. */
   token: { get: () => string | null; set: (token: string | null) => void };
   watchPreference: { get: () => boolean; set: (watching: boolean) => void };
@@ -493,10 +499,13 @@ export const createRoomClient = (deps: RoomClientDeps) => {
     }
   };
 
+  const isRetrying = () =>
+    state.status === "reconnecting" || state.status === "updating";
+
   const recheckRoom = async () => {
     const exists = await deps.roomExists().catch(() => true);
 
-    if (!exists && !stopped && state.status === "reconnecting") {
+    if (!exists && !stopped && isRetrying()) {
       stop("missing");
     }
   };
@@ -504,7 +513,9 @@ export const createRoomClient = (deps: RoomClientDeps) => {
   const replaceConnection = () => {
     clearSyncTimeout();
     startSync();
-    update({ status: "reconnecting" });
+    update({
+      status: state.status === "updating" ? "updating" : "reconnecting",
+    });
     socket.replace();
   };
 
@@ -605,7 +616,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
         update({ online });
       }
 
-      if (returned && state.status === "reconnecting") {
+      if (returned && isRetrying()) {
         startOver();
       }
     },
@@ -674,8 +685,17 @@ export const createRoomClient = (deps: RoomClientDeps) => {
         return;
       }
 
+      if (code === RELOAD_REQUIRED_CLOSE_CODE) {
+        stop("reloadRequired");
+        deps.reloadRequired?.();
+
+        return;
+      }
+
       startSync();
-      update({ status: "reconnecting" });
+      update({
+        status: code === ROOM_UPDATING_CLOSE_CODE ? "updating" : "reconnecting",
+      });
       watchSync();
 
       if (shouldRecheck(retryCount)) {

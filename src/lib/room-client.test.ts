@@ -7,7 +7,10 @@ import { DEAL_HISTORY_LIMIT } from "../game/engine";
 import { isChat } from "../game/game-log";
 import type { LogEntry } from "../game/game-log";
 import {
+  PROTOCOL_VERSION,
+  RELOAD_REQUIRED_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
+  ROOM_UPDATING_CLOSE_CODE,
   TYPING_SEND_MS,
   TYPING_SHOWN_MS,
 } from "../game/protocol";
@@ -129,7 +132,7 @@ const network = async () => {
 
     links.set(link.id, link);
     sockets.open(id);
-    room().connect(id);
+    room().connect(id, PROTOCOL_VERSION);
     collect();
     player.link = link;
     player.client.opened();
@@ -1554,5 +1557,70 @@ describe("the room client on its own", () => {
     client.closed(ROOM_REMOVED_CLOSE_CODE, 0);
     client.retry();
     expect(replacements()).toBe(1);
+  });
+
+  it("keeps its token and shows updating status on 4003", async () => {
+    let exists = true;
+
+    const { client, isClosed, replacements, token } = scripted({
+      roomExists: async () => await Promise.resolve(exists),
+    });
+
+    client.opened();
+    client.closed(ROOM_UPDATING_CLOSE_CODE, 0);
+
+    vi.advanceTimersByTime(RESYNC_TIMEOUT_MS);
+    const statusAfterResync = client.state.status;
+    const replacementsAfterResync = replacements();
+
+    client.browserStateChanged({ online: true, visible: false });
+    client.browserStateChanged({ online: true, visible: true });
+
+    expect({
+      closed: isClosed(),
+      replacementsAfterReturn: replacements(),
+      replacementsAfterResync,
+      statusAfterResync,
+      statusAfterReturn: client.state.status,
+      token: token(),
+    }).toStrictEqual({
+      closed: false,
+      replacementsAfterReturn: 2,
+      replacementsAfterResync: 1,
+      statusAfterResync: "updating",
+      statusAfterReturn: "updating",
+      token: "saved-token",
+    });
+
+    exists = false;
+    client.closed(ROOM_UPDATING_CLOSE_CODE, 1);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(client.state.status).toBe("missing");
+  });
+
+  it("keeps its token on 4004, stops reconnecting and asks for a reload", () => {
+    let reloads = 0;
+
+    const { client, isClosed, token } = scripted({
+      reloadRequired: () => {
+        reloads += 1;
+      },
+    });
+
+    client.opened();
+    client.closed(RELOAD_REQUIRED_CLOSE_CODE, 0);
+
+    expect({
+      closed: isClosed(),
+      reloads,
+      status: client.state.status,
+      token: token(),
+    }).toStrictEqual({
+      closed: true,
+      reloads: 1,
+      status: "reloadRequired",
+      token: "saved-token",
+    });
   });
 });

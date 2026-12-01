@@ -1,12 +1,16 @@
 import { Server } from "partyserver";
-import type { Connection, WSMessage } from "partyserver";
+import type { Connection, ConnectionContext, WSMessage } from "partyserver";
 
-import { HEARTBEAT_PING, HEARTBEAT_PONG } from "../src/game/protocol";
+import {
+  HEARTBEAT_PING,
+  HEARTBEAT_PONG,
+  PROTOCOL_VERSION,
+} from "../src/game/protocol";
 import type { ServerMessage } from "../src/game/protocol";
 import { createRoom } from "../src/game/room";
 import type { RoomConnections, RoomDeps } from "../src/game/room";
 import type { Admission } from "../src/game/stored-room";
-import { withServerConnectionId } from "./connection-id";
+import { protocolFromRequest, withServerConnectionId } from "./connection-id";
 import { createRoomStore } from "./room-store";
 
 const UINT32_RANGE = 2 ** 32;
@@ -31,7 +35,12 @@ const deps: RoomDeps = {
 const RETIRED_KEY_PREFIX = "retired:";
 const RETIRED = { retired: true } as const;
 
-type SocketState = Admission | typeof RETIRED;
+type SocketState =
+  | {
+      admission: Admission | null;
+      protocol: number | null;
+    }
+  | typeof RETIRED;
 
 type RoomConnection = Connection<SocketState>;
 
@@ -39,7 +48,10 @@ const isRetired = (state: SocketState | null) =>
   state !== null && "retired" in state;
 
 const admissionOf = (state: SocketState | null) =>
-  state === null || "retired" in state ? null : state;
+  state && "admission" in state ? state.admission : null;
+
+const protocolOf = (state: SocketState | null) =>
+  state && "protocol" in state ? state.protocol : null;
 
 /**
  * The Room's Durable Object. It maps PartyServer callbacks onto the Room and
@@ -72,6 +84,13 @@ export class GameRoom extends Server<Env> {
     );
     void ctx.blockConcurrencyWhile(async () => {
       await this.room.load();
+
+      // WARNING: A socket can survive a code update without another onConnect.
+      for (const socket of this.getConnections<SocketState>()) {
+        if (!this.isRetired(socket)) {
+          this.room.enforceProtocol(socket.id, protocolOf(socket.state));
+        }
+      }
     });
   }
 
@@ -92,6 +111,16 @@ export class GameRoom extends Server<Env> {
       return new Response("Expected a WebSocket", { status: 426 });
     }
 
+    const rejection = this.room.rejectConnect(protocolFromRequest(request));
+
+    if (rejection) {
+      const pair = new WebSocketPair();
+      pair[1].accept();
+      pair[1].close(rejection.code, rejection.reason);
+
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+
     return await super.fetch(
       withServerConnectionId(request, crypto.randomUUID())
     );
@@ -101,9 +130,15 @@ export class GameRoom extends Server<Env> {
     await this.room.start();
   }
 
-  override async onConnect(connection: RoomConnection) {
+  override async onConnect(connection: RoomConnection, ctx: ConnectionContext) {
+    const protocol = protocolFromRequest(ctx.request);
+
     await this.handle(connection, () => {
-      this.room.connect(connection.id);
+      if (protocol === PROTOCOL_VERSION) {
+        connection.setState({ admission: null, protocol });
+      }
+
+      this.room.connect(connection.id, protocol);
     });
   }
 
@@ -162,12 +197,15 @@ export class GameRoom extends Server<Env> {
     return this.getConnection<SocketState>(id) ?? this.handling.get(id) ?? null;
   }
 
+  private isRetired(connection: RoomConnection) {
+    return (
+      isRetired(connection.state) ||
+      this.retirementFallbacks.has(RETIRED_KEY_PREFIX + connection.id)
+    );
+  }
+
   private roomConnections() {
     const frames = new WeakMap<ServerMessage, string>();
-
-    const retiredConnection = (connection: RoomConnection) =>
-      isRetired(connection.state) ||
-      this.retirementFallbacks.has(RETIRED_KEY_PREFIX + connection.id);
 
     return {
       admit: (id, admission) => {
@@ -175,12 +213,12 @@ export class GameRoom extends Server<Env> {
 
         if (
           connection?.readyState !== WebSocket.OPEN ||
-          retiredConnection(connection)
+          this.isRetired(connection)
         ) {
           return "gone";
         }
 
-        connection.setState(admission);
+        connection.setState({ admission, protocol: PROTOCOL_VERSION });
 
         return "admitted";
       },
@@ -200,7 +238,7 @@ export class GameRoom extends Server<Env> {
               admission: admissionOf(connection.state),
               id: connection.id,
               lastPing: this.ctx.getWebSocketAutoResponseTimestamp(connection),
-              retired: retiredConnection(connection),
+              retired: this.isRetired(connection),
             });
           }
         }
@@ -210,7 +248,7 @@ export class GameRoom extends Server<Env> {
       retire: (id) => {
         const connection = this.socket(id);
 
-        if (!connection || retiredConnection(connection)) {
+        if (!connection || this.isRetired(connection)) {
           return null;
         }
 
@@ -233,7 +271,7 @@ export class GameRoom extends Server<Env> {
         const connection = this.getConnection<SocketState>(id);
 
         return connection?.readyState === WebSocket.OPEN &&
-          !retiredConnection(connection)
+          !this.isRetired(connection)
           ? { admission: admissionOf(connection.state) }
           : null;
       },
@@ -242,7 +280,7 @@ export class GameRoom extends Server<Env> {
 
         if (
           connection?.readyState !== WebSocket.OPEN ||
-          retiredConnection(connection)
+          this.isRetired(connection)
         ) {
           return;
         }

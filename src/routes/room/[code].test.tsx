@@ -19,6 +19,8 @@ import {
 import { waitingOn } from "../../game/moves";
 import type { ServerMessage } from "../../game/protocol";
 import {
+  PROTOCOL_VERSION,
+  RELOAD_REQUIRED_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
   toRoomPreview,
   toStateMessage,
@@ -110,6 +112,7 @@ const pwaUpdateBrowser = () => {
   const apply = vi.fn<() => Promise<void>>();
 
   const browser: UpdateBrowser = {
+    checkForUpdate: async () => await Promise.resolve(true),
     reload,
     watch: (events) => {
       subscribed = events;
@@ -123,6 +126,7 @@ const pwaUpdateBrowser = () => {
   return {
     apply,
     browser,
+    checkForUpdate: vi.spyOn(browser, "checkForUpdate"),
     reload,
     activate: () => {
       subscribed?.activated();
@@ -140,10 +144,68 @@ describe(RoomPage, () => {
     cleanup();
     document.head.querySelector(iconSelector)?.remove();
     localStorage.clear();
+    sessionStorage.clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
+
+  it("checks for a service worker after a protocol mismatch and reloads once on activation", async () => {
+    stubRoomBrowser();
+    const update = pwaUpdateBrowser();
+    renderRoom(memoryHistory(`/room/${roomCode}`), update.browser);
+    await advanceTime(0);
+
+    TestSocket.current?.dispatchEvent(
+      new CloseEvent("close", { code: RELOAD_REQUIRED_CLOSE_CODE })
+    );
+    flush();
+
+    expect(update.checkForUpdate).toHaveBeenCalledOnce();
+    update.announce();
+    expect(update.apply).toHaveBeenCalledOnce();
+    expect(update.reload).not.toHaveBeenCalled();
+    update.activate();
+    await advanceTime(3000);
+    expect(update.reload).toHaveBeenCalledOnce();
+  });
+
+  it.each(["guard active", "storage denied"])(
+    "holds the service worker update until manual reload when %s",
+    async (scenario) => {
+      stubRoomBrowser();
+      const update = pwaUpdateBrowser();
+
+      if (scenario === "guard active") {
+        sessionStorage.setItem(
+          "flip7:protocol-reload",
+          String(PROTOCOL_VERSION)
+        );
+      } else {
+        // oxlint-disable-next-line landmines-testing/no-test-doubles -- Simulate the browser denying writes at the storage boundary.
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+          throw new DOMException("Storage denied", "QuotaExceededError");
+        });
+      }
+
+      renderRoom(memoryHistory(`/room/${roomCode}`), update.browser);
+      await advanceTime(0);
+      update.announce();
+
+      TestSocket.current?.dispatchEvent(
+        new CloseEvent("close", { code: RELOAD_REQUIRED_CLOSE_CODE })
+      );
+      await advanceTime(3000);
+
+      expect(update.apply).not.toHaveBeenCalled();
+      expect(update.reload).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+      flush();
+      expect(update.apply).toHaveBeenCalledOnce();
+      update.activate();
+      expect(update.reload).toHaveBeenCalledOnce();
+    }
+  );
 
   it.each(["playing", "reconnecting"])(
     "keeps the tab and chat draft while %s, then applies the update once on leaving",
@@ -262,6 +324,28 @@ describe(RoomPage, () => {
       held,
       afterRemoval: update.apply.mock.calls.length,
     }).toStrictEqual({ afterRemoval: 1, held: 0 });
+  });
+
+  it("restores the PWA update hold after leaving a Room that requested a forced reload", async () => {
+    stubRoomBrowser();
+    const update = pwaUpdateBrowser();
+    const history = memoryHistory(`/room/${roomCode}`);
+    renderRoom(history, update.browser);
+    await advanceTime(0);
+
+    TestSocket.current?.dispatchEvent(
+      new CloseEvent("close", { code: RELOAD_REQUIRED_CLOSE_CODE })
+    );
+    await advanceTime(0);
+
+    history.set({ replace: false, scroll: false, value: "/room/FGHJK" });
+    await advanceTime(0);
+    update.announce();
+
+    expect({
+      activationRequests: update.apply.mock.calls.length,
+      reloads: update.reload.mock.calls.length,
+    }).toStrictEqual({ activationRequests: 0, reloads: 0 });
   });
 
   it("applies an update immediately on the home page and reloads after activation", () => {

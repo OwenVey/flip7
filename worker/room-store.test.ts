@@ -4,94 +4,21 @@ import { describe, expect, it, vi } from "vitest";
 import { addPlayer, chat, reactToChat, startGame } from "../src/game/engine";
 import { CHAT_MAX_LENGTH } from "../src/game/game-log";
 import { newStoredRoom } from "../src/game/stored-room";
+import { fakeStorage } from "./fake-room-storage";
 import { createRoomStore } from "./room-store";
-import type { RoomStorage } from "./room-store";
 
 const NOW = 1_000_000;
-
-const fakeStorage = (initial: { room?: unknown; alarm?: number } = {}) => {
-  const writes: string[] = [];
-
-  let room =
-    initial.room === undefined ? undefined : structuredClone(initial.room);
-
-  let alarm = initial.alarm ?? null;
-  let failedWrite: string | undefined;
-
-  const write = (label: string) => {
-    if (label === failedWrite) {
-      failedWrite = undefined;
-      throw new Error("Storage unavailable");
-    }
-
-    writes.push(label);
-  };
-
-  const storage: RoomStorage = {
-    deleteAll: async () => {
-      await Promise.resolve();
-      write("deleteAll");
-      room = undefined;
-      alarm = null;
-    },
-    get: async () => {
-      await Promise.resolve();
-
-      return room === undefined ? undefined : structuredClone(room);
-    },
-    getAlarm: async () => {
-      await Promise.resolve();
-
-      return alarm;
-    },
-    put: async (_key, value) => {
-      await Promise.resolve();
-      write("put");
-      room = structuredClone(value);
-    },
-    setAlarm: async (scheduledTime) => {
-      await Promise.resolve();
-      write(`setAlarm ${scheduledTime}`);
-      alarm = scheduledTime;
-    },
-    transaction: async (run) => {
-      const originalRoom = room;
-      const originalAlarm = alarm;
-      const writeCount = writes.length;
-
-      try {
-        await run(storage);
-      } catch (error) {
-        room = originalRoom;
-        alarm = originalAlarm;
-        writes.length = writeCount;
-        throw error;
-      }
-    },
-  };
-
-  return {
-    failNextWrite: (label = "put") => {
-      failedWrite = label;
-    },
-    fireAlarm: () => {
-      alarm = null;
-    },
-    storage,
-    takeWrites: () => writes.splice(0),
-  };
-};
 
 const loadedStore = async (room = newStoredRoom("ABCDE", NOW)) => {
   const fake = fakeStorage({ alarm: NOW + 500, room });
   const store = createRoomStore(fake.storage);
-  const loaded = await store.load();
+  const loaded = await store.load(NOW);
 
-  if (!loaded) {
+  if (loaded.kind !== "loaded") {
     throw new Error("Room didn't load");
   }
 
-  return { ...fake, room: loaded, store };
+  return { ...fake, room: loaded.room, store };
 };
 
 describe(createRoomStore, () => {
@@ -108,7 +35,10 @@ describe(createRoomStore, () => {
       },
     });
 
-    await expect(createRoomStore(storage).load()).resolves.toStrictEqual(room);
+    await expect(createRoomStore(storage).load(NOW)).resolves.toStrictEqual({
+      kind: "loaded",
+      room,
+    });
   });
 
   it("deletes a room with invalid deal history and treats it as missing", async () => {
@@ -122,20 +52,27 @@ describe(createRoomStore, () => {
 
     const store = createRoomStore(fake.storage);
 
-    await expect(store.load()).resolves.toBeNull();
+    await expect(store.load(NOW)).resolves.toStrictEqual({ kind: "missing" });
     expect(warn).toHaveBeenCalledExactlyOnceWith({
       event: "stored_room_rejected",
       field: "game.dealHistory",
       validation: "array",
     });
     expect(fake.takeWrites()).toStrictEqual(["deleteAll"]);
-    await expect(createRoomStore(fake.storage).load()).resolves.toBeNull();
+    await expect(
+      createRoomStore(fake.storage).load(NOW)
+    ).resolves.toStrictEqual({
+      kind: "missing",
+    });
 
     await store.save(room, NOW + 500);
 
-    await expect(createRoomStore(fake.storage).load()).resolves.toStrictEqual(
-      room
-    );
+    await expect(
+      createRoomStore(fake.storage).load(NOW)
+    ).resolves.toStrictEqual({
+      kind: "loaded",
+      room,
+    });
   });
 
   it("redacts record keys and values from rejection warnings", async () => {
@@ -146,7 +83,9 @@ describe(createRoomStore, () => {
       room: { ...room, tokens: { privatePlayerId: ["private token"] } },
     });
 
-    await expect(createRoomStore(storage).load()).resolves.toBeNull();
+    await expect(createRoomStore(storage).load(NOW)).resolves.toStrictEqual({
+      kind: "missing",
+    });
     expect(warn).toHaveBeenCalledExactlyOnceWith({
       event: "stored_room_rejected",
       field: "tokens.*",
@@ -176,7 +115,10 @@ describe(createRoomStore, () => {
     expect(room.game.dealHistory.length).toBeGreaterThan(0);
     expect(room.game.log[0]?.id).toBeGreaterThan(oldest);
     expect(room.game.chatReactions.has(oldest)).toBeFalsy();
-    await expect(createRoomStore(storage).load()).resolves.toStrictEqual(room);
+    await expect(createRoomStore(storage).load(NOW)).resolves.toStrictEqual({
+      kind: "loaded",
+      room,
+    });
   });
 
   it("writes nothing when the room and alarm haven't changed", async () => {
@@ -192,7 +134,7 @@ describe(createRoomStore, () => {
     const fake = fakeStorage();
     const store = createRoomStore(fake.storage);
 
-    await expect(store.load()).resolves.toBeNull();
+    await expect(store.load(NOW)).resolves.toStrictEqual({ kind: "missing" });
     expect(warn).not.toHaveBeenCalled();
 
     await store.save(newStoredRoom("ABCDE", NOW), NOW + 500);

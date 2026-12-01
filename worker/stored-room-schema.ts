@@ -22,6 +22,7 @@ import {
   NullableIdSchema,
 } from "../src/game/schema";
 import { RoomSettingsSchema } from "../src/game/settings";
+import { STORED_ROOM_FORMAT } from "../src/game/stored-room";
 import type { StoredRoom } from "../src/game/stored-room";
 
 const cards = v.array(CardSchema);
@@ -81,13 +82,14 @@ const GameStateSchema: v.GenericSchema<unknown, GameState> = v.object({
   winnerIds: IdListSchema,
 });
 
-export const StoredRoomSchema: v.GenericSchema<unknown, StoredRoom> = v.object({
+export const StoredRoomSchema = v.object({
   botTurn: v.nullable(v.object({ at: nonNegativeInteger, playerId: IdSchema })),
   broadcastSeqs: v.object({
     dealHistory: nonNegativeInteger,
     log: nonNegativeInteger,
   }),
   code: RoomCodeSchema,
+  format: v.literal(STORED_ROOM_FORMAT),
   game: GameStateSchema,
   hostLeftAt: v.nullable(nonNegativeInteger),
   lastActiveAt: nonNegativeInteger,
@@ -96,4 +98,4 @@ export const StoredRoomSchema: v.GenericSchema<unknown, StoredRoom> = v.object({
     v.object({ playerId: IdSchema, since: nonNegativeInteger })
   ),
   tokens: v.record(IdSchema, v.string()),
-});
+}) satisfies v.GenericSchema<unknown, StoredRoom>;

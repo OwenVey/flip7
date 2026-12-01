@@ -5,9 +5,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ClientMessage } from "../src/game/client-message";
+import {
+  parseServerMessage,
+  PROTOCOL_QUERY_PARAM,
+  PROTOCOL_VERSION,
+  RELOAD_REQUIRED_CLOSE_CODE,
+} from "../src/game/protocol";
 import type { ServerMessage } from "../src/game/protocol";
-import { parseServerMessage } from "../src/game/protocol";
-import type { Admission, StoredRoom } from "../src/game/stored-room";
+import type { Admission } from "../src/game/stored-room";
+import { withServerConnectionId } from "./connection-id";
+import { fakeStorage } from "./fake-room-storage";
 import { GameRoom } from "./room";
 import type { RoomStorage } from "./room-store";
 
@@ -38,7 +45,10 @@ vi.mock(import("partyserver"), () => ({
   },
 }));
 
-type SocketState = Admission | { retired: true } | null;
+type SocketState =
+  | { admission: Admission | null; protocol: number }
+  | { retired: true }
+  | null;
 
 class TestSocket {
   id: string;
@@ -111,34 +121,21 @@ const harness = async () => {
       readonly kind = "auto-response";
     }
   );
-  let record: StoredRoom | undefined;
-  let alarm: number | null = null;
+  const fake = fakeStorage();
   let initialized: Promise<void> | undefined;
 
   const retired = new Map<string, true>();
 
   const storage = {
+    ...fake.storage,
     deleteAll: async () => {
-      await Promise.resolve();
-      record = undefined;
+      await fake.storage.deleteAll();
       retired.clear();
-      alarm = null;
-    },
-    get: async (_key: string) => structuredClone(await Promise.resolve(record)),
-    getAlarm: async () => await Promise.resolve(alarm),
-    put: async (_key: string, next: StoredRoom) => {
-      record = await Promise.resolve(structuredClone(next));
     },
     kv: {
       delete: (key: string) => retired.delete(key),
       list: () => retired,
       put: (key: string, value: true) => retired.set(key, value),
-    },
-    setAlarm: async (at: number) => {
-      alarm = await Promise.resolve(at);
-    },
-    transaction: async (run: Parameters<RoomStorage["transaction"]>[0]) => {
-      await run(storage);
     },
   };
 
@@ -163,10 +160,22 @@ const harness = async () => {
 
   let room = await wake();
 
-  const socket = async (id: string) => {
+  const socket = async (
+    id: string,
+    protocol: number | null = PROTOCOL_VERSION
+  ) => {
     const ws = new TestSocket(id);
     ctx.connections.set(id, ws);
-    await room.onConnect(asConnection(ws));
+
+    const query =
+      protocol === null ? "" : `?${PROTOCOL_QUERY_PARAM}=${protocol}`;
+
+    await room.onConnect(asConnection(ws), {
+      request: withServerConnectionId(
+        new Request(`https://flip7.test/parties/game-room/ABCDE${query}`),
+        id
+      ),
+    });
 
     return ws;
   };
@@ -183,10 +192,8 @@ const harness = async () => {
   };
 
   return {
-    alarm: () => alarm,
-    clearAlarm: () => {
-      alarm = null;
-    },
+    alarm: fake.alarm,
+    clearAlarm: fake.fireAlarm,
     ctx,
     join,
     message,
@@ -206,8 +213,11 @@ const harness = async () => {
 
 const UPGRADE = { Upgrade: "websocket" };
 
-const upgrade = (headers: Record<string, string>) =>
-  new Request("https://flip7.test/parties/game-room/ABCDE?_pk=mine&extra=1", {
+const upgrade = (
+  headers: Record<string, string>,
+  query = `_pk=mine&${PROTOCOL_QUERY_PARAM}=${PROTOCOL_VERSION}&extra=1`
+) =>
+  new Request(`https://flip7.test/parties/game-room/ABCDE?${query}`, {
     headers,
   });
 
@@ -228,9 +238,71 @@ describe(GameRoom, () => {
     expect([missing.status, plain.status]).toStrictEqual([404, 426]);
     expect(ctx.upgrades).toHaveLength(1);
     const url = new URL(ctx.upgrades[0]?.url ?? "");
-    expect([...url.searchParams.keys()]).toStrictEqual(["_pk"]);
+    expect([...url.searchParams.keys()]).toStrictEqual([
+      "_pk",
+      PROTOCOL_QUERY_PARAM,
+    ]);
     expect(url.searchParams.get("_pk")).not.toBe("mine");
   });
+
+  it.each([String(PROTOCOL_VERSION + 1), `${PROTOCOL_VERSION}e0`])(
+    "closes protocol %s during fetch via WebSocketPair",
+    async (protocol) => {
+      const closed: { code: number; reason: string }[] = [];
+      let accepted = 0;
+
+      vi.stubGlobal(
+        "WebSocketPair",
+        class FakePair {
+          0 = { kind: "client" };
+          1 = {
+            accept: () => {
+              accepted += 1;
+            },
+            close: (code: number, reason: string) => {
+              closed.push({ code, reason });
+            },
+          };
+        }
+      );
+      vi.stubGlobal(
+        "Response",
+        class FakeResponse {
+          status: number;
+          webSocket?: unknown;
+
+          constructor(
+            _body: BodyInit | null,
+            init?: { status?: number; webSocket?: unknown }
+          ) {
+            this.status = init?.status ?? 200;
+            this.webSocket = init?.webSocket;
+          }
+        }
+      );
+
+      const { ctx, room } = await harness();
+      await room().create("ABCDE");
+
+      const response = await room().fetch(
+        upgrade(UPGRADE, `${PROTOCOL_QUERY_PARAM}=${protocol}`)
+      );
+
+      expect({
+        accepted,
+        closed,
+        status: response.status,
+        upgrades: ctx.upgrades.length,
+      }).toStrictEqual({
+        accepted: 1,
+        closed: [
+          { code: RELOAD_REQUIRED_CLOSE_CODE, reason: "Reload required" },
+        ],
+        status: 101,
+        upgrades: 0,
+      });
+    }
+  );
 
   it("carries connections, messages and closes through to the Room", async () => {
     const { join, message, remove, room, socket } = await harness();
@@ -334,6 +406,46 @@ describe(GameRoom, () => {
     expect(host.latestState()?.players[0]?.connected).toBeTruthy();
     expect(host.frames.at(-1)).toMatchObject({
       lists: { log: { entries: [{ text: "Still seated" }] } },
+    });
+  });
+
+  it("closes connections with a missing or mismatched protocol query param using 4004", async () => {
+    const { room, socket } = await harness();
+    await room().create("ABCDE");
+
+    const missing = await socket("NoProtocol", null);
+    const mismatched = await socket("OldProtocol", PROTOCOL_VERSION + 1);
+
+    expect(missing.closes).toStrictEqual([RELOAD_REQUIRED_CLOSE_CODE]);
+    expect(mismatched.closes).toStrictEqual([RELOAD_REQUIRED_CLOSE_CODE]);
+  });
+
+  it("retires a hibernated Seat on an old protocol before processing messages", async () => {
+    const { join, message, room, wake } = await harness();
+    await room().create("ABCDE");
+    const host = await join("Host");
+    const guest = await join("Guest");
+    const { state } = guest;
+
+    if (!state || !("admission" in state)) {
+      throw new Error("Expected an admitted guest");
+    }
+
+    guest.setState({ ...state, protocol: PROTOCOL_VERSION + 1 });
+    const frameCount = guest.frames.length;
+
+    await wake();
+    await message(guest, { text: "Stale message", type: "chat" });
+    await message(host, { text: "Still here", type: "chat" });
+
+    expect(guest.closes).toStrictEqual([RELOAD_REQUIRED_CLOSE_CODE]);
+    expect(guest.frames).toHaveLength(frameCount);
+    expect(host.latestState()?.players).toStrictEqual([
+      expect.objectContaining({ connected: true, name: "Host" }),
+      expect.objectContaining({ connected: false, name: "Guest" }),
+    ]);
+    expect(host.frames.at(-1)).toMatchObject({
+      lists: { log: { entries: [{ text: "Still here" }] } },
     });
   });
 });

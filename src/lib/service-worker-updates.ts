@@ -8,6 +8,8 @@ export interface UpdateEvents {
 }
 
 export interface PwaUpdateBrowser {
+  /** Asks the server for a newer service worker; true when one is installing or waiting. */
+  checkForUpdate?: () => Promise<boolean>;
   watch: (events: UpdateEvents) => (() => void) | undefined;
   reload: () => void;
 }
@@ -82,6 +84,21 @@ export const watchServiceWorker = (
 };
 
 export const browserUpdates: PwaUpdateBrowser = {
+  checkForUpdate: async () => {
+    if (!import.meta.env.PROD || !("serviceWorker" in navigator)) {
+      return false;
+    }
+
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      await registration?.update();
+
+      return Boolean(registration?.installing ?? registration?.waiting);
+    } catch {
+      // WARNING: Update checks fail offline; reloading then serves the cached release.
+      return false;
+    }
+  },
   reload: () => {
     window.location.reload();
   },

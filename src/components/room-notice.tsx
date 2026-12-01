@@ -11,6 +11,7 @@ const RoomNotice = (props: {
   code?: string;
   card: "deck" | "empty";
   children: JSX.Element;
+  onReload?: () => void;
   onReturn?: () => void;
 }) => (
   <StatusScreen
@@ -31,8 +32,13 @@ const RoomNotice = (props: {
       <Show when={props.onReturn}>
         <Button onClick={() => props.onReturn?.()}>Return to room</Button>
       </Show>
+      <Show when={props.onReload}>
+        <Button data-variant="solid" onClick={() => props.onReload?.()}>
+          Reload
+        </Button>
+      </Show>
       <Button
-        data-variant="solid"
+        data-variant={props.onReload ? undefined : "solid"}
         render={(buttonProps) => (
           <a {...buttonProps} href={paths()}>
             {buttonProps.children}
