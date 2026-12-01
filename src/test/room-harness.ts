@@ -10,15 +10,6 @@ import type { Delivery } from "./room-adapters";
 export const START = 1_000_000;
 export const random = () => 0.5;
 
-let tokens = 0;
-
-/** A new rejoin token, as a browser makes before its first join. */
-export const newToken = () => {
-  tokens += 1;
-
-  return `00000000-0000-4000-8000-${String(tokens).padStart(12, "0")}`;
-};
-
 export type Traffic = Record<string, Delivery[]>;
 
 /** A client message whose Move sequence, when left out, is the table's current one. */
@@ -31,7 +22,14 @@ export type HarnessMessage = ClientMessage extends infer M
 export const harness = async ({ create = true } = {}) => {
   let clock = START;
   let ids = 0;
+  let tokens = 0;
   const reports: string[] = [];
+
+  const newToken = () => {
+    tokens += 1;
+
+    return `00000000-0000-4000-8000-${String(tokens).padStart(12, "0")}`;
+  };
 
   const deps: RoomDeps = {
     newId: () => {

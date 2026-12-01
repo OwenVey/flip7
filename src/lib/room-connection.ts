@@ -146,37 +146,35 @@ export const createRoomConnection = (code: string, reload: () => void) => {
     },
     token: {
       // WARNING: Recheck storage before minting a token, or this tab can overwrite another tab’s seat.
-      get: () => (token ??= readToken()),
-      set: (next) => {
+      claim: (candidate) => {
         const saved = readToken();
 
-        if (next === null) {
-          if (token === saved) {
-            forgetRoom(tokenStorage, code);
-          }
+        if (saved !== null) {
+          token = saved;
+          rememberRoom(tokenStorage, code, Date.now());
 
-          token = null;
-
-          return true;
+          return saved;
         }
 
-        if (saved !== next) {
-          if (saved !== null) {
-            return false;
-          }
+        tokenStorage.setItem(roomTokenKey, candidate);
 
-          tokenStorage.setItem(roomTokenKey, next);
-
-          if (readToken() !== next) {
-            return false;
-          }
+        if (readToken() !== candidate) {
+          return null;
         }
 
-        token = next;
+        token = candidate;
         rememberRoom(tokenStorage, code, Date.now());
 
-        return true;
+        return candidate;
       },
+      clear: () => {
+        if (token !== null && token === readToken()) {
+          forgetRoom(tokenStorage, code);
+        }
+
+        token = null;
+      },
+      get: () => (token ??= readToken()),
     },
   });
 

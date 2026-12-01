@@ -92,7 +92,12 @@ export interface RoomClientDeps {
   /** Called once the Room closes with `RELOAD_REQUIRED_CLOSE_CODE`. */
   reloadRequired?: () => void;
   /** Where the rejoin token for this room is kept. The browser makes it and saves it before its first join. */
-  token: { get: () => string | null; set: (token: string | null) => boolean };
+  token: {
+    get: () => string | null;
+    /** Save `candidate` if no token is stored yet, or adopt the stored token. Returns `null` when storage refuses the write. */
+    claim: (candidate: string) => string | null;
+    clear: () => void;
+  };
   watchPreference: { get: () => boolean; set: (watching: boolean) => void };
 }
 
@@ -309,11 +314,15 @@ export const createRoomClient = (deps: RoomClientDeps) => {
     socket.close();
   };
 
+  const clearJoin = () => {
+    joinRequest = null;
+    deps.token.clear();
+  };
+
   const forget = () => {
     seatedPlayerId = null;
-    joinRequest = null;
     synced = false;
-    deps.token.set(null);
+    clearJoin();
     update({ playerId: null, room: null });
   };
 
@@ -375,8 +384,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
     if (seatedPlayerId !== null) {
       seatedPlayerId = null;
       receipts = [];
-      joinRequest = null;
-      deps.token.set(null);
+      clearJoin();
       settleMove(false);
       dropRoomCommands();
       update({ playerId: null, ready: false });
@@ -496,8 +504,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
           clearSyncTimeout();
 
           if (state.watching) {
-            joinRequest = null;
-            deps.token.set(null);
+            clearJoin();
           } else {
             forget();
             settleMove(false);
@@ -766,13 +773,16 @@ export const createRoomClient = (deps: RoomClientDeps) => {
       }
 
       // WARNING: The token must survive a reload before the Room can bind it.
-      const token = deps.token.get() ?? deps.newId();
+      const candidate = deps.newId();
+      const token = deps.token.claim(candidate);
 
-      if (!deps.token.set(token)) {
+      if (token === null) {
         finishJoin("Allow this browser to save site data before joining.");
 
         return;
       }
+
+      const minted = token === candidate;
 
       awaitingWelcome = true;
       update({ joinError: "", joining: true });
@@ -782,6 +792,11 @@ export const createRoomClient = (deps: RoomClientDeps) => {
       if (!raw({ avatar, name, token, type: "join" })) {
         awaitingWelcome = false;
         joinRequest = null;
+
+        if (minted) {
+          deps.token.clear();
+        }
+
         finishJoin("Not connected yet. Try again in a moment.");
       }
     },
@@ -809,6 +824,11 @@ export const createRoomClient = (deps: RoomClientDeps) => {
       clearSyncTimeout();
       watchSync();
       awaitingWelcome = true;
+
+      if (joinRequest !== null) {
+        update({ joinError: "", joining: true });
+      }
+
       raw({
         avatar: joinRequest?.avatar,
         name: joinRequest?.name ?? "",
