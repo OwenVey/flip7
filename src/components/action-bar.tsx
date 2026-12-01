@@ -142,8 +142,11 @@ const ActionBar = (
 
   const turnMove = (type: "hit" | "stay") => {
     const target = offlinePlayer();
+    const { moveSeq } = props.room;
 
-    return target === undefined ? { type } : { forId: target.id, type };
+    return target === undefined
+      ? { moveSeq, type }
+      : { forId: target.id, moveSeq, type };
   };
 
   const canStart = () => {
@@ -221,7 +224,12 @@ const ActionBar = (
                   data-size="lg"
                   disabled={props.actionsDisabled}
                   data-variant={canStart() ? undefined : "solid"}
-                  onClick={async () => await props.send({ type: "lobby" })}
+                  onClick={async () =>
+                    await props.send({
+                      moveSeq: props.room.moveSeq,
+                      type: "lobby",
+                    })
+                  }
                 >
                   <ArrowLeft size={16} />
                   Back to lobby
@@ -232,7 +240,12 @@ const ActionBar = (
                     disabled={props.actionsDisabled}
                     data-variant="solid"
                     data-game-tap=""
-                    onClick={async () => await props.send({ type: "start" })}
+                    onClick={async () =>
+                      await props.send({
+                        moveSeq: props.room.moveSeq,
+                        type: "start",
+                      })
+                    }
                   >
                     <RotateCcw size={16} />
                     Play again
@@ -247,7 +260,12 @@ const ActionBar = (
                   disabled={props.actionsDisabled}
                   data-variant="solid"
                   data-game-tap=""
-                  onClick={async () => await props.send({ type: "nextRound" })}
+                  onClick={async () =>
+                    await props.send({
+                      moveSeq: props.room.moveSeq,
+                      type: "nextRound",
+                    })
+                  }
                 >
                   <ArrowRight size={16} />
                   Start next round

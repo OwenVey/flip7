@@ -20,10 +20,11 @@ import {
   startGame,
 } from "./engine";
 import type { Eviction } from "./engine";
-import { MAX_SPECTATORS, rejectWatchInstead } from "./moves";
+import { MAX_SPECTATORS, rejectWatchInstead, STALE_MOVE } from "./moves";
 import {
   cleanName,
   listSeqsOf,
+  RECEIPT_LIMIT,
   ROOM_REMOVED_CLOSE_CODE,
   toRoomPreview,
   TYPING_RELAY_MS,
@@ -44,7 +45,7 @@ const HEARTBEAT_CLOSE_CODE = 1001;
 
 export const JOIN_FIRST = "Join the room first.";
 
-const withoutPlayer = (byPlayer: Partial<Record<string, string>>, id: string) =>
+const withoutPlayer = <T>(byPlayer: Partial<Record<string, T>>, id: string) =>
   Object.fromEntries(
     Object.entries(byPlayer).filter(([playerId]) => playerId !== id)
   );
@@ -113,7 +114,12 @@ const rejection = (message: string, requestId?: string) =>
   reply(
     requestId === undefined
       ? { message, type: "error" }
-      : { message, requestId, type: "rejected" }
+      : {
+          message,
+          requestId,
+          stale: message === STALE_MOVE,
+          type: "rejected",
+        }
   );
 
 const rejectWatch = (message: string) =>
@@ -236,8 +242,8 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
 
   const welcome = (playerId: string, token: string) =>
     reply({
-      lastRequestId: stored.lastRequests[playerId],
       playerId,
+      receipts: stored.receipts[playerId] ?? [],
       token,
       type: "welcome",
     });
@@ -359,7 +365,7 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
   ) => {
     evict(game, playerId, eviction, deps.random);
     stored.tokens = withoutPlayer(stored.tokens, playerId);
-    stored.lastRequests = withoutPlayer(stored.lastRequests, playerId);
+    stored.receipts = withoutPlayer(stored.receipts, playerId);
     const reason = eviction.how === "kicked" ? "kicked" : "left";
 
     return seatedConnections(playerId).flatMap((connection) => {
@@ -386,7 +392,7 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
 
     switch (command.type) {
       case "start": {
-        startGame(game, playerId, random);
+        startGame(game, playerId, random, command.moveSeq);
         break;
       }
 
@@ -405,12 +411,12 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
       }
 
       case "nextRound": {
-        nextRound(game, playerId, random);
+        nextRound(game, playerId, random, command.moveSeq);
         break;
       }
 
       case "lobby": {
-        backToLobby(game, playerId);
+        backToLobby(game, playerId, command.moveSeq);
         break;
       }
 
@@ -528,6 +534,13 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
 
     return attempt(() => {
       const playerId = seatedPlayer(connectionId);
+      const receipts = stored.receipts[playerId] ?? [];
+
+      // WARNING: confirm a retried move that already counted instead of playing it twice.
+      if (requestId !== undefined && receipts.includes(requestId)) {
+        return passing([reply({ requestId, type: "accepted" })]);
+      }
+
       const closes = act(playerId, command);
       touch();
 
@@ -537,7 +550,9 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
           : [BROADCAST, reply({ requestId, type: "accepted" }), ...closes];
 
       if (requestId !== undefined && !isRoomCommand(command)) {
-        stored.lastRequests[playerId] = requestId;
+        stored.receipts[playerId] = [...receipts, requestId].slice(
+          -RECEIPT_LIMIT
+        );
       }
 
       return finish(effects, onlyBotsLeft());

@@ -657,7 +657,7 @@ describe("<Table />", () => {
 
     expect(result.error).toBeUndefined();
     expect(result.ok).toBeTruthy();
-    expect(send).toHaveBeenCalledWith({ type: "hit" });
+    expect(send).toHaveBeenCalledWith({ moveSeq: 1, type: "hit" });
   });
 
   it("sends a chat message and shows chat in the game log", async () => {

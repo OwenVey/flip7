@@ -25,7 +25,7 @@ import {
 import { fakeStorage } from "./fake-room-storage";
 import {
   FIXTURE_ANA_ID,
-  FIXTURE_ANA_LAST_REQUEST,
+  FIXTURE_ANA_RECEIPT,
   FIXTURE_ANA_TOKEN,
   FIXTURE_BEN_ID,
   FIXTURE_BEN_TOKEN,
@@ -145,8 +145,8 @@ describe("Room deployment preservation", () => {
     );
 
     expect(welcome).toMatchObject({
-      lastRequestId: FIXTURE_ANA_LAST_REQUEST,
       playerId: FIXTURE_ANA_ID,
+      receipts: [FIXTURE_ANA_RECEIPT],
       token: FIXTURE_ANA_TOKEN,
       type: "welcome",
     });
@@ -167,6 +167,7 @@ describe("Room deployment preservation", () => {
     ]);
 
     await h.send("ana-tab", {
+      moveSeq: savedRoom(fake).game.moveSeq,
       requestId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
       type: "hit",
     });
@@ -249,6 +250,7 @@ describe("Room deployment preservation", () => {
     });
 
     await h.send("ben-tab", {
+      moveSeq: savedRoom(fake).game.moveSeq,
       requestId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
       type: "stay",
     });

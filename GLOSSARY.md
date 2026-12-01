@@ -26,6 +26,10 @@ A multiplayer push-your-luck card game played in shared rooms, where players joi
 
 **Pending move**: A move a player has sent that the room hasn't confirmed or rejected yet. A player has at most one. _Avoid_: in-flight request
 
+**Move sequence**: A number that names the Move the table is waiting on, or the Host step between rounds. It moves on whenever that Move is made or replaced, and every Hit, Stay, choice, start, next round and return to the lobby carries the sequence the player was shown, so a late command can't land on a later Move. _Avoid_: decision ID, turn number
+
+**Receipt**: The room's record that one of a player's moves counted, kept for the player's last few moves across all their Seats so a reconnecting Seat can confirm its Pending move.
+
 **Waiting on**: The one player whose move the game needs next. _Avoid_: blocking player, whose turn (a choice can be owed outside a turn)
 
 **Move alert**: The signals that tell a player the game is waiting on them for a move: the page title, a sound, a vibration, a dot on the tab's icon and, when installed, a badge on the app icon. It is only for the player being waited on, never for spectators or for a host who could move for an offline player. It pauses while the player's Pending move is in flight or they can't act, even though the Table prompt still says "Your move". _Avoid_: turn alert, your-turn notification

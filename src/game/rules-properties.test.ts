@@ -172,7 +172,7 @@ describe("moves", () => {
           const before = structuredClone(state);
 
           expect(() => {
-            playMove(state, actor, move, random);
+            playMove(state, actor, { ...move, moveSeq: state.moveSeq }, random);
           }).toThrow(GameError);
 
           expect(state).toStrictEqual(before);
@@ -188,42 +188,47 @@ describe("moves", () => {
     command: ClientMessage;
   }>(
     {
-      command: { requestId: REQUEST_ID, type: "hit" },
+      command: { moveSeq: 0, requestId: REQUEST_ID, type: "hit" },
       phase: "lobby",
       sender: "host",
     },
     {
-      command: { requestId: REQUEST_ID, type: "stay" },
+      command: { moveSeq: 0, requestId: REQUEST_ID, type: "stay" },
       phase: "lobby",
       sender: "guest",
     },
     {
-      command: { requestId: REQUEST_ID, type: "start" },
+      command: { moveSeq: 0, requestId: REQUEST_ID, type: "start" },
       phase: "lobby",
       sender: "guest",
     },
     {
-      command: { requestId: REQUEST_ID, type: "nextRound" },
+      command: { moveSeq: 0, requestId: REQUEST_ID, type: "nextRound" },
       phase: "lobby",
       sender: "host",
     },
     {
-      command: { requestId: REQUEST_ID, type: "hit" },
+      command: { moveSeq: 0, requestId: REQUEST_ID, type: "hit" },
       phase: "playing",
       sender: "guest",
     },
     {
-      command: { requestId: REQUEST_ID, type: "stay" },
+      command: { moveSeq: 0, requestId: REQUEST_ID, type: "stay" },
       phase: "playing",
       sender: "guest",
     },
     {
-      command: { requestId: REQUEST_ID, targetId: "missing", type: "choose" },
+      command: {
+        moveSeq: 0,
+        requestId: REQUEST_ID,
+        targetId: "missing",
+        type: "choose",
+      },
       phase: "playing",
       sender: "host",
     },
     {
-      command: { requestId: REQUEST_ID, type: "nextRound" },
+      command: { moveSeq: 0, requestId: REQUEST_ID, type: "nextRound" },
       phase: "playing",
       sender: "host",
     }
@@ -263,14 +268,24 @@ describe("moves", () => {
         );
 
         if (phase === "playing") {
-          await room().receive("c1", JSON.stringify({ type: "start" }));
+          await room().receive(
+            "c1",
+            JSON.stringify({ moveSeq: 0, type: "start" })
+          );
         }
 
         const before = store.record();
         const socket = sender === "host" ? hostSocket : guestSocket;
         const previousFrames = framesOf(socket).length;
 
-        await room().receive(socket.id, JSON.stringify(command));
+        const moveSeq = before?.game.moveSeq ?? 0;
+
+        const current =
+          "moveSeq" in command ? { ...command, moveSeq } : command;
+
+        expect(before?.game.phase).toBe(phase);
+
+        await room().receive(socket.id, JSON.stringify(current));
 
         const replies = framesOf(socket).slice(previousFrames);
 
@@ -335,7 +350,7 @@ describe("busting and Flip 7", () => {
           rig(state, [drawn]);
           const before = ada.score;
 
-          playMove(state, "a", { type: "hit" }, random);
+          playMove(state, "a", { moveSeq: state.moveSeq, type: "hit" }, random);
 
           expect(ada.status).toBe("busted");
           expect(ada.bustCard).toStrictEqual(drawn);
@@ -371,7 +386,7 @@ describe("busting and Flip 7", () => {
             sum(extras.additive) +
             FLIP_SEVEN_BONUS;
 
-          playMove(state, "a", { type: "hit" }, random);
+          playMove(state, "a", { moveSeq: state.moveSeq, type: "hit" }, random);
 
           expect(state.phase).toBe("roundOver");
           expect(ada.lastRound).toMatchObject({
@@ -520,7 +535,7 @@ const legalMovesTable = (
       throw new Error(`No legal move for ${waiting.playerId}`);
     }
 
-    playMove(state, waiting.playerId, move, rng);
+    playMove(state, waiting.playerId, { ...move, moveSeq: state.moveSeq }, rng);
   };
 
   const hostMove = () => {

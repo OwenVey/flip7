@@ -7,9 +7,27 @@ import { isMessage, memoryRoom } from "./room-adapters";
 import type { Delivery } from "./room-adapters";
 
 export const START = 1_000_000;
+
+const SEQUENCED = new Set([
+  "start",
+  "hit",
+  "stay",
+  "choose",
+  "nextRound",
+  "lobby",
+]);
+
+const isSequenced = (type: string) => SEQUENCED.has(type);
 export const random = () => 0.5;
 
 export type Traffic = Record<string, Delivery[]>;
+
+/** A client message whose Move sequence, when left out, is the table's current one. */
+export type HarnessMessage = ClientMessage extends infer M
+  ? M extends { moveSeq: number }
+    ? Omit<M, "moveSeq"> & { moveSeq?: number }
+    : M
+  : never;
 
 export const harness = async ({ create = true } = {}) => {
   let clock = START;
@@ -63,10 +81,18 @@ export const harness = async ({ create = true } = {}) => {
     return socket;
   };
 
-  const send = async (id: string, message: ClientMessage) =>
-    await traffic(async () => {
-      await room().receive(id, JSON.stringify(message));
+  const send = async (id: string, message: HarnessMessage) => {
+    const moveSeq = store.record()?.game.moveSeq ?? 0;
+
+    const sent =
+      "moveSeq" in message || !isSequenced(message.type)
+        ? message
+        : { ...message, moveSeq };
+
+    return await traffic(async () => {
+      await room().receive(id, JSON.stringify(sent));
     });
+  };
 
   const join = async (
     id: string,

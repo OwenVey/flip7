@@ -14,6 +14,7 @@ import {
   canHost,
   nextHost,
   rejectMove,
+  STALE_MOVE,
   waitingOn,
 } from "./moves";
 import type { AvailableMoves, Move, MovesView, PlayMove } from "./moves";
@@ -156,6 +157,19 @@ describe(rejectMove, () => {
     expect(rejectMove(state, "a", { playerId: "a", type: "kick" })).toBe(
       "Use Leave to leave the room."
     );
+  });
+
+  it("refuses a command made for a Move the table has moved past", () => {
+    const state = round(["a", "b"], [num(5), num(3)]);
+    const { moveSeq } = state;
+
+    expect(rejectMove(state, "a", { moveSeq, type: "hit" })).toBeNull();
+    expect(rejectMove(state, "a", { moveSeq: moveSeq - 1, type: "hit" })).toBe(
+      STALE_MOVE
+    );
+    expect(
+      rejectMove(state, "a", { moveSeq: moveSeq - 1, type: "nextRound" })
+    ).toBe(STALE_MOVE);
   });
 
   it("explains an empty hand to the player and to the host moving for them", () => {

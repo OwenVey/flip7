@@ -2,7 +2,7 @@ import * as v from "valibot";
 
 import { ReactionEmojiSchema } from "./chat-reactions";
 import { CHAT_TEXT_LIMIT } from "./game-log";
-import { integer, UuidSchema } from "./schema";
+import { integer, nonNegativeInteger, UuidSchema } from "./schema";
 import { RoomSettingsSchema } from "./settings";
 import { NAME_TEXT_LIMIT } from "./text";
 
@@ -16,26 +16,43 @@ const RequestIdSchema = v.optional(UuidSchema);
 
 const ForIdSchema = v.optional(IdSchema);
 
+const MoveSeqSchema = nonNegativeInteger;
+
 const GameCommandSchema = v.variant("type", [
-  v.object({ requestId: RequestIdSchema, type: v.literal("start") }),
+  v.object({
+    moveSeq: MoveSeqSchema,
+    requestId: RequestIdSchema,
+    type: v.literal("start"),
+  }),
   v.object({
     forId: ForIdSchema,
+    moveSeq: MoveSeqSchema,
     requestId: RequestIdSchema,
     type: v.literal("hit"),
   }),
   v.object({
     forId: ForIdSchema,
+    moveSeq: MoveSeqSchema,
     requestId: RequestIdSchema,
     type: v.literal("stay"),
   }),
   v.object({
     forId: ForIdSchema,
+    moveSeq: MoveSeqSchema,
     requestId: RequestIdSchema,
     targetId: IdSchema,
     type: v.literal("choose"),
   }),
-  v.object({ requestId: RequestIdSchema, type: v.literal("nextRound") }),
-  v.object({ requestId: RequestIdSchema, type: v.literal("lobby") }),
+  v.object({
+    moveSeq: MoveSeqSchema,
+    requestId: RequestIdSchema,
+    type: v.literal("nextRound"),
+  }),
+  v.object({
+    moveSeq: MoveSeqSchema,
+    requestId: RequestIdSchema,
+    type: v.literal("lobby"),
+  }),
   v.object({ requestId: RequestIdSchema, type: v.literal("addBot") }),
   v.object({
     ...v.partial(RoomSettingsSchema).entries,

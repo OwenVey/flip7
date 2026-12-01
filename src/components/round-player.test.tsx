@@ -569,7 +569,11 @@ describe("<RoundPlayer />", () => {
     expect(seat).toHaveAttribute("data-turn");
     screen.getByRole("button", { name: "Freeze Ben" }).click();
     flush();
-    expect(send).toHaveBeenCalledWith({ targetId: "b", type: "choose" });
+    expect(send).toHaveBeenCalledWith({
+      moveSeq: 1,
+      targetId: "b",
+      type: "choose",
+    });
     expect(screen.queryByRole("button", { name: "Hit" })).toBeNull();
     cleanup();
 
@@ -619,6 +623,7 @@ describe("<RoundPlayer />", () => {
 
     expect(send).toHaveBeenCalledWith({
       forId: "b",
+      moveSeq: 1,
       targetId: "b",
       type: "choose",
     });

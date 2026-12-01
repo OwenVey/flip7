@@ -38,6 +38,7 @@ const room = () => {
     games: 1,
     held: [],
     hostId: "a",
+    moveSeq: 1,
     log: [],
     phase: "gameOver",
     players: [

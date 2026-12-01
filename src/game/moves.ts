@@ -9,7 +9,7 @@ export const MAX_PLAYERS = 16;
 /** What the moves rules read, shared by the engine's state and the room view sent to players. */
 export type MovesView = Pick<
   GameState,
-  "choice" | "hostId" | "phase" | "turnId"
+  "choice" | "hostId" | "moveSeq" | "phase" | "turnId"
 > & {
   players: readonly Pick<
     Player,
@@ -23,12 +23,23 @@ export type PlayMove =
   | { type: "stay" }
   | { type: "choose"; targetId: string };
 
+/**
+ * The Move sequence a command was made for. Commands from the network always
+ * carry one; the engine's own callers act on the current Move and may leave it out.
+ */
+interface ForMove {
+  moveSeq?: number;
+}
+
+/** A play move that names the Move sequence it was made for. */
+export type SequencedMove = PlayMove & { moveSeq: number };
+
 /** A command a player can send, with `forId` set when the host moves for an offline player. */
 export type Move =
-  | (PlayMove & { forId?: string })
-  | { type: "start" }
-  | { type: "nextRound" }
-  | { type: "lobby" }
+  | (PlayMove & ForMove & { forId?: string })
+  | ({ type: "start" } & ForMove)
+  | ({ type: "nextRound" } & ForMove)
+  | ({ type: "lobby" } & ForMove)
   | { type: "addBot" }
   | { type: "configure"; targetScore?: number }
   | { type: "kick"; playerId: string }
@@ -89,6 +100,19 @@ export const nextHost = <P extends HostCandidate>(
   nextOnlineHost(view, excludeId) ??
   view.players.find((player) => !player.bot && player.id !== excludeId) ??
   null;
+
+export const STALE_MOVE = "The table moved on.";
+
+/**
+ * Why a command made for Move sequence `moveSeq` no longer applies, or null
+ * when the table is still on that Move. Every Hit, Stay, choice, start, next
+ * round and return to the lobby moves the sequence on, so a second tab or a
+ * late command can't land on a later Move by accident.
+ */
+export const rejectStaleMove = (
+  view: Pick<MovesView, "moveSeq">,
+  moveSeq: number | undefined
+) => (moveSeq === undefined || moveSeq === view.moveSeq ? null : STALE_MOVE);
 
 const findPlayer = (view: MovesView, id: string) =>
   view.players.find((player) => player.id === id);
@@ -291,6 +315,14 @@ const rejectHostMove = (view: MovesView, viewerId: string, move: HostMove) => {
 
 /** Why `viewerId` can't make `move` right now, or null when they can. */
 export const rejectMove = (view: MovesView, viewerId: string, move: Move) => {
+  if ("moveSeq" in move) {
+    const stale = rejectStaleMove(view, move.moveSeq);
+
+    if (stale !== null) {
+      return stale;
+    }
+  }
+
   switch (move.type) {
     case "hit":
     case "stay":

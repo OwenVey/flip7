@@ -46,9 +46,10 @@ import {
   nextHost,
   nextOnlineHost,
   rejectMove,
+  rejectStaleMove,
   waitingOn,
 } from "./moves";
-import type { Move, PlayMove } from "./moves";
+import type { Move, PlayMove, SequencedMove } from "./moves";
 import { nameKey, sameName } from "./names";
 import type { Player, RoundStatus } from "./player";
 import { DEFAULT_SETTINGS } from "./settings";
@@ -133,6 +134,11 @@ export interface GameState extends RoundState, GameLogState {
   dealHistory: DealEvent[];
   /** How the host set up the room. */
   settings: RoomSettings;
+  /**
+   * The Move sequence: moves on whenever the Move the table waits on is made
+   * or replaced, so a command names the Move it was meant for.
+   */
+  moveSeq: number;
 }
 
 const initialRound = () =>
@@ -158,6 +164,7 @@ export const createGame = () => {
     evictedCards: [],
     games: 0,
     hostId: null,
+    moveSeq: 0,
     phase: "lobby",
     players: [],
     round: 0,
@@ -592,6 +599,19 @@ const assertMove = (state: GameState, playerId: string, move: Move) => {
   }
 };
 
+const moveOn = (state: GameState) => {
+  state.moveSeq += 1;
+};
+
+const awaitedMove = (state: GameState) =>
+  JSON.stringify([
+    state.phase,
+    state.turnId,
+    state.atOpeningSlot,
+    state.choice?.chooserId,
+    state.choice?.card.id,
+  ]);
+
 const startRound = (state: GameState, random: Random) => {
   clearRoundTable(state, "active");
 
@@ -599,6 +619,7 @@ const startRound = (state: GameState, random: Random) => {
   state.dealerIndex = (state.dealerIndex + 1) % state.players.length;
   state.turnAnchor = state.dealerIndex;
   Object.assign(state, initialRound());
+  moveOn(state);
   state.phase = "playing";
   state.openingSlots = state.players.map(
     (_, offset) =>
@@ -763,9 +784,10 @@ export const hasHumans = (state: GameState) =>
 export const startGame = (
   state: GameState,
   playerId: string,
-  random: Random
+  random: Random,
+  moveSeq?: number
 ) => {
-  assertMove(state, playerId, { type: "start" });
+  assertMove(state, playerId, { moveSeq, type: "start" });
 
   clearGameLog(state);
 
@@ -790,9 +812,10 @@ export const startGame = (
 export const nextRound = (
   state: GameState,
   playerId: string,
-  random: Random
+  random: Random,
+  moveSeq?: number
 ) => {
-  assertMove(state, playerId, { type: "nextRound" });
+  assertMove(state, playerId, { moveSeq, type: "nextRound" });
 
   startRound(state, random);
 };
@@ -810,6 +833,7 @@ const endTurn = (state: GameState, player: Player) => {
 export const hit = (state: GameState, playerId: string, random: Random) => {
   assertMove(state, playerId, { type: "hit" });
   const player = getPlayer(state, playerId);
+  moveOn(state);
   endTurn(state, player);
   const card = draw(state, random);
 
@@ -827,6 +851,7 @@ const stayAndBankPoints = (
   by: Mover
 ) => {
   player.status = "stayed";
+  moveOn(state);
   recordGameEvent(state, {
     by,
     player: named(player),
@@ -850,6 +875,7 @@ export const choose = (
   random: Random
 ) => {
   assertMove(state, playerId, { targetId, type: "choose" });
+  moveOn(state);
 
   const card = chooseActionCard(state, targetId, (event) => {
     recordGameEvent(state, event);
@@ -878,6 +904,7 @@ const removePlayer = (state: GameState, playerId: string, random: Random) => {
     return;
   }
 
+  const awaited = awaitedMove(state);
   state.players.splice(index, 1);
   removeChatReactions(state, playerId);
 
@@ -910,11 +937,16 @@ const removePlayer = (state: GameState, playerId: string, random: Random) => {
 
     recordGameEvent(state, { type: "gameAbandoned" });
     state.round = 0;
+    moveOn(state);
 
     return;
   }
 
   advance(state, random);
+
+  if (awaitedMove(state) !== awaited) {
+    moveOn(state);
+  }
 };
 
 /**
@@ -953,9 +985,14 @@ export const evict = (
   removePlayer(state, playerId, random);
 };
 
-export const backToLobby = (state: GameState, playerId: string) => {
-  assertMove(state, playerId, { type: "lobby" });
+export const backToLobby = (
+  state: GameState,
+  playerId: string,
+  moveSeq?: number
+) => {
+  assertMove(state, playerId, { moveSeq, type: "lobby" });
 
+  moveOn(state);
   state.phase = "lobby";
   state.round = 0;
 
@@ -1026,16 +1063,23 @@ const sayMovedFor = (
 };
 
 /**
- * Plays a Hit, Stay or Choose for `playerId`. `by` says who moved for them
- * while they were offline; a caller passing it has already checked the move.
+ * Plays a Hit, Stay or Choose for `playerId`, made for the Move sequence it
+ * names. `by` says who moved for them while they were offline; a caller
+ * passing it has already checked the move.
  */
 export const playMove = (
   state: GameState,
   playerId: string,
-  move: PlayMove,
+  move: SequencedMove,
   random: Random,
   by?: OfflineMover
 ) => {
+  const stale = rejectStaleMove(state, move.moveSeq);
+
+  if (stale !== null) {
+    throw new GameError(stale);
+  }
+
   if (by) {
     const player = getPlayer(state, playerId);
 
@@ -1088,7 +1132,9 @@ export const playForAbsent = (state: GameState, random: Random) => {
     move = waiting.canStay ? { type: "stay" } : { type: "hit" };
   }
 
-  playMove(state, player.id, move, random, { kind: "game" });
+  playMove(state, player.id, { ...move, moveSeq: state.moveSeq }, random, {
+    kind: "game",
+  });
 
   return true;
 };
@@ -1117,7 +1163,7 @@ export const playForBot = (state: GameState, random: Random) => {
     return false;
   }
 
-  playMove(state, player.id, move, random);
+  playMove(state, player.id, { ...move, moveSeq: state.moveSeq }, random);
 
   return true;
 };
@@ -1131,7 +1177,7 @@ export const playFor = (
   state: GameState,
   hostId: string,
   playerId: string,
-  move: PlayMove,
+  move: SequencedMove,
   random: Random
 ) => {
   assertMove(state, hostId, { ...move, forId: playerId });
