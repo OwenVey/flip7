@@ -53,10 +53,14 @@ export const TYPING_RELAY_MS = 2000;
 
 /** How long a typing start remains active without another one. */
 export const TYPING_SHOWN_MS = 5000;
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 export const ROOM_SUBPROTOCOL = "flip7-room";
 export const REJOIN_SUBPROTOCOL_PREFIX = "flip7-rejoin.";
 
+/**
+ * A rejoin token: a random UUID the browser makes and saves before its first
+ * join, so a join the Room saved but never confirmed can still be resumed.
+ */
 export const REJOIN_TOKEN_PATTERN =
   /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu;
 
@@ -337,7 +341,6 @@ const MessageSchema = v.variant("type", [
   ofType("welcome", {
     playerId: IdSchema,
     receipts: v.pipe(v.array(UuidSchema), v.maxLength(RECEIPT_LIMIT)),
-    token: IdSchema,
   }),
   ofType("watching", {}),
   ofType("watchError", { message: v.string() }),

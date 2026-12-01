@@ -74,7 +74,11 @@ export const createRoomConnection = (code: string, reload: () => void) => {
 
   const roomTokenKey = tokenKey(code);
   const savedToken = tokenStorage.getItem(roomTokenKey);
-  let token = savedToken === "" ? null : savedToken;
+
+  let token =
+    savedToken !== null && REJOIN_TOKEN_PATTERN.test(savedToken)
+      ? savedToken
+      : null;
 
   const [watchPreference, setWatchPreference] = makePersisted(
     createSignal(false, { ownedWrite: true }),

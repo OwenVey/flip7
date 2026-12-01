@@ -35,7 +35,7 @@ describe(parseClientMessage, () => {
   it("bounds join and chat payloads even when they consist of one grapheme", () => {
     const join = {
       name: singleGrapheme(NAME_TEXT_LIMIT.units),
-      token: null,
+      token: crypto.randomUUID(),
       type: "join",
     };
 

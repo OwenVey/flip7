@@ -253,11 +253,10 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
     });
   };
 
-  const welcome = (playerId: string, token: string) =>
+  const welcome = (playerId: string) =>
     reply({
       playerId,
       receipts: stored.receipts[playerId] ?? [],
-      token,
       type: "welcome",
     });
 
@@ -325,17 +324,17 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
     stored.lastActiveAt = deps.now();
   };
 
+  // WARNING: The token is the only recovery key. A join whose token is already bound resumes that player, whatever its name, so a retry after a lost welcome never adds a second player.
   const joinSeat = (
     connectionId: string,
     rawName: string,
-    token: string | null,
+    token: string,
     avatar: number | undefined
   ) => {
     const joined = seatOf(connectionId);
-    const joinedToken = joined ? stored.tokens[joined.playerId] : undefined;
 
-    if (joined && joinedToken !== undefined) {
-      return welcome(joined.playerId, joinedToken);
+    if (joined && findPlayer(game, joined.playerId)) {
+      return welcome(joined.playerId);
     }
 
     const known = Object.entries(stored.tokens).find(
@@ -344,11 +343,11 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
 
     const knownPlayer = known ? findPlayer(game, known[0]) : undefined;
 
-    if (knownPlayer && token !== null) {
+    if (knownPlayer) {
       knownPlayer.connected = true;
       seat(connectionId, knownPlayer.id);
 
-      return welcome(knownPlayer.id, token);
+      return welcome(knownPlayer.id);
     }
 
     const name = cleanName(rawName);
@@ -358,7 +357,6 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
     }
 
     const playerId = deps.newId();
-    const newToken = deps.newId();
     addPlayer(
       game,
       playerId,
@@ -367,10 +365,10 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
         ? avatar
         : pickAvatar(deps.random(), takenAvatars(game.players))
     );
-    stored.tokens[playerId] = newToken;
+    stored.tokens[playerId] = token;
     seat(connectionId, playerId);
 
-    return welcome(playerId, newToken);
+    return welcome(playerId);
   };
 
   const removeFromRoom = (
@@ -588,7 +586,7 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
   const handleJoin = (
     connectionId: string,
     name: string,
-    token: string | null,
+    token: string,
     avatar?: number
   ) =>
     attempt(() => {

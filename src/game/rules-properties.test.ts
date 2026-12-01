@@ -260,11 +260,19 @@ describe("moves", () => {
 
         await room().receive(
           "c1",
-          JSON.stringify({ name: "Ada", token: null, type: "join" })
+          JSON.stringify({
+            name: "Ada",
+            token: crypto.randomUUID(),
+            type: "join",
+          })
         );
         await room().receive(
           "c2",
-          JSON.stringify({ name: "Ben", token: null, type: "join" })
+          JSON.stringify({
+            name: "Ben",
+            token: crypto.randomUUID(),
+            type: "join",
+          })
         );
 
         if (phase === "playing") {

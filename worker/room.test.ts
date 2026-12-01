@@ -186,7 +186,7 @@ const harness = async () => {
 
   const join = async (id: string) => {
     const ws = await socket(id);
-    await message(ws, { name: id, token: null, type: "join" });
+    await message(ws, { name: id, token: crypto.randomUUID(), type: "join" });
 
     return ws;
   };
@@ -335,7 +335,11 @@ describe(GameRoom, () => {
     const visitor = await socket("Visitor");
     visitor.failSetState = true;
 
-    await message(visitor, { name: "Visitor", token: null, type: "join" });
+    await message(visitor, {
+      name: "Visitor",
+      token: crypto.randomUUID(),
+      type: "join",
+    });
     await room().onError(asConnection(host));
 
     expect([host.closes, visitor.closes]).toStrictEqual([[1011], [1011]]);

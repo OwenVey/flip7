@@ -121,13 +121,8 @@ describe(parseServerMessage, () => {
   const requestId = "0e70d672-ab43-4010-b12b-8d44bdbe9fd8";
 
   it.each([
-    { playerId: "a", receipts: [], token: "room-token", type: "welcome" },
-    {
-      playerId: "a",
-      receipts: [requestId],
-      token: "room-token",
-      type: "welcome",
-    },
+    { playerId: "a", receipts: [], type: "welcome" },
+    { playerId: "a", receipts: [requestId], type: "welcome" },
     { requestId, type: "accepted" },
     { message: "Cannot hit", requestId, stale: false, type: "rejected" },
     { message: "Room is locked", type: "watchError" },

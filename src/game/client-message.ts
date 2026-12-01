@@ -94,7 +94,7 @@ const ClientMessageSchema = v.variant("type", [
   v.object({
     avatar: v.optional(v.number()),
     name: v.pipe(v.string(), v.maxLength(NAME_TEXT_LIMIT.units)),
-    token: v.nullable(IdSchema),
+    token: UuidSchema,
     type: v.literal("join"),
   }),
   v.object({

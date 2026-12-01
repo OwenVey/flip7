@@ -10,6 +10,15 @@ import type { Delivery } from "./room-adapters";
 export const START = 1_000_000;
 export const random = () => 0.5;
 
+let tokens = 0;
+
+/** A new rejoin token, as a browser makes before its first join. */
+export const newToken = () => {
+  tokens += 1;
+
+  return `00000000-0000-4000-8000-${String(tokens).padStart(12, "0")}`;
+};
+
 export type Traffic = Record<string, Delivery[]>;
 
 /** A client message whose Move sequence, when left out, is the table's current one. */
@@ -94,7 +103,7 @@ export const harness = async ({ create = true } = {}) => {
   const join = async (
     id: string,
     name: string,
-    token: string | null = null,
+    token: string = newToken(),
     avatar?: number
   ) => {
     if (!net.all().some((socket) => socket.id === id)) {
@@ -103,7 +112,7 @@ export const harness = async ({ create = true } = {}) => {
 
     const seen = await send(id, { avatar, name, token, type: "join" });
 
-    return welcomeIn(seen[id] ?? []);
+    return { ...welcomeIn(seen[id] ?? []), token };
   };
 
   const restart = async () =>
