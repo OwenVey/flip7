@@ -19,10 +19,10 @@ import {
   configure,
   createGame,
   hit,
-  kick,
   playFor,
   playForAbsent,
   stay,
+  evict,
 } from "./engine";
 import { eventPlayers, settlesRound } from "./game-events";
 import type { GameEvent, GameEventType } from "./game-events";
@@ -330,7 +330,7 @@ describe("the events the engine records", () => {
   it("keeps a player's name from when the event happened", () => {
     const state = deal(["a", "b", "c"], [num(5), num(3), num(4)]);
     stay(state, "a", random);
-    kick(state, "a", "b", random);
+    evict(state, "b", { by: "a", how: "kicked" }, random);
     playerOf(state, "a").name = "Renamed";
 
     expect(eventsOf(state.log).slice(-2)).toStrictEqual([

@@ -558,6 +558,64 @@ describe("evicting a player", () => {
     expect(Object.hasOwn(h.stored().lastRequests, ben.playerId)).toBeFalsy();
     expect(Object.hasOwn(h.stored().tokens, ben.playerId)).toBeFalsy();
   });
+
+  it.each([
+    {
+      evict: async (h: Harness, benId: string) =>
+        await h.send("ana-tab", { playerId: benId, type: "kick" }),
+      how: "kick",
+      watching: null,
+    },
+    {
+      evict: async (h: Harness) => await h.send("ben-tab", { type: "leave" }),
+      how: "leave",
+      watching: null,
+    },
+    {
+      evict: async (h: Harness) =>
+        await h.send("ben-tab", { type: "watchInstead" }),
+      how: "watch instead",
+      watching: "ben-tab",
+    },
+  ])(
+    "forgets the token and last request and closes every other Seat on $how",
+    async ({ evict, watching }) => {
+      const h = await harness();
+      await h.join("ana-tab", "Ana");
+      const ben = await h.join("ben-tab", "Ben");
+      await h.join("ben-phone", "", ben.token);
+      await h.edit((saved) => {
+        saved.lastRequests[ben.playerId] = requestId(9);
+      });
+
+      await evict(h, ben.playerId);
+
+      expect({
+        admissions: ["ben-tab", "ben-phone"].map((id) => h.admission(id)),
+        lastRequest: Object.hasOwn(h.stored().lastRequests, ben.playerId),
+        token: Object.hasOwn(h.stored().tokens, ben.playerId),
+      }).toStrictEqual({
+        admissions: ["ben-tab", "ben-phone"].map((id) =>
+          id === watching ? { watchedAt: START } : "retired"
+        ),
+        lastRequest: false,
+        token: false,
+      });
+
+      h.connect("ben-return");
+
+      const rejoined = await h.send("ben-return", {
+        name: "",
+        token: ben.token,
+        type: "join",
+      });
+
+      expect(messagesIn(rejoined["ben-return"] ?? [])).toContainEqual({
+        message: "Enter a name to join.",
+        type: "error",
+      });
+    }
+  );
 });
 
 describe("handing over hosting", () => {

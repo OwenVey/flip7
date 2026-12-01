@@ -4,10 +4,10 @@ import {
   chat,
   configure,
   createGame,
-  leave,
   nextRound,
   playForBot,
   startGame,
+  evict,
 } from "../game/engine";
 import type { GameState } from "../game/engine";
 import { LOG_LIMIT } from "../game/game-log";
@@ -260,7 +260,7 @@ export const stressRoom = (
     winnerId !== undefined &&
     winnerId !== viewerId
   ) {
-    leave(state, winnerId, random);
+    evict(state, winnerId, { how: "left" }, random);
   }
 
   for (const message of unsent) {
