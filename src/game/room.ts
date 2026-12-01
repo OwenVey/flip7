@@ -4,10 +4,12 @@ import { findPlayer } from "./engine";
 import {
   PROTOCOL_VERSION,
   RELOAD_REQUIRED_CLOSE_CODE,
+  ROOM_BUSY_CLOSE_CODE,
   ROOM_MISSING_CLOSE_CODE,
   ROOM_UPDATING_CLOSE_CODE,
 } from "./protocol";
 import type { PreviewMessage, ServerMessage } from "./protocol";
+import { roomForConnection } from "./room-capacity";
 import { JOIN_FIRST, planRoom } from "./room-plan";
 import type {
   OpenConnection,
@@ -19,6 +21,7 @@ import type {
 import { createRoomRequestLimits } from "./room-request-limits";
 import { isSeat, newStoredRoom } from "./stored-room";
 import type { Admission, StoredRoom } from "./stored-room";
+import { visitorDeadline } from "./timers";
 
 /** What `RoomStore.load` found in storage. */
 export type LoadRoomResult =
@@ -80,6 +83,7 @@ interface RoomPorts {
 
 const CONNECTION_FAILED = 1011;
 const TOO_MANY_REQUESTS = 1013;
+const ROOM_BUSY = { code: ROOM_BUSY_CLOSE_CODE, reason: "Room busy" } as const;
 
 const NOTICES = {
   chat: "You're sending messages too quickly. Try again in a moment.",
@@ -132,14 +136,18 @@ const createOperationQueue = () => {
  * departures it settles. Every step plans from the state the previous one
  * committed, whether or not the host lets events in while `store` is
  * suspended. A rejected operation doesn't hold up the next. The synchronous
- * methods (`connect`, `rejectConnect`, `enforceProtocol`, `exists`) read the
- * last committed state without waiting. Inside an operation, call the
+ * methods (`rejectConnect`, `enforceProtocol`, `exists`) read the last
+ * committed state without waiting. `connect` does too: it accepts or turns
+ * away the connection and sends its view at once, then queues one operation
+ * that sets the alarm for the new Visitor's deadline when the saved alarm is
+ * later. Inside an operation, call the
  * internal steps directly, never a queued method, or the operation waits on
  * itself.
  */
 export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   let stored: StoredRoom | null = null;
   let unsupported = false;
+  let savedAlarmAt: number | null = null;
   const departures: Admission[] = [];
   const limits = createRoomRequestLimits();
   const serialize = createOperationQueue();
@@ -147,9 +155,9 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   const listOpen = () => {
     const open: OpenConnection[] = [];
 
-    for (const { admission, id, lastPing, retired } of connections.open()) {
+    for (const { retired, ...connection } of connections.open()) {
       if (!retired) {
-        open.push({ admission, id, lastPing });
+        open.push(connection);
       }
     }
 
@@ -297,9 +305,11 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       if (result.expired) {
         await store.clear();
         stored = null;
+        savedAlarmAt = null;
       } else {
         await store.save(draft, result.alarmAt);
         stored = draft;
+        savedAlarmAt = result.alarmAt;
       }
     }
 
@@ -423,7 +433,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     }
   };
 
-  const rejectConnect = (protocolVersion: number | null) => {
+  const refuse = (protocolVersion: number | null, others: OpenConnection[]) => {
     if (unsupported) {
       return { code: ROOM_UPDATING_CLOSE_CODE, reason: "Room updating" };
     }
@@ -436,7 +446,37 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       return { code: RELOAD_REQUIRED_CLOSE_CODE, reason: "Reload required" };
     }
 
+    if (roomForConnection(others).kind === "full") {
+      return ROOM_BUSY;
+    }
+
     return null;
+  };
+
+  const rejectConnect = (protocolVersion: number | null) =>
+    refuse(protocolVersion, listOpen());
+
+  const alarmCovers = (deadline: number) =>
+    savedAlarmAt !== null &&
+    savedAlarmAt > deps.now() &&
+    savedAlarmAt <= deadline;
+
+  const scheduleVisitor = async (id: string) => {
+    const visitor = listOpen().find((connection) => connection.id === id);
+
+    if (
+      !visitor ||
+      visitor.admission ||
+      alarmCovers(visitorDeadline(visitor.connectedAt, visitor.lastPing))
+    ) {
+      return;
+    }
+
+    try {
+      await apply((room) => room.schedule());
+    } catch (error) {
+      deps.report("visitor_alarm_failed", String(error));
+    }
   };
 
   return {
@@ -461,8 +501,9 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       });
     },
 
-    connect: (id: string, protocolVersion: number | null) => {
-      const rejection = rejectConnect(protocolVersion);
+    connect: async (id: string, protocolVersion: number | null) => {
+      const others = listOpen().filter((connection) => connection.id !== id);
+      const rejection = refuse(protocolVersion, others);
 
       if (rejection) {
         close(id, rejection.code, rejection.reason);
@@ -474,8 +515,18 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
         return;
       }
 
+      const capacity = roomForConnection(others);
+
+      if (capacity.kind === "room" && capacity.evict !== null) {
+        close(capacity.evict, ROOM_BUSY.code, ROOM_BUSY.reason);
+      }
+
       const { seats } = stageSeats(listOpen());
       send(id, planRoom(stored, seats, deps).viewFor(id));
+
+      await serialize(async () => {
+        await scheduleVisitor(id);
+      });
     },
 
     create: async (code: string) =>

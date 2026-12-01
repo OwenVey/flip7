@@ -13,6 +13,7 @@ const RoomNotice = (props: {
   children: JSX.Element;
   onReload?: () => void;
   onReturn?: () => void;
+  onRetry?: () => void;
 }) => (
   <StatusScreen
     title={props.title}
@@ -31,6 +32,9 @@ const RoomNotice = (props: {
     <div class="status-screen-actions">
       <Show when={props.onReturn}>
         <Button onClick={() => props.onReturn?.()}>Return to room</Button>
+      </Show>
+      <Show when={props.onRetry}>
+        <Button onClick={() => props.onRetry?.()}>Try again</Button>
       </Show>
       <Show when={props.onReload}>
         <Button data-variant="solid" onClick={() => props.onReload?.()}>

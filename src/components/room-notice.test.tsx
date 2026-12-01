@@ -25,6 +25,26 @@ describe("<RoomNotice />", () => {
     ).toBe("/");
   });
 
+  it("offers to try again when given a retry", () => {
+    let retries = 0;
+
+    render(() => (
+      <RoomNotice
+        title="This room is busy"
+        card="deck"
+        onRetry={() => {
+          retries += 1;
+        }}
+      >
+        Try again in a moment.
+      </RoomNotice>
+    ));
+
+    screen.getByRole("button", { name: "Try again" }).click();
+
+    expect(retries).toBe(1);
+  });
+
   it("leaves out the code when there isn't one", () => {
     render(() => (
       <RoomNotice title="Not a room code" card="empty">

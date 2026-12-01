@@ -38,6 +38,7 @@ const RETIRED = { retired: true } as const;
 type SocketState =
   | {
       admission: Admission | null;
+      connectedAt: number;
       protocol: number | null;
     }
   | typeof RETIRED;
@@ -52,6 +53,9 @@ const admissionOf = (state: SocketState | null) =>
 
 const protocolOf = (state: SocketState | null) =>
   state && "protocol" in state ? state.protocol : null;
+
+const connectedAtOf = (state: SocketState | null, fallback: number) =>
+  state && "connectedAt" in state ? state.connectedAt : fallback;
 
 /**
  * The Room's Durable Object. It maps PartyServer callbacks onto the Room and
@@ -133,12 +137,13 @@ export class GameRoom extends Server<Env> {
   override async onConnect(connection: RoomConnection, ctx: ConnectionContext) {
     const protocol = protocolFromRequest(ctx.request);
 
-    await this.handle(connection, () => {
-      if (protocol === PROTOCOL_VERSION) {
-        connection.setState({ admission: null, protocol });
-      }
-
-      this.room.connect(connection.id, protocol);
+    await this.handle(connection, async () => {
+      connection.setState({
+        admission: null,
+        connectedAt: deps.now(),
+        protocol,
+      });
+      await this.room.connect(connection.id, protocol);
     });
   }
 
@@ -218,7 +223,11 @@ export class GameRoom extends Server<Env> {
           return "gone";
         }
 
-        connection.setState({ admission, protocol: PROTOCOL_VERSION });
+        connection.setState({
+          admission,
+          connectedAt: connectedAtOf(connection.state, deps.now()),
+          protocol: PROTOCOL_VERSION,
+        });
 
         return "admitted";
       },
@@ -231,11 +240,13 @@ export class GameRoom extends Server<Env> {
       },
       open: () => {
         const open = [];
+        const now = deps.now();
 
         for (const connection of this.getConnections<SocketState>()) {
           if (connection.readyState === WebSocket.OPEN) {
             open.push({
               admission: admissionOf(connection.state),
+              connectedAt: connectedAtOf(connection.state, now),
               id: connection.id,
               lastPing: this.ctx.getWebSocketAutoResponseTimestamp(connection),
               retired: this.isRetired(connection),

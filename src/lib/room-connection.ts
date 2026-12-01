@@ -10,6 +10,7 @@ import {
   PROTOCOL_QUERY_PARAM,
   PROTOCOL_VERSION,
   RELOAD_REQUIRED_CLOSE_CODE,
+  ROOM_BUSY_CLOSE_CODE,
   ROOM_MISSING_CLOSE_CODE,
   ROOM_PARTY,
   ROOM_REMOVED_CLOSE_CODE,
@@ -166,7 +167,8 @@ export const createRoomConnection = (code: string, reload: () => void) => {
       shouldReconnectOnClose: ({ code: closeCode }) =>
         closeCode !== ROOM_REMOVED_CLOSE_CODE &&
         closeCode !== ROOM_MISSING_CLOSE_CODE &&
-        closeCode !== RELOAD_REQUIRED_CLOSE_CODE,
+        closeCode !== RELOAD_REQUIRED_CLOSE_CODE &&
+        closeCode !== ROOM_BUSY_CLOSE_CODE,
     });
 
     socket = ws;
