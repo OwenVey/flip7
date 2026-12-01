@@ -1,5 +1,6 @@
 import type { Card } from "./cards";
 import type { GameState, Player } from "./engine";
+import { isOnlineHuman } from "./player";
 import { DEFAULT_SETTINGS } from "./settings";
 
 export const MIN_PLAYERS = 2;
@@ -63,6 +64,25 @@ export const rejectWatchInstead = (
 /** A player may stay only once they have at least one card in front of them. */
 export const canStay = (player: { hand: readonly Card[] }) =>
   player.hand.length > 0;
+
+/** Who may be handed hosting: a person, not a bot, who is connected. */
+export const canHost = (player: Pick<Player, "bot" | "connected">) =>
+  isOnlineHuman(player);
+
+/**
+ * Who hosting falls to: the first player who can host, else the first human
+ * (online or not), else nobody. `excludeId` skips one player, such as the host.
+ */
+export const nextHost = <P extends Pick<Player, "bot" | "connected" | "id">>(
+  view: { players: readonly P[] },
+  excludeId?: string
+) => {
+  const humans = view.players.filter(
+    (player) => !player.bot && player.id !== excludeId
+  );
+
+  return humans.find(canHost) ?? humans[0] ?? null;
+};
 
 const findPlayer = (view: MovesView, id: string) =>
   view.players.find((player) => player.id === id);
@@ -210,7 +230,7 @@ const rejectMakeHost = (
     return "Bots can't be the host.";
   }
 
-  return player.connected
+  return canHost(player)
     ? null
     : `${player.name} is offline. Only an online player can be the host.`;
 };

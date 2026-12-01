@@ -1,7 +1,7 @@
 import type { Random } from "./cards";
 import { findPlayer, playForAbsent, playForBot, handOffHost } from "./engine";
 import type { GameState } from "./engine";
-import { waitingOn } from "./moves";
+import { nextHost, waitingOn } from "./moves";
 import { isOnlineHuman } from "./player";
 import { HEARTBEAT_STALE_MS } from "./protocol";
 
@@ -64,7 +64,10 @@ export const syncTimers = (room: RoomTimers, now: number) => {
   const hasOnlineHuman = game.players.some(isOnlineHuman);
   const host = game.hostId === null ? undefined : findPlayer(game, game.hostId);
 
-  if (hasOnlineHuman && host?.connected === false) {
+  if (
+    host?.connected === false &&
+    nextHost(game, host.id)?.connected === true
+  ) {
     room.hostLeftAt ??= now;
   } else {
     room.hostLeftAt = null;

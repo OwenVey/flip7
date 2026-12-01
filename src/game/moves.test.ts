@@ -9,7 +9,13 @@ import {
 } from "../test/deal-game";
 import { addBot, addPlayer, createGame, hit, stay } from "./engine";
 import type { GameState } from "./engine";
-import { availableMoves, rejectMove, waitingOn } from "./moves";
+import {
+  availableMoves,
+  canHost,
+  nextHost,
+  rejectMove,
+  waitingOn,
+} from "./moves";
 import type { AvailableMoves, Move, MovesView, PlayMove } from "./moves";
 
 const lobby = (names: string[]) => {
@@ -165,6 +171,56 @@ describe(rejectMove, () => {
     expect(rejectMove(state, "a", { forId: "b", type: "stay" })).toBe(
       "b needs a card in front of them before they can stay."
     );
+  });
+});
+
+describe("who can be the host", () => {
+  it("only lets a connected person host", () => {
+    expect([
+      canHost({ bot: false, connected: true }),
+      canHost({ bot: false, connected: false }),
+      canHost({ bot: true, connected: true }),
+    ]).toStrictEqual([true, false, false]);
+  });
+
+  it("passes hosting to an online person ahead of an offline one", () => {
+    const state = lobby(["a", "b", "c"]);
+    goOffline(state, "a");
+
+    expect(nextHost(state)?.id).toBe("b");
+  });
+
+  it("falls back to an offline person when nobody can host", () => {
+    const state = lobby(["a", "b"]);
+    makeBot(state, "a");
+    goOffline(state, "b");
+
+    expect(nextHost(state)?.id).toBe("b");
+  });
+
+  it("never passes hosting to a bot", () => {
+    const state = lobby(["a", "b"]);
+    makeBot(state, "a");
+
+    expect(nextHost(state)?.id).toBe("b");
+  });
+
+  it("passes hosting to nobody when only bots remain", () => {
+    const state = lobby(["a", "b"]);
+    makeBot(state, "a");
+    makeBot(state, "b");
+
+    expect(nextHost(state)).toBeNull();
+  });
+
+  it("skips the excluded player", () => {
+    const state = lobby(["a", "b", "c"]);
+    goOffline(state, "b");
+
+    expect([nextHost(state, "a")?.id, nextHost(state, "c")?.id]).toStrictEqual([
+      "c",
+      "a",
+    ]);
   });
 });
 
