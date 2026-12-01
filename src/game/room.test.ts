@@ -1,5 +1,5 @@
 /* oxlint-disable eslint/no-await-in-loop -- Messages reach the Room one at a time, in order. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { closesOf, framesOf, isMessage } from "../test/room-adapters";
 import type { Delivery } from "../test/room-adapters";
@@ -319,6 +319,25 @@ describe("commands", () => {
         type: "rejected",
       },
     ]);
+  });
+
+  it("reuses retained log entry sizes across chat commands", async () => {
+    const h = await harness();
+    await h.join("ana-tab", "Ana");
+    await h.send("ana-tab", { text: "first message", type: "chat" });
+    const first = JSON.stringify(h.stored().game.log.at(-1));
+    const encode = vi.spyOn(TextEncoder.prototype, "encode");
+
+    try {
+      await h.send("ana-tab", { text: "second message", type: "chat" });
+      const second = JSON.stringify(h.stored().game.log.at(-1));
+
+      expect(second).not.toBe(first);
+      expect(encode).toHaveBeenCalledWith(second);
+      expect(encode).not.toHaveBeenCalledWith(first);
+    } finally {
+      encode.mockRestore();
+    }
   });
 
   it("only lets seated players chat", async () => {

@@ -18,7 +18,7 @@ export const CHAT_MAX_LENGTH = CHAT_TEXT_LIMIT.graphemes;
 const LATEST_DATE_MS = 8_640_000_000_000_000;
 const WHITESPACE = /\s+/gu;
 const encoder = new TextEncoder();
-const entryBytes = new WeakMap<LogEntry, number>();
+const entryBytes = new WeakMap<LogEntry[], Map<number, number>>();
 const reactionBucketBytes = new WeakMap<Map<string, ReactionEmoji>, number>();
 
 const logEntryFields = {
@@ -88,11 +88,13 @@ export const clearGameLog = (state: GameLogState) => {
 };
 
 const retainedBytes = (state: GameLogState, entry: LogEntry) => {
-  const cached = entryBytes.get(entry);
+  const sizes = entryBytes.get(state.log) ?? new Map<number, number>();
+  const cached = sizes.get(entry.id);
   const bytes = cached ?? encoder.encode(JSON.stringify(entry)).byteLength;
 
   if (cached === undefined) {
-    entryBytes.set(entry, bytes);
+    sizes.set(entry.id, bytes);
+    entryBytes.set(state.log, sizes);
   }
 
   const reactions = state.chatReactions.get(entry.id);
@@ -111,6 +113,28 @@ const retainedBytes = (state: GameLogState, entry: LogEntry) => {
   }
 
   return bytes + 1 + reactionBytes;
+};
+
+/**
+ * Carries cached byte sizes from `from` to `to`, a `structuredClone` of it, so
+ * the clone's next trim doesn't re-encode the whole retained log. Entries never
+ * change once appended, and every reaction change drops its bucket's size.
+ */
+export const carryLogSizes = (from: GameLogState, to: GameLogState) => {
+  const sizes = entryBytes.get(from.log);
+
+  if (sizes) {
+    entryBytes.set(to.log, new Map(sizes));
+  }
+
+  for (const [messageId, reactions] of from.chatReactions) {
+    const bytes = reactionBucketBytes.get(reactions);
+    const copy = to.chatReactions.get(messageId);
+
+    if (bytes !== undefined && copy) {
+      reactionBucketBytes.set(copy, bytes);
+    }
+  }
 };
 
 const trimLog = (state: GameLogState) => {
@@ -134,6 +158,7 @@ const trimLog = (state: GameLogState) => {
   }
 
   for (const removed of state.log.splice(0, state.log.length - kept)) {
+    entryBytes.get(state.log)?.delete(removed.id);
     state.chatReactions.delete(removed.id);
   }
 };

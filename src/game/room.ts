@@ -1,6 +1,7 @@
 import { parseClientMessage } from "./client-message";
 import type { ClientMessage } from "./client-message";
 import { findPlayer } from "./engine";
+import { carryLogSizes } from "./game-log";
 import {
   PROTOCOL_VERSION,
   RELOAD_REQUIRED_CLOSE_CODE,
@@ -315,6 +316,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     }
 
     const draft = structuredClone(from);
+    carryLogSizes(from.game, draft.game);
     const { changes, seats } = stageSeats(listOpen());
     const result = plan(planRoom(draft, seats, deps));
 
