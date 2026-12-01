@@ -66,6 +66,12 @@ export interface RoomDeps extends PlanDeps {
 /** A message from a connection: text, or a binary frame the Room ignores. */
 export type RoomFrame = string | ArrayBuffer | ArrayBufferView;
 
+/**
+ * What the Room needs from its host. The ports may suspend only in `store`;
+ * `connections` and `deps` answer synchronously. The Room orders its own
+ * operations (see `createRoom`), so an adapter may deliver the next event while
+ * a save is still in flight.
+ */
 interface RoomPorts {
   store: RoomStore;
   connections: RoomConnections;
@@ -101,6 +107,17 @@ const stageSeats = (open: OpenConnection[]) => {
 
 type Plan = (room: ReturnType<typeof planRoom>) => RoomOutcome | RoomPassing;
 
+const createOperationQueue = () => {
+  let tail: Promise<unknown> = Promise.resolve();
+
+  return async <T>(operation: () => Promise<T>) => {
+    const result = tail.then(operation);
+    tail = result.catch(() => null);
+
+    return await result;
+  };
+};
+
 /**
  * One Room: its game, Seats, Spectators and clocks, behind the storage and
  * connections it is given. Each call runs one step in a fixed order: plan on a
@@ -108,12 +125,24 @@ type Plan = (room: ReturnType<typeof planRoom>) => RoomOutcome | RoomPassing;
  * when the Room expires. A failed save leaves the Room and its Seats as they
  * were. Connections that leave are queued as departures and settled after the
  * step that noticed them.
+ *
+ * Ordering: every async method (`load`, `create`, `start`, `receive`,
+ * `alarm`, `closed`, `errored`) is one operation, and operations run one at a
+ * time in call order, each through its saves, Seat commits, deliveries and the
+ * departures it settles. Every step plans from the state the previous one
+ * committed, whether or not the host lets events in while `store` is
+ * suspended. A rejected operation doesn't hold up the next. The synchronous
+ * methods (`connect`, `rejectConnect`, `enforceProtocol`, `exists`) read the
+ * last committed state without waiting. Inside an operation, call the
+ * internal steps directly, never a queued method, or the operation waits on
+ * itself.
  */
 export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   let stored: StoredRoom | null = null;
   let unsupported = false;
   const departures: Admission[] = [];
   const limits = createRoomRequestLimits();
+  const serialize = createOperationQueue();
 
   const listOpen = () => {
     const open: OpenConnection[] = [];
@@ -337,7 +366,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     return false;
   };
 
-  const receive = async (id: string, frame: RoomFrame) => {
+  const receiveFrame = async (id: string, frame: RoomFrame) => {
     await tryFlush();
 
     if (!stored || ArrayBuffer.isView(frame) || frame instanceof ArrayBuffer) {
@@ -412,20 +441,24 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
 
   return {
     alarm: async () => {
-      if (unsupported) {
-        adopt(await store.load(deps.now()));
+      await serialize(async () => {
+        if (unsupported) {
+          adopt(await store.load(deps.now()));
 
-        return;
-      }
+          return;
+        }
 
-      await flush();
-      await apply((room) => room.alarm());
-      await flush();
+        await flush();
+        await apply((room) => room.alarm());
+        await flush();
+      });
     },
 
     closed: async (id: string) => {
-      retire(id);
-      await flush();
+      await serialize(async () => {
+        retire(id);
+        await flush();
+      });
     },
 
     connect: (id: string, protocolVersion: number | null) => {
@@ -445,17 +478,18 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       send(id, planRoom(stored, seats, deps).viewFor(id));
     },
 
-    create: async (code: string) => {
-      if (stored || unsupported) {
-        return false;
-      }
+    create: async (code: string) =>
+      await serialize(async () => {
+        if (stored || unsupported) {
+          return false;
+        }
 
-      await apply((room) => room.reconcile(), {
-        from: newStoredRoom(code, deps.now()),
-      });
+        await apply((room) => room.reconcile(), {
+          from: newStoredRoom(code, deps.now()),
+        });
 
-      return true;
-    },
+        return true;
+      }),
 
     enforceProtocol: (id: string, protocolVersion: number | null) => {
       if (stored && protocolVersion !== PROTOCOL_VERSION) {
@@ -464,27 +498,37 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     },
 
     errored: async (id: string) => {
-      close(id, CONNECTION_FAILED, "Connection failed");
-      await flush();
+      await serialize(async () => {
+        close(id, CONNECTION_FAILED, "Connection failed");
+        await flush();
+      });
     },
 
     exists: () => stored !== null || unsupported,
 
     load: async () => {
-      adopt(await store.load(deps.now()));
+      await serialize(async () => {
+        adopt(await store.load(deps.now()));
+      });
     },
 
-    receive,
+    receive: async (id: string, frame: RoomFrame) => {
+      await serialize(async () => {
+        await receiveFrame(id, frame);
+      });
+    },
 
     rejectConnect,
 
     start: async () => {
-      if (!stored) {
-        return;
-      }
+      await serialize(async () => {
+        if (!stored) {
+          return;
+        }
 
-      await apply((room) => room.reconcile());
-      await flush();
+        await apply((room) => room.reconcile());
+        await flush();
+      });
     },
   };
 };
