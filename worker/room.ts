@@ -112,6 +112,20 @@ export class GameRoom extends Server<Env> {
       return new Response("Expected a WebSocket", { status: 426 });
     }
 
+    const protocol = Number(
+      new URL(request.url).searchParams.get(PROTOCOL_QUERY_PARAM)
+    );
+
+    const rejection = this.room.rejectConnect(protocol);
+
+    if (rejection) {
+      const pair = new WebSocketPair();
+      pair[1].accept();
+      pair[1].close(rejection.code, rejection.reason);
+
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+
     return await super.fetch(
       withServerConnectionId(request, crypto.randomUUID())
     );

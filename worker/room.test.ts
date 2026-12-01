@@ -213,8 +213,11 @@ const harness = async () => {
 
 const UPGRADE = { Upgrade: "websocket" };
 
-const upgrade = (headers: Record<string, string>) =>
-  new Request("https://flip7.test/parties/game-room/ABCDE?_pk=mine&extra=1", {
+const upgrade = (
+  headers: Record<string, string>,
+  query = `_pk=mine&${PROTOCOL_QUERY_PARAM}=${PROTOCOL_VERSION}&extra=1`
+) =>
+  new Request(`https://flip7.test/parties/game-room/ABCDE?${query}`, {
     headers,
   });
 
@@ -235,8 +238,65 @@ describe(GameRoom, () => {
     expect([missing.status, plain.status]).toStrictEqual([404, 426]);
     expect(ctx.upgrades).toHaveLength(1);
     const url = new URL(ctx.upgrades[0]?.url ?? "");
-    expect([...url.searchParams.keys()]).toStrictEqual(["_pk"]);
+    expect([...url.searchParams.keys()]).toStrictEqual([
+      "_pk",
+      PROTOCOL_QUERY_PARAM,
+    ]);
     expect(url.searchParams.get("_pk")).not.toBe("mine");
+  });
+
+  it("closes mismatched protocol upgrades during fetch via WebSocketPair", async () => {
+    const closed: { code: number; reason: string }[] = [];
+    let accepted = 0;
+
+    vi.stubGlobal(
+      "WebSocketPair",
+      class FakePair {
+        0 = { kind: "client" };
+        1 = {
+          accept: () => {
+            accepted += 1;
+          },
+          close: (code: number, reason: string) => {
+            closed.push({ code, reason });
+          },
+        };
+      }
+    );
+    vi.stubGlobal(
+      "Response",
+      class FakeResponse {
+        status: number;
+        webSocket?: unknown;
+
+        constructor(
+          _body: BodyInit | null,
+          init?: { status?: number; webSocket?: unknown }
+        ) {
+          this.status = init?.status ?? 200;
+          this.webSocket = init?.webSocket;
+        }
+      }
+    );
+
+    const { ctx, room } = await harness();
+    await room().create("ABCDE");
+
+    const response = await room().fetch(
+      upgrade(UPGRADE, `${PROTOCOL_QUERY_PARAM}=${PROTOCOL_VERSION + 1}`)
+    );
+
+    expect({
+      accepted,
+      closed,
+      status: response.status,
+      upgrades: ctx.upgrades.length,
+    }).toStrictEqual({
+      accepted: 1,
+      closed: [{ code: RELOAD_REQUIRED_CLOSE_CODE, reason: "Reload required" }],
+      status: 101,
+      upgrades: 0,
+    });
   });
 
   it("carries connections, messages and closes through to the Room", async () => {

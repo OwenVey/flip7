@@ -394,6 +394,22 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     }
   };
 
+  const rejectConnect = (protocolVersion: number | null) => {
+    if (unsupported) {
+      return { code: ROOM_UPDATING_CLOSE_CODE, reason: "Room updating" };
+    }
+
+    if (!stored) {
+      return { code: ROOM_MISSING_CLOSE_CODE, reason: "Room closed" };
+    }
+
+    if (protocolVersion !== PROTOCOL_VERSION) {
+      return { code: RELOAD_REQUIRED_CLOSE_CODE, reason: "Reload required" };
+    }
+
+    return null;
+  };
+
   return {
     alarm: async () => {
       if (unsupported) {
@@ -413,21 +429,15 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     },
 
     connect: (id: string, protocolVersion: number | null) => {
-      if (unsupported) {
-        close(id, ROOM_UPDATING_CLOSE_CODE, "Room updating");
+      const rejection = rejectConnect(protocolVersion);
+
+      if (rejection) {
+        close(id, rejection.code, rejection.reason);
 
         return;
       }
 
       if (!stored) {
-        close(id, ROOM_MISSING_CLOSE_CODE, "Room closed");
-
-        return;
-      }
-
-      if (protocolVersion !== PROTOCOL_VERSION) {
-        close(id, RELOAD_REQUIRED_CLOSE_CODE, "Reload required");
-
         return;
       }
 
@@ -465,6 +475,8 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     },
 
     receive,
+
+    rejectConnect,
 
     start: async () => {
       if (!stored) {
