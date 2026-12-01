@@ -19,17 +19,14 @@ import {
   createGame,
   GameError,
   hit,
-  kick,
-  leave,
-  leaveToWatch,
   makeHost,
   nextRound,
   playFor,
   playForAbsent,
   reactToChat,
-  removePlayer,
   startGame,
   stay,
+  evict,
 } from "./engine";
 import type { GameState } from "./engine";
 import { isChat, LOG_LIMIT } from "./game-log";
@@ -111,7 +108,7 @@ describe("winning and leaving", () => {
     player(state, "a").score = 195;
     stay(state, "a", random);
     stay(state, "b", random);
-    leave(state, "a", random);
+    evict(state, "a", { how: "left" }, random);
 
     for (let count = 0; count < LOG_LIMIT; count += 1) {
       chat(state, "b", `message ${count}`);
@@ -126,7 +123,7 @@ describe("winning and leaving", () => {
   it("passes the turn and the host on when a player is removed", () => {
     const state = setup(["a", "b", "c"], [num(1), num(2), num(3)]);
 
-    removePlayer(state, "a", random);
+    evict(state, "a", { how: "left" }, random);
     expect(state.hostId).toBe("b");
     expect(state.turnId).toBe("b");
   });
@@ -152,7 +149,7 @@ describe("winning and leaving", () => {
 
   it("returns to the lobby when too few players remain", () => {
     const state = setup(["a", "b"], [num(1), num(2)]);
-    removePlayer(state, "b", random);
+    evict(state, "b", { how: "left" }, random);
     expect(state.phase).toBe("lobby");
     expect(state.players).toHaveLength(1);
   });
@@ -162,7 +159,7 @@ describe("winning and leaving", () => {
 
     rig(state, [freeze()]);
     hit(state, "a", random);
-    removePlayer(state, "a", random);
+    evict(state, "a", { how: "left" }, random);
     expect(state.choice).toBeNull();
     expect(state.turnId).toBe("b");
   });
@@ -172,7 +169,7 @@ describe("evicting a player", () => {
   it("keeps abandonment in its round and puts subsequent lobby entries before the game", () => {
     const state = setup(["a", "b"], [num(1), num(2)]);
 
-    leave(state, "b", random);
+    evict(state, "b", { how: "left" }, random);
     chat(state, "a", "Anyone for another game?");
     addPlayer(state, "c", "c", 1);
 
@@ -190,7 +187,7 @@ describe("evicting a player", () => {
     const state = setup(["a", "b", "c"], [num(1), freeze(), chance]);
     expect(state.choice?.chooserId).toBe("b");
 
-    kick(state, "a", "b", random);
+    evict(state, "b", { by: "a", how: "kicked" }, random);
 
     expect(lastEvent(state, 2)).toMatchObject({
       how: "kicked",
@@ -208,7 +205,7 @@ describe("evicting a player", () => {
     stay(state, "a", random);
     stay(state, "b", random);
 
-    leaveToWatch(state, "c", random);
+    evict(state, "c", { how: "leftToWatch" }, random);
 
     expect(state.log.slice(-2)).toMatchObject([
       { event: { how: "leftToWatch", type: "evicted" }, round: 1 },
@@ -237,8 +234,8 @@ describe("evicting a player", () => {
     hit(state, "a", random);
     choose(state, "a", "b", random);
     hit(state, "c", random);
-    leave(state, "b", random);
-    kick(state, "a", "c", random);
+    evict(state, "b", { how: "left" }, random);
+    evict(state, "c", { by: "a", how: "kicked" }, random);
 
     expect(state.discard).toStrictEqual([eligibleDiscard]);
     hit(state, "d", random);
@@ -268,7 +265,7 @@ describe("evicting a player", () => {
   it("lets the host kick another player and says so", () => {
     const state = setup(["a", "b", "c"], [num(1), num(2), num(3)]);
 
-    kick(state, "a", "b", random);
+    evict(state, "b", { by: "a", how: "kicked" }, random);
 
     expect(state.players.map((candidate) => candidate.id)).toStrictEqual([
       "a",
@@ -283,10 +280,10 @@ describe("evicting a player", () => {
     const state = setup(["a", "b"], [num(1), num(2)]);
 
     expect(() => {
-      kick(state, "b", "a", random);
+      evict(state, "a", { by: "b", how: "kicked" }, random);
     }).toThrow("Only the host can remove players.");
     expect(() => {
-      kick(state, "a", "a", random);
+      evict(state, "a", { by: "a", how: "kicked" }, random);
     }).toThrow("Use Leave to leave the room.");
     expect(state.players).toHaveLength(2);
   });
@@ -295,14 +292,14 @@ describe("evicting a player", () => {
     const state = setup(["a", "b"], [num(1), num(2)]);
 
     expect(() => {
-      kick(state, "a", "z", random);
+      evict(state, "z", { by: "a", how: "kicked" }, random);
     }).toThrow("That player already left.");
   });
 
   it("lets a player leave and says so", () => {
     const state = setup(["a", "b", "c"], [num(1), num(2), num(3)]);
 
-    leave(state, "a", random);
+    evict(state, "a", { how: "left" }, random);
 
     expect(state.hostId).toBe("b");
     expect(state.log.at(-1)).toMatchObject({
@@ -605,7 +602,7 @@ describe("held action cards through eviction", () => {
     const before = toRoomView("ABCDE", state);
     const mark = state.discard.length;
 
-    leave(state, "b", random);
+    evict(state, "b", { how: "left" }, random);
 
     expect(before).toMatchObject({
       choice: { card: heldFlipThree, chooserId: "b" },
@@ -626,7 +623,7 @@ describe("held action cards through eviction", () => {
     const spareDraws = [num(2), num(6), num(7)];
     rig(state, spareDraws);
 
-    leave(state, "c", random);
+    evict(state, "c", { how: "left" }, random);
 
     expect(toRoomView("ABCDE", state)).toMatchObject({
       choice: { card: heldFlipThree, chooserId: "b", options: ["a", "b", "d"] },
@@ -671,7 +668,7 @@ describe("held action cards through eviction", () => {
       held: [{ card: queuedFreeze, ownerId: "c" }],
     });
 
-    kick(state, "a", "c", random);
+    evict(state, "c", { by: "a", how: "kicked" }, random);
 
     expect(state.discard).not.toContainEqual(queuedFreeze);
     expect(toRoomView("ABCDE", state)).toMatchObject({

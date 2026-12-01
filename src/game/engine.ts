@@ -873,11 +873,7 @@ const shiftIndex = (index: number, removed: number, count: number) => {
   return index >= removed ? (index - 1 + count) % count : index;
 };
 
-export const removePlayer = (
-  state: GameState,
-  playerId: string,
-  random: Random
-) => {
+const removePlayer = (state: GameState, playerId: string, random: Random) => {
   const index = state.players.findIndex((player) => player.id === playerId);
   const player = state.players[index];
 
@@ -928,45 +924,40 @@ export const removePlayer = (
   advance(state, random);
 };
 
-const evict = (
+/**
+ * How a player leaves the room: kicked by the host, or by their own choice,
+ * either leaving entirely or staying on to watch.
+ */
+export type Eviction =
+  | { how: "kicked"; by: string }
+  | { how: Exclude<Extract<GameEvent, { type: "evicted" }>["how"], "kicked"> };
+
+/**
+ * Removes a player from the room and records how they went. A kick must come
+ * from the host, and is checked before anything changes.
+ */
+export const evict = (
   state: GameState,
   playerId: string,
-  random: Random,
-  how: Extract<GameEvent, { type: "evicted" }>["how"]
+  eviction: Eviction,
+  random: Random
 ) => {
+  if (eviction.how === "kicked") {
+    assertMove(state, eviction.by, { playerId, type: "kick" });
+  }
+
   const player = findPlayer(state, playerId);
 
   if (!player) {
     throw new GameError("That player already left.");
   }
 
-  recordGameEvent(state, { how, player: named(player), type: "evicted" });
+  recordGameEvent(state, {
+    how: eviction.how,
+    player: named(player),
+    type: "evicted",
+  });
   removePlayer(state, playerId, random);
-};
-
-/** The host removes another player from the room. */
-export const kick = (
-  state: GameState,
-  hostId: string,
-  playerId: string,
-  random: Random
-) => {
-  assertMove(state, hostId, { playerId, type: "kick" });
-  evict(state, playerId, random, "kicked");
-};
-
-/** A player removes themselves from the room. */
-export const leave = (state: GameState, playerId: string, random: Random) => {
-  evict(state, playerId, random, "left");
-};
-
-/** A player gives up their seat to keep watching the room. */
-export const leaveToWatch = (
-  state: GameState,
-  playerId: string,
-  random: Random
-) => {
-  evict(state, playerId, random, "leftToWatch");
 };
 
 export const backToLobby = (state: GameState, playerId: string) => {

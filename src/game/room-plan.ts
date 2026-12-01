@@ -11,9 +11,7 @@ import {
   findPlayer,
   GameError,
   hasHumans,
-  kick,
-  leave,
-  leaveToWatch,
+  evict,
   makeHost,
   nextRound,
   playFor,
@@ -21,6 +19,7 @@ import {
   reactToChat,
   startGame,
 } from "./engine";
+import type { Eviction } from "./engine";
 import { MAX_SPECTATORS, rejectWatchInstead } from "./moves";
 import {
   cleanName,
@@ -353,19 +352,31 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
     return welcome(playerId, newToken);
   };
 
-  const evict = (playerId: string, reason: "kicked" | "left") => {
+  const removeFromRoom = (
+    playerId: string,
+    eviction: Eviction,
+    { keepConnectionId }: { keepConnectionId?: string } = {}
+  ) => {
+    evict(game, playerId, eviction, deps.random);
     stored.tokens = withoutPlayer(stored.tokens, playerId);
     stored.lastRequests = withoutPlayer(stored.lastRequests, playerId);
+    const reason = eviction.how === "kicked" ? "kicked" : "left";
 
-    return seatedConnections(playerId).map((connection) => {
+    return seatedConnections(playerId).flatMap((connection) => {
+      if (connection.id === keepConnectionId) {
+        return [];
+      }
+
       seats.assign(connection.id, null);
 
-      return {
-        code: ROOM_REMOVED_CLOSE_CODE,
-        connectionId: connection.id,
-        reason,
-        type: "close",
-      } satisfies PlannedEffect;
+      return [
+        {
+          code: ROOM_REMOVED_CLOSE_CODE,
+          connectionId: connection.id,
+          reason,
+          type: "close",
+        } satisfies PlannedEffect,
+      ];
     });
   };
 
@@ -419,9 +430,10 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
       }
 
       case "kick": {
-        kick(game, playerId, command.playerId, random);
-
-        return evict(command.playerId, "kicked");
+        return removeFromRoom(command.playerId, {
+          by: playerId,
+          how: "kicked",
+        });
       }
 
       case "makeHost": {
@@ -435,9 +447,7 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
       }
 
       case "leave": {
-        leave(game, playerId, random);
-
-        return evict(playerId, "left");
+        return removeFromRoom(playerId, { how: "left" });
       }
 
       default: {
@@ -588,10 +598,13 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
     }
 
     touch();
-    leaveToWatch(game, playerId, deps.random);
 
-    const closes = evict(playerId, "left").filter(
-      (close) => close.connectionId !== connectionId
+    const closes = removeFromRoom(
+      playerId,
+      { how: "leftToWatch" },
+      {
+        keepConnectionId: connectionId,
+      }
     );
 
     seats.assign(connectionId, { watchedAt: deps.now() });
