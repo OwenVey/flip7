@@ -14,6 +14,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Home from ".";
 import { INSTALL_DISMISSED_KEY } from "../lib/install-prompt";
 import { rememberRoom, tokenKey } from "../lib/recent-rooms";
+import {
+  ROOM_CREATE_FAILED_MESSAGE,
+  ROOM_CREATE_RATE_LIMITED_MESSAGE,
+} from "../lib/room-creation-contract";
 
 const rpcResponse = (value: boolean | string) =>
   Response.json(value, { headers: { "X-Server-Function-Format": "8" } });
@@ -185,6 +189,58 @@ describe(Home, () => {
     await waitFor(() => {
       expect(history.get()).toBe("/room/ABCDE");
     });
+  });
+
+  it("shows a retryable error when room creation is rate limited", async () => {
+    let attempt = 0;
+    configureServerFunctionsClient({
+      fetch: () => {
+        attempt += 1;
+
+        return attempt === 1
+          ? new Response(null, {
+              headers: { "Retry-After": "60" },
+              status: 429,
+            })
+          : rpcResponse("ABCDE");
+      },
+    });
+    const history = renderHome();
+    const create = screen.getByRole("button", { name: "Create room" });
+
+    create.click();
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        ROOM_CREATE_RATE_LIMITED_MESSAGE
+      );
+    });
+    expect(history.get()).toBe("/");
+    expect(create).toBeEnabled();
+    expect(create).toHaveAccessibleName("Create room");
+
+    create.click();
+    await waitFor(() => {
+      expect(history.get()).toBe("/room/ABCDE");
+    });
+  });
+
+  it("shows a fallback error when room creation fails for another reason", async () => {
+    configureServerFunctionsClient({
+      fetch: () => new Response(null, { status: 500 }),
+    });
+    const history = renderHome();
+    const create = screen.getByRole("button", { name: "Create room" });
+
+    create.click();
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        ROOM_CREATE_FAILED_MESSAGE
+      );
+    });
+    expect(history.get()).toBe("/");
+    expect(create).toBeEnabled();
   });
 
   it("offers to rejoin saved rooms that still exist", async () => {

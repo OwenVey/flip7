@@ -1,5 +1,6 @@
 import { bindings, defineConfig, defineWorker, exports } from "cf/config";
 
+import { ROOM_CREATE_RATE_LIMIT } from "./src/lib/room-creation-contract.ts";
 import * as entrypoint from "./worker" with { type: "cf-worker" };
 
 const gameWorker = defineWorker({
@@ -26,6 +27,10 @@ export default defineConfig({
       GAME_ROOM: bindings.durableObject({
         exportName: "GameRoom",
         worker: gameWorker,
+      }),
+      ROOM_CREATE_RATE_LIMITER: bindings.rateLimit({
+        namespace: "1001",
+        simple: ROOM_CREATE_RATE_LIMIT,
       }),
     },
   },
