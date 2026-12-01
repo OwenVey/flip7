@@ -246,6 +246,9 @@ importers:
       '@interfere/landmines':
         specifier: ^0.1.1
         version: 0.1.1(oxlint@1.95.0)
+      '@playwright/test':
+        specifier: 1.65.1
+        version: 1.65.1
       '@solidjs/diagnostics':
         specifier: ^2.0.4
         version: 2.0.4(@solidjs/web@2.0.4(solid-js@2.0.4))(solid-js@2.0.4)(vitest@5.1.2)
@@ -1957,6 +1960,11 @@ packages:
   '@oxlint/plugins@1.81.0':
     resolution: {integrity: sha512-HhD8kd3r6XpelZkhxhRty/po8V6yK1VV63Eq4kSsOS2IoHUywG3DV2EX+z/ZHw46aLI74Y6aA604NRiAqLKW9w==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
+
+  '@playwright/test@1.65.1':
+    resolution: {integrity: sha512-y+NCIRm2LvY4slUVWvGh1nujJ8RF/hEisIsq2mtUPgdQC4L701bq5hZGMhrpeXjACvwvO9tj5dJqhvM6TP9lbw==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
@@ -6242,6 +6250,10 @@ snapshots:
     optional: true
 
   '@oxlint/plugins@1.81.0': {}
+
+  '@playwright/test@1.65.1':
+    dependencies:
+      playwright: 1.65.1
 
   '@polka/url@1.0.0-next.29': {}
 

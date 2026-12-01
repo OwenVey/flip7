@@ -52,3 +52,26 @@ jobs:
           path: test-artifacts/browser/
           if-no-files-found: ignore
           retention-days: 7
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26.12.1"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-test-artifacts
+          path: test-artifacts/e2e/
+          if-no-files-found: ignore
+          retention-days: 7
