@@ -1,5 +1,5 @@
 import Check from "@lucide/solid/icons/check";
-import Link2 from "@lucide/solid/icons/link-2";
+import LinkHorizontal from "@lucide/solid/icons/link-horizontal";
 import Share2 from "@lucide/solid/icons/share-2";
 import { Button } from "@ui-sdk/solid/button";
 import { Match, Show, Switch } from "solid-js";
@@ -8,7 +8,7 @@ import { createInvite } from "../lib/invite";
 import Tooltip from "./tooltip";
 
 export const InviteIcon = (props: { copied: boolean; shares: boolean }) => (
-  <Switch fallback={<Link2 size={16} />}>
+  <Switch fallback={<LinkHorizontal size={16} />}>
     <Match when={props.copied}>
       <Check size={16} />
     </Match>
