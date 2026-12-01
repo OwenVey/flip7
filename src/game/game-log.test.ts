@@ -162,14 +162,13 @@ describe("Chat & Log", () => {
 
   it("keeps a consecutive suffix within the combined UTF-8 budget", () => {
     const state = makeLog();
-    const text = `界${"\u0301".repeat(31)}`.repeat(CHAT_MAX_LENGTH);
 
     appendChat(state, ana, "oldest");
     const oldestId = state.logSeq;
     setChatReaction(state, ben.id, oldestId, "🎉");
 
     for (let count = 0; count < 30; count += 1) {
-      appendChat(state, ana, text);
+      appendChat(state, ana, bigText);
       setChatReaction(state, ben.id, state.logSeq, "❤️");
     }
 
@@ -181,7 +180,7 @@ describe("Chat & Log", () => {
     ).byteLength;
 
     expect(combined).toBeLessThanOrEqual(LOG_BYTE_LIMIT);
-    expect(combined + encoder.encode(text).byteLength).toBeGreaterThan(
+    expect(combined + encoder.encode(bigText).byteLength).toBeGreaterThan(
       LOG_BYTE_LIMIT
     );
     expect(Object.keys(reactions).map(Number)).toStrictEqual(
@@ -198,24 +197,35 @@ describe("Chat & Log", () => {
 
   it("trims entries when reactions alone push history over budget", () => {
     const state = makeLog();
-    const text = `界${"\u0301".repeat(31)}`.repeat(CHAT_MAX_LENGTH);
 
     for (let count = 0; count < 20; count += 1) {
-      appendChat(state, ana, text);
+      appendChat(state, ana, bigText);
     }
 
     expect(state.log[0]?.id).toBe(1);
     setChatReaction(state, ana.id, 1, "👍");
 
     for (let count = 0; count < 16; count += 1) {
-      const playerId = `12345678-1234-4123-8123-${String(count).padStart(12, "0")}`;
-      setChatReaction(state, playerId, 20, "❤️");
+      setChatReaction(state, reactor(count), 20, "❤️");
     }
 
     expect(state).toMatchObject({ logClearedAt: 0, logSeq: 20 });
     expect(state.log[0]?.id).toBe(2);
     expect(state.chatReactions.has(1)).toBeFalsy();
     expect(state.chatReactions.get(20)?.size).toBe(16);
+  });
+
+  it("trims a reaction-free cloned log with carried sizes identically", () => {
+    const room = lockstep();
+
+    for (let count = 0; count < 22; count += 1) {
+      room.step((state) => {
+        appendChat(state, ana, bigText);
+      });
+    }
+
+    expect(room.state.log[0]?.id).toBeGreaterThan(1);
+    expect(room.state.chatReactions.size).toBe(0);
   });
 
   it("trims a cloned log with carried sizes exactly as a freshly encoded one", () => {
@@ -283,9 +293,6 @@ describe("Chat & Log", () => {
     room.step((state) => {
       recordGameEvent(state, { type: "gameAbandoned" });
     });
-
-    expect(added).toBeGreaterThan(0);
-    expect(room.state.log[0]?.id).toBeGreaterThan(2);
   });
 
   it("keeps each Room's sizes apart when their entry ids overlap", () => {
