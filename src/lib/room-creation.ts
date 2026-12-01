@@ -1,11 +1,10 @@
-import { isIP } from "node:net";
-
 import { respond } from "@solidjs/web";
 import ipaddr from "ipaddr.js";
 
 import { CODE_ALPHABET, CODE_LENGTH } from "../game/protocol";
 import {
   ROOM_CREATE_FAILED_MESSAGE,
+  ROOM_CREATE_RATE_LIMIT,
   ROOM_CREATE_RATE_LIMITED_MESSAGE,
   ROOM_CREATE_RATE_LIMITED_STATUS,
 } from "./room-creation-contract";
@@ -16,15 +15,12 @@ const UNBIASED_BYTE_LIMIT = 256 - (256 % CODE_ALPHABET.length);
 
 const IPV6_PREFIX_LENGTH = 64;
 
-export interface RoomCreationRateLimiter {
-  limit: (options: { key: string }) => Promise<{ success: boolean }>;
-}
+const UNKNOWN_KEY = "room-create:unknown";
 
 export interface RoomCreationDeps {
   createRoom: (code: string) => Promise<boolean>;
   generateCode?: () => string;
-  rateLimiter: RoomCreationRateLimiter;
-  retryAfterSeconds: number;
+  rateLimiter: Pick<RateLimit, "limit">;
 }
 
 const randomCode = () => {
@@ -44,34 +40,22 @@ const randomCode = () => {
 export const roomCreateRateLimitKey = (request: Request | undefined) => {
   const ip = request?.headers.get("cf-connecting-ip") ?? "";
 
-  if (ip.includes("%")) {
-    return "room-create:unknown";
-  }
-
-  const family = isIP(ip);
-
-  if (family === 0) {
-    return "room-create:unknown";
-  }
-
-  if (family === 4) {
+  if (ipaddr.IPv4.isValidFourPartDecimal(ip)) {
     return `room-create:${ip}`;
   }
 
-  const hexLiteral = URL.parse(`http://[${ip}]`)?.hostname.slice(1, -1);
-
-  if (hexLiteral === undefined) {
-    return "room-create:unknown";
+  if (!ipaddr.IPv6.isValid(ip) || ip.includes("%")) {
+    return UNKNOWN_KEY;
   }
 
-  const address = ipaddr.process(hexLiteral);
+  const address = ipaddr.IPv6.parse(ip);
 
-  if (address.kind() === "ipv4") {
-    return `room-create:${address.toString()}`;
+  if (address.isIPv4MappedAddress()) {
+    return `room-create:${address.toIPv4Address().toString()}`;
   }
 
   const network = ipaddr.IPv6.networkAddressFromCIDR(
-    `${address.toString()}/${IPV6_PREFIX_LENGTH}`
+    `${ip}/${IPV6_PREFIX_LENGTH}`
   );
 
   return `room-create:${network.toString()}/${IPV6_PREFIX_LENGTH}`;
@@ -81,14 +65,13 @@ export const createRoomWithLimiter = async (
   request: Request | undefined,
   deps: RoomCreationDeps
 ) => {
-  const key = roomCreateRateLimitKey(request);
-  const { success } = await deps.rateLimiter.limit({ key });
+  const { success } = await deps.rateLimiter.limit({
+    key: roomCreateRateLimitKey(request),
+  });
 
   if (!success) {
     throw respond(new Error(ROOM_CREATE_RATE_LIMITED_MESSAGE), {
-      headers: {
-        "Retry-After": String(deps.retryAfterSeconds),
-      },
+      headers: { "Retry-After": String(ROOM_CREATE_RATE_LIMIT.period) },
       status: ROOM_CREATE_RATE_LIMITED_STATUS,
     });
   }

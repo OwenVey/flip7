@@ -12,7 +12,6 @@ export const createRoom = async () =>
     createRoom: async (code) =>
       await env.GAME_ROOM.getByName(code).create(code),
     rateLimiter: env.ROOM_CREATE_RATE_LIMITER,
-    retryAfterSeconds: env.ROOM_CREATE_RATE_LIMIT_PERIOD_SECONDS,
   });
 
 export const roomExists = async (rawCode: string) => {
