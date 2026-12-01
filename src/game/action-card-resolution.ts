@@ -99,10 +99,6 @@ export const initialActionCards = () =>
     flipSequences: [],
   }) satisfies ActionCardState;
 
-export const resetActionCards = (state: ActionCardState) => {
-  Object.assign(state, initialActionCards());
-};
-
 export const discardActionCards = (state: ResolutionState) => {
   for (const sequence of state.flipSequences) {
     state.discard.push(sequence.card, ...sequence.deferred);
@@ -116,7 +112,7 @@ export const discardActionCards = (state: ResolutionState) => {
     state.discard.push(state.choice.card);
   }
 
-  resetActionCards(state);
+  Object.assign(state, initialActionCards());
 };
 
 export const startFlipThree = (

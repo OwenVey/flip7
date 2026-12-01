@@ -5,7 +5,6 @@ import {
   evictFromActionCards,
   initialActionCards,
   offerActionCardChoice,
-  resetActionCards,
   startFlipThree,
 } from "./action-card-resolution";
 import type {
@@ -103,7 +102,15 @@ type UnsequencedDealEvent =
 
 export type DealEvent = UnsequencedDealEvent & { seq: number };
 
-export interface GameState extends ActionCardState, GameLogState {
+interface RoundState extends ActionCardState {
+  turnId: string | null;
+  openingSlots: string[];
+  flipThreeTargetIds: string[];
+  atOpeningSlot: boolean;
+  outOfCards: boolean;
+}
+
+export interface GameState extends RoundState, GameLogState {
   phase: Phase;
   hostId: string | null;
   players: Player[];
@@ -115,10 +122,7 @@ export interface GameState extends ActionCardState, GameLogState {
   /** Games started in this room. */
   games: number;
   dealerIndex: number;
-  turnId: string | null;
   turnAnchor: number;
-  /** Players still to be dealt an opening card this round, in deal order. */
-  openingSlots: string[];
   winnerIds: string[];
   winner: LoggedScore | null;
   /** Counts cards drawn for the life of the room. */
@@ -127,25 +131,24 @@ export interface GameState extends ActionCardState, GameLogState {
   dealSeq: number;
   /** Recent draws and held action resolutions in execution order. */
   dealHistory: DealEvent[];
-  /** Players who have taken Flip Three draws this round. They get Hit or Stay at their opening slot instead of a dealt card. */
-  flipThreeTargetIds: string[];
-  /** The current turn is an opening slot, so it doesn't move where play resumes. */
-  atOpeningSlot: boolean;
-  /**
-   * A draw found both the deck and the discard pile empty, so the round ends
-   * and every player who hasn't busted scores what they hold.
-   */
-  outOfCards: boolean;
   /** How the host set up the room. */
   settings: RoomSettings;
 }
 
+const initialRound = () =>
+  ({
+    ...initialActionCards(),
+    atOpeningSlot: false,
+    flipThreeTargetIds: [],
+    openingSlots: [],
+    outOfCards: false,
+    turnId: null,
+  }) satisfies RoundState;
+
 export const createGame = () => {
   const state: GameState = {
-    ...initialActionCards(),
+    ...initialRound(),
     ...initialGameLog(),
-    openingSlots: [],
-    atOpeningSlot: false,
     dealerIndex: -1,
     deck: [],
     discard: [],
@@ -153,16 +156,13 @@ export const createGame = () => {
     dealSeq: 0,
     drawSeq: 0,
     evictedCards: [],
-    flipThreeTargetIds: [],
     games: 0,
     hostId: null,
-    outOfCards: false,
     phase: "lobby",
     players: [],
     round: 0,
     settings: { ...DEFAULT_SETTINGS },
     turnAnchor: 0,
-    turnId: null,
     winner: null,
     winnerIds: [],
   };
@@ -441,12 +441,13 @@ const roundIsOver = (state: GameState) =>
   state.players.some((player) => player.status === "flipSeven") ||
   activePlayers(state).length === 0;
 
-const finishRound = (state: GameState) => {
+const closeRound = (state: GameState) => {
   discardActionCards(state);
-  state.outOfCards = false;
-  state.turnId = null;
-  state.openingSlots = [];
-  state.atOpeningSlot = false;
+  Object.assign(state, initialRound());
+};
+
+const finishRound = (state: GameState) => {
+  closeRound(state);
 
   for (const player of state.players) {
     if (player.status === "out") {
@@ -597,11 +598,7 @@ const startRound = (state: GameState, random: Random) => {
   state.round += 1;
   state.dealerIndex = (state.dealerIndex + 1) % state.players.length;
   state.turnAnchor = state.dealerIndex;
-  state.turnId = null;
-  resetActionCards(state);
-  state.flipThreeTargetIds = [];
-  state.atOpeningSlot = false;
-  state.outOfCards = false;
+  Object.assign(state, initialRound());
   state.phase = "playing";
   state.openingSlots = state.players.map(
     (_, offset) =>
@@ -908,11 +905,7 @@ const removePlayer = (state: GameState, playerId: string, random: Random) => {
 
   if (playing && count < MIN_PLAYERS) {
     state.phase = "lobby";
-    state.turnId = null;
-    discardActionCards(state);
-    state.atOpeningSlot = false;
-    state.openingSlots = [];
-
+    closeRound(state);
     clearRoundTable(state, "out");
 
     recordGameEvent(state, { type: "gameAbandoned" });
