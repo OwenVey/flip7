@@ -21,7 +21,7 @@ import { confirmedMoveKey, tablePrompt } from "./table-prompt";
 
 /** What the Room table reads from the connection to the room. */
 export type RoomTableSource = RoomReaders<
-  "canAct" | "playerId" | "room" | "status" | "syncId" | "watching"
+  "canAct" | "playerId" | "room" | "staysInRoom" | "syncId" | "watching"
 >;
 
 /** The page the table plays on: where cards fly, and what the browser tab is doing. */
@@ -103,10 +103,9 @@ export const createRoomTable = (options: RoomTableOptions) => {
 
   createEffect(
     () => {
-      const status = source.status();
       const room = source.room();
 
-      return room && atTable() && status !== "missing" && status !== "removed"
+      return room && atTable() && source.staysInRoom()
         ? {
             canAct: source.canAct(),
             playerId: source.playerId(),

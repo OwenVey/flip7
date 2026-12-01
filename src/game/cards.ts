@@ -87,6 +87,12 @@ export const isActionCard = (card: Card): card is ActionCard =>
   card.kind === "flipThree" ||
   card.kind === "secondChance";
 
+const heldActionKinds: ReadonlySet<CardKind> = new Set(HELD_ACTION_KINDS);
+
+/** True for the action cards a Flip Three sets aside. */
+export const isHeldActionCard = (card: Card): card is HeldActionCard =>
+  heldActionKinds.has(card.kind);
+
 export const isScoreModifierCard = (card: Card): card is ScoreModifierCard =>
   card.kind === "modifier" || card.kind === "double";
 

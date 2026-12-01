@@ -141,7 +141,7 @@ const playback = (
         canAct: () => confirmed().canAct,
         playerId: () => playerId,
         room: () => confirmed().room,
-        status: () => "open",
+        staysInRoom: () => true,
         syncId: () => confirmed().syncId,
         watching: () => false,
       },
