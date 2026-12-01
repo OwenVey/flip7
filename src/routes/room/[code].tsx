@@ -221,6 +221,16 @@ const Room = (props: { code: string }) => {
               You left, or the host removed you.
             </RoomNotice>
           </Match>
+          <Match when={connection.status() === "busy"}>
+            <RoomNotice
+              title="This room is busy"
+              code={props.code}
+              card="deck"
+              onRetry={connection.returnToRoom}
+            >
+              Too many people are connected right now. Try again in a moment.
+            </RoomNotice>
+          </Match>
           <Match when={connection.needsName() && connection.preview()}>
             {(preview) => (
               <JoinForm

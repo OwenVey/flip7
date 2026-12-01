@@ -24,16 +24,26 @@ import { CHAT_MAX_LENGTH, isChat } from "./game-log";
 import type { LogEntry } from "./game-log";
 import { MAX_SPECTATORS } from "./moves";
 import {
+  HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_STALE_MS,
   NO_LISTS,
+  PROTOCOL_VERSION,
   receiveState,
+  ROOM_BUSY_CLOSE_CODE,
   ROOM_MISSING_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
   TYPING_RELAY_MS,
+  VISITOR_EXPIRED_CLOSE_CODE,
 } from "./protocol";
 import type { StateMessage } from "./protocol";
+import { MAX_CONNECTIONS, MAX_VISITORS } from "./room-capacity";
 import { REQUEST_LIMIT_WINDOW_MS } from "./room-request-limits";
-import { ABSENT_GRACE_MS, HOST_GRACE_MS, IDLE_EXPIRY_MS } from "./timers";
+import {
+  ABSENT_GRACE_MS,
+  HOST_GRACE_MS,
+  IDLE_EXPIRY_MS,
+  VISITOR_EXPIRY_MS,
+} from "./timers";
 
 const num = (id: number, value: number) =>
   ({ id, kind: "number", value }) satisfies Card;
@@ -779,8 +789,8 @@ describe("clocks", () => {
     await h.join("host", "Host");
     await h.send("host", { locked: true, type: "configure" });
     await h.closed("host");
-    h.connect("visitor");
     h.advance(IDLE_EXPIRY_MS - 1);
+    h.connect("visitor");
 
     await h.send("visitor", { name: "Visitor", token: null, type: "join" });
     await h.send("visitor", { text: "Hello", type: "chat" });
@@ -1518,6 +1528,174 @@ describe("sending Deal playback history", () => {
   });
 });
 
+const keepPinging = async (h: Harness, ids: string[], ms: number) => {
+  const closes: Traffic = {};
+
+  for (let elapsed = 0; elapsed < ms; elapsed += HEARTBEAT_INTERVAL_MS) {
+    h.advance(HEARTBEAT_INTERVAL_MS);
+
+    for (const id of ids) {
+      h.ping(id);
+    }
+
+    Object.assign(closes, await h.alarm());
+  }
+
+  return closes;
+};
+
+describe("Visitors and the connection limit", () => {
+  it("sets the alarm for a Visitor and closes one that goes quiet", async () => {
+    const h = await harness();
+    await h.connectSettled("visitor");
+
+    expect(h.store.alarm()).toBe(START + HEARTBEAT_STALE_MS);
+
+    h.advance(HEARTBEAT_STALE_MS);
+
+    await expect(h.alarm()).resolves.toStrictEqual({
+      visitor: [{ close: 1001, reason: "Heartbeat timed out" }],
+    });
+    expect(h.store.alarm()).toBe(START + IDLE_EXPIRY_MS);
+  });
+
+  it("closes a Visitor when saving its expiry alarm fails", async () => {
+    const h = await harness();
+    h.store.fail("save");
+
+    const visitor = await h.connectSettled("visitor");
+
+    expect(closesOf(visitor)).toStrictEqual([1011]);
+  });
+
+  it("closes a pinging Visitor that doesn't join or watch in time, and nobody admitted", async () => {
+    const h = await harness();
+    await h.join("ana-tab", "Ana");
+    await h.connectSettled("guest");
+    await h.send("guest", { type: "watch" });
+    await h.connectSettled("visitor");
+
+    const seen = await keepPinging(
+      h,
+      ["ana-tab", "guest", "visitor"],
+      VISITOR_EXPIRY_MS - HEARTBEAT_INTERVAL_MS
+    );
+
+    expect(seen).toStrictEqual({});
+    expect(h.store.alarm()).toBe(START + VISITOR_EXPIRY_MS);
+
+    h.advance(HEARTBEAT_INTERVAL_MS);
+    h.ping("ana-tab");
+    h.ping("guest");
+    h.ping("visitor");
+
+    await expect(h.alarm()).resolves.toStrictEqual({
+      visitor: [
+        {
+          close: VISITOR_EXPIRED_CLOSE_CODE,
+          reason: "Join or watch to stay connected",
+        },
+      ],
+    });
+    await keepPinging(h, ["ana-tab", "guest"], VISITOR_EXPIRY_MS);
+    expect([
+      ...closesOf(h.socket("ana-tab")),
+      ...closesOf(h.socket("guest")),
+    ]).toStrictEqual([]);
+  });
+
+  it("makes room for a new connection by closing the longest-waiting Visitor", async () => {
+    const h = await harness();
+
+    for (let index = 0; index < MAX_VISITORS; index += 1) {
+      h.connect(`visitor-${index}`);
+      h.advance(1);
+    }
+
+    expect(framesOf(h.connect("late"))).toMatchObject([{ type: "preview" }]);
+    expect(h.net.all().flatMap((socket) => closesOf(socket))).toStrictEqual([
+      ROOM_BUSY_CLOSE_CODE,
+    ]);
+    expect(closesOf(h.socket("visitor-0"))).toStrictEqual([
+      ROOM_BUSY_CLOSE_CODE,
+    ]);
+  });
+
+  it("protects a token rejoin from new Visitors while its Seat is being saved", async () => {
+    const h = await harness();
+    const ana = await h.join("ana-tab", "Ana");
+    await h.closed("ana-tab");
+
+    for (let index = 0; index < MAX_VISITORS; index += 1) {
+      await h.connectSettled(`visitor-${index}`);
+      h.advance(1);
+    }
+
+    const held = h.store.holdWrites();
+    const returning = h.net.open("ana-return", h.now());
+    const rejoin = h.room().connect(returning.id, PROTOCOL_VERSION, ana.token);
+    await held.started;
+
+    try {
+      for (let index = 0; index < MAX_VISITORS; index += 1) {
+        h.advance(1);
+        h.connect(`new-visitor-${index}`);
+      }
+
+      expect(closesOf(returning)).toStrictEqual([]);
+    } finally {
+      held.release();
+    }
+
+    await rejoin;
+
+    expect(welcomeIn(returning.deliveries)).toMatchObject({
+      playerId: ana.playerId,
+    });
+    expect(player(h, ana.playerId).connected).toBeTruthy();
+  });
+
+  it("closes a Spectator who stops watching when all Visitor slots are taken", async () => {
+    const h = await harness();
+    await h.join("host", "Ana");
+    await h.connectSettled("spectator");
+    await h.send("spectator", { type: "watch" });
+
+    for (let index = 0; index < MAX_VISITORS; index += 1) {
+      await h.connectSettled(`visitor-${index}`);
+    }
+
+    await h.send("spectator", { type: "stopWatching" });
+
+    expect(closesOf(h.socket("spectator"))).toStrictEqual([
+      ROOM_BUSY_CLOSE_CODE,
+    ]);
+    expect(closesOf(h.socket("visitor-0"))).toStrictEqual([]);
+  });
+
+  it("turns a connection away only when every open connection is admitted", async () => {
+    const h = await harness();
+    const ana = await h.join("tab-0", "Ana");
+
+    for (let index = 1; index < MAX_CONNECTIONS; index += 1) {
+      await h.join(`tab-${index}`, "", ana.token);
+    }
+
+    expect(h.room().rejectConnect(PROTOCOL_VERSION)).toStrictEqual({
+      code: ROOM_BUSY_CLOSE_CODE,
+      reason: "Room busy",
+    });
+    expect(h.connect("extra").deliveries).toStrictEqual([
+      { close: ROOM_BUSY_CLOSE_CODE, reason: "Room busy" },
+    ]);
+
+    await h.closed("tab-0");
+
+    expect(h.room().rejectConnect(PROTOCOL_VERSION)).toBeNull();
+    expect(framesOf(h.connect("next"))).toMatchObject([{ type: "preview" }]);
+  });
+});
+
 describe("spectating a room", () => {
   it("only shares live state after admission and returns to the preview after Stop watching", async () => {
     const h = await harness();
@@ -1607,7 +1785,6 @@ describe("spectating a room", () => {
     await h.send("guest", { type: "watch" });
     await h.closed("ana-tab");
     await h.closed("ben-tab");
-    h.connect("visitor");
     const { drawSeq, hostId, turnId } = h.stored().game;
 
     h.advance(IDLE_EXPIRY_MS);
@@ -1621,7 +1798,10 @@ describe("spectating a room", () => {
       stall: null,
     });
 
-    h.advance(HEARTBEAT_STALE_MS);
+    h.connect("visitor");
+    h.advance(1);
+    h.ping("visitor");
+    h.advance(HEARTBEAT_STALE_MS - 1);
     const stale = await h.alarm();
     expect(stale.guest).toStrictEqual([
       { close: 1001, reason: "Heartbeat timed out" },
@@ -1812,7 +1992,7 @@ describe("delivering a step", () => {
 describe("a Room without a saved record", () => {
   it("closes the connections it wakes up with, and any that arrive", async () => {
     const h = await harness({ create: false });
-    h.net.open("survivor");
+    h.net.open("survivor", h.now());
 
     await h.restart();
     const late = h.connect("late");
@@ -1928,8 +2108,8 @@ describe("a failed step", () => {
 
   it("retries idle expiry after a failed clear with a visitor still connected", async () => {
     const h = await harness();
-    h.connect("visitor");
     h.advance(IDLE_EXPIRY_MS);
+    h.connect("visitor");
     h.store.fail("clear");
 
     await expect(h.alarm()).rejects.toThrow(h.store.storageFailure);

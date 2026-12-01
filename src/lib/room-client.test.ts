@@ -9,11 +9,13 @@ import type { LogEntry } from "../game/game-log";
 import {
   PROTOCOL_VERSION,
   RELOAD_REQUIRED_CLOSE_CODE,
+  ROOM_BUSY_CLOSE_CODE,
   ROOM_MISSING_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
   ROOM_UPDATING_CLOSE_CODE,
   TYPING_SEND_MS,
   TYPING_SHOWN_MS,
+  VISITOR_EXPIRED_CLOSE_CODE,
 } from "../game/protocol";
 import type { ServerMessage } from "../game/protocol";
 import type { StoredRoom } from "../game/stored-room";
@@ -132,8 +134,8 @@ const network = async () => {
     const link: Link = { id, open: true, toClient: [], toServer: [] };
 
     links.set(link.id, link);
-    sockets.open(id);
-    room().connect(id, PROTOCOL_VERSION);
+    sockets.open(id, START);
+    void room().connect(id, PROTOCOL_VERSION);
     collect();
     player.link = link;
     player.client.opened();
@@ -1198,6 +1200,25 @@ describe("a pending move", () => {
     });
   });
 
+  it("confirms a pending move after retrying a busy Room", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
+
+    const sent = ana.client.send({ type: "start" });
+    await net.flushToServer();
+    await net.drop(ana);
+    ana.client.closed(ROOM_BUSY_CLOSE_CODE, 0);
+
+    expect(ana.client.state).toMatchObject({ sending: true, status: "busy" });
+
+    ana.client.returnToRoom();
+    net.connect(ana);
+    await net.flush();
+
+    await expect(sent).resolves.toBeTruthy();
+  });
+
   it("can't confirm a move lost with the connection", async () => {
     const net = await network();
     const ana = await net.join("Ana");
@@ -1568,18 +1589,85 @@ describe("the room client on its own", () => {
     expect(replacements()).toBe(1);
   });
 
-  it("stays in the room while reconnecting or updating, but not once the room is missing or removed", () => {
+  it("stays in the room while reconnecting or updating, but not once the room is missing, removed or busy", () => {
     expect({
+      busy: staysInRoomAfterClose(ROOM_BUSY_CLOSE_CODE),
       missing: staysInRoomAfterClose(ROOM_MISSING_CLOSE_CODE),
       reconnecting: staysInRoomAfterClose(DROPPED_CLOSE_CODE),
       removed: staysInRoomAfterClose(ROOM_REMOVED_CLOSE_CODE),
       updating: staysInRoomAfterClose(ROOM_UPDATING_CLOSE_CODE),
     }).toStrictEqual({
+      busy: false,
       missing: false,
       reconnecting: true,
       removed: false,
       updating: true,
     });
+  });
+
+  it("keeps its token on 4005, stops reconnecting, and tries again when asked", () => {
+    const { client, isClosed, replacements, token } = scripted();
+    client.opened();
+    client.closed(ROOM_BUSY_CLOSE_CODE, 0);
+    vi.advanceTimersByTime(RESYNC_TIMEOUT_MS);
+
+    expect({
+      closed: isClosed(),
+      replacements: replacements(),
+      status: client.state.status,
+      token: token(),
+    }).toStrictEqual({
+      closed: true,
+      replacements: 0,
+      status: "busy",
+      token: "saved-token",
+    });
+
+    client.returnToRoom();
+
+    expect(replacements()).toBe(1);
+    expect(client.state.status).toBe("reconnecting");
+  });
+
+  it("reconnects a Visitor whose join window ran out while the page is showing", () => {
+    const { client, isClosed } = scripted({
+      token: { get: () => null, set: () => {} },
+    });
+
+    client.browserStateChanged({ online: true, visible: true });
+    client.opened();
+    client.closed(VISITOR_EXPIRED_CLOSE_CODE, 0);
+
+    expect(client.state).toMatchObject({
+      needsName: true,
+      status: "reconnecting",
+    });
+    expect(isClosed()).toBeFalsy();
+  });
+
+  it("waits for a hidden page to show again before reconnecting a Visitor whose join window ran out", () => {
+    const { client, isClosed, replacements } = scripted({
+      token: { get: () => null, set: () => {} },
+    });
+
+    client.browserStateChanged({ online: true, visible: false });
+    client.opened();
+    client.closed(VISITOR_EXPIRED_CLOSE_CODE, 0);
+    vi.advanceTimersByTime(RESYNC_TIMEOUT_MS * 3);
+
+    expect({
+      closed: isClosed(),
+      replacements: replacements(),
+      status: client.state.status,
+    }).toStrictEqual({
+      closed: true,
+      replacements: 0,
+      status: "reconnecting",
+    });
+
+    client.browserStateChanged({ online: true, visible: true });
+
+    expect(replacements()).toBe(1);
   });
 
   it("keeps its token and shows updating status on 4003", async () => {

@@ -101,6 +101,8 @@ export interface MemorySocket {
   id: string;
   /** Hibernation keeps this, like a socket attachment. */
   attachment: Admission | "retired" | null;
+  /** When the Room accepted the socket; hibernation keeps this too. */
+  connectedAt: number;
   open: boolean;
   /** False once the platform has dropped the socket from its listing. */
   listed: boolean;
@@ -167,6 +169,7 @@ export const memoryConnections = () => {
                 {
                   admission:
                     socket.attachment === "retired" ? null : socket.attachment,
+                  connectedAt: socket.connectedAt,
                   id: socket.id,
                   lastPing: socket.lastPing,
                   retired: isRetired(socket),
@@ -219,9 +222,10 @@ export const memoryConnections = () => {
   return {
     adapter,
     all: () => [...sockets.values()],
-    open: (id: string) => {
+    open: (id: string, connectedAt: number) => {
       const socket: MemorySocket = {
         attachment: null,
+        connectedAt,
         deliveries: [],
         failAttach: false,
         failClose: false,

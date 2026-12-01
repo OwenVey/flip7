@@ -84,8 +84,8 @@ const deployRoom = async (
   await room.start();
 
   const connect = (id: string, protocol: number | null = PROTOCOL_VERSION) => {
-    const socket = net.open(id);
-    room.connect(id, protocol);
+    const socket = net.open(id, currentNow);
+    void room.connect(id, protocol);
 
     return socket;
   };
