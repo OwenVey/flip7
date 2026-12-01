@@ -9,8 +9,11 @@ export const STORED_ROOM_FORMAT = 1;
 export interface StoredRoom extends RoomTimers {
   code: string;
   format: number;
-  /** Each player's last accepted move. */
-  lastRequests: Partial<Record<string, string>>;
+  /**
+   * Each player's most recent accepted moves by request ID, oldest first and
+   * at most `RECEIPT_LIMIT`, shared by all of the player's Seats.
+   */
+  receipts: Partial<Record<string, string[]>>;
   /** Each list's sequence number at the last broadcast, so the next one sends only newer entries. */
   broadcastSeqs: ListSeqs;
   /** Each player's rejoin token, by player ID. */
@@ -50,7 +53,7 @@ export const newStoredRoom = (code: string, now: number) => {
     game,
     hostLeftAt: null,
     lastActiveAt: now,
-    lastRequests: {},
+    receipts: {},
     stall: null,
     tokens: {},
   };

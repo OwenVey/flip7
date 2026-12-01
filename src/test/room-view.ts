@@ -18,6 +18,7 @@ export const room = (overrides: Partial<RoomView> = {}) => {
     games: 1,
     held: [],
     hostId: "a",
+    moveSeq: 1,
     log: [
       {
         at: LOGGED_AT,

@@ -222,7 +222,12 @@ describe(RoomPage, () => {
       }
 
       socket.dispatchEvent(new Event("open"));
-      receive(socket, { playerId: "a", token: "test-token", type: "welcome" });
+      receive(socket, {
+        playerId: "a",
+        receipts: [],
+        token: "test-token",
+        type: "welcome",
+      });
       receive(socket, toStateMessage(roomCode, gameAtFirstTurn()));
       await advanceTime(0);
 
@@ -407,6 +412,7 @@ describe(RoomPage, () => {
       refuseWrites = true;
       receive(socket, {
         playerId: "ada",
+        receipts: [],
         token: "test-token",
         type: "welcome",
       });
@@ -483,7 +489,12 @@ describe(RoomPage, () => {
       throw new Error("Expected a player to move");
     }
 
-    receive(socket, { playerId, token: "test-token", type: "welcome" });
+    receive(socket, {
+      playerId,
+      receipts: [],
+      token: "test-token",
+      type: "welcome",
+    });
     receive(socket, toStateMessage(roomCode, game));
     await advanceTime(0);
     expectAlert(moveTitle, true);
@@ -524,7 +535,12 @@ describe(RoomPage, () => {
     const game = createGame();
     addPlayer(game, "ada", "Ada", 1);
     addPlayer(game, "ben", "Ben", 2);
-    receive(socket, { playerId: "ada", token: "test-token", type: "welcome" });
+    receive(socket, {
+      playerId: "ada",
+      receipts: [],
+      token: "test-token",
+      type: "welcome",
+    });
     receive(socket, toStateMessage(roomCode, game));
     await advanceTime(0);
 
@@ -571,7 +587,12 @@ describe(RoomPage, () => {
     chat(game, "a", "Nice!");
     const messageId = game.logSeq;
     reactToChat(game, "b", messageId, "👍");
-    receive(socket, { playerId: "b", token: "test-token", type: "welcome" });
+    receive(socket, {
+      playerId: "b",
+      receipts: [],
+      token: "test-token",
+      type: "welcome",
+    });
     receive(socket, toStateMessage(roomCode, game));
     await advanceTime(0);
 

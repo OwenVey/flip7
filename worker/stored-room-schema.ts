@@ -12,6 +12,7 @@ import {
   DealEventSchema,
   HeldActionCardSchema,
   PlayerSchema,
+  RECEIPT_LIMIT,
   RoomCodeSchema,
 } from "../src/game/protocol";
 import {
@@ -20,6 +21,7 @@ import {
   integer,
   nonNegativeInteger,
   NullableIdSchema,
+  UuidSchema,
 } from "../src/game/schema";
 import { RoomSettingsSchema } from "../src/game/settings";
 import { STORED_ROOM_FORMAT } from "../src/game/stored-room";
@@ -70,6 +72,7 @@ const GameStateSchema: v.GenericSchema<unknown, GameState> = v.object({
   log: v.array(LogEntrySchema),
   logClearedAt: nonNegativeInteger,
   logSeq: nonNegativeInteger,
+  moveSeq: nonNegativeInteger,
   openingSlots: IdListSchema,
   outOfCards: v.boolean(),
   phase: v.picklist(PHASES),
@@ -93,7 +96,10 @@ export const StoredRoomSchema = v.object({
   game: GameStateSchema,
   hostLeftAt: v.nullable(nonNegativeInteger),
   lastActiveAt: nonNegativeInteger,
-  lastRequests: v.record(IdSchema, v.string()),
+  receipts: v.record(
+    IdSchema,
+    v.pipe(v.array(UuidSchema), v.maxLength(RECEIPT_LIMIT))
+  ),
   stall: v.nullable(
     v.object({ playerId: IdSchema, since: nonNegativeInteger })
   ),

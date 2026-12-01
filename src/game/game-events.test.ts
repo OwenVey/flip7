@@ -141,7 +141,7 @@ const scenarios = {
     const state = deal(["a", "b"], [num(5), num(3)]);
     stay(state, "a", random);
     playerOf(state, "b").connected = false;
-    playFor(state, "a", "b", { type: "stay" }, random);
+    playFor(state, "a", "b", { moveSeq: state.moveSeq, type: "stay" }, random);
 
     return state.log;
   },

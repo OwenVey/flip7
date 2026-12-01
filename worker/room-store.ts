@@ -48,7 +48,7 @@ const warnRejected = (issue: v.BaseIssue<unknown>) => {
   const recordKey = root?.key;
 
   const field =
-    child && (recordKey === "tokens" || recordKey === "lastRequests")
+    child && (recordKey === "tokens" || recordKey === "receipts")
       ? `${recordKey}.*`
       : getDotPath(issue);
 

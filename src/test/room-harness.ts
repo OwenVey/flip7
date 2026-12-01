@@ -1,3 +1,4 @@
+import { isSequencedCommandType } from "../game/client-message";
 import type { ClientMessage } from "../game/client-message";
 import { PROTOCOL_VERSION } from "../game/protocol";
 import type { ServerMessage } from "../game/protocol";
@@ -10,6 +11,13 @@ export const START = 1_000_000;
 export const random = () => 0.5;
 
 export type Traffic = Record<string, Delivery[]>;
+
+/** A client message whose Move sequence, when left out, is the table's current one. */
+export type HarnessMessage = ClientMessage extends infer M
+  ? M extends { moveSeq: number }
+    ? Omit<M, "moveSeq"> & { moveSeq?: number }
+    : M
+  : never;
 
 export const harness = async ({ create = true } = {}) => {
   let clock = START;
@@ -70,10 +78,18 @@ export const harness = async ({ create = true } = {}) => {
     return socket;
   };
 
-  const send = async (id: string, message: ClientMessage) =>
-    await traffic(async () => {
-      await room().receive(id, JSON.stringify(message));
+  const send = async (id: string, message: HarnessMessage) => {
+    const moveSeq = store.record()?.game.moveSeq ?? 0;
+
+    const sent =
+      "moveSeq" in message || !isSequencedCommandType(message.type)
+        ? message
+        : { ...message, moveSeq };
+
+    return await traffic(async () => {
+      await room().receive(id, JSON.stringify(sent));
     });
+  };
 
   const join = async (
     id: string,

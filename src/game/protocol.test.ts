@@ -121,15 +121,15 @@ describe(parseServerMessage, () => {
   const requestId = "0e70d672-ab43-4010-b12b-8d44bdbe9fd8";
 
   it.each([
-    { playerId: "a", token: "room-token", type: "welcome" },
+    { playerId: "a", receipts: [], token: "room-token", type: "welcome" },
     {
-      lastRequestId: requestId,
       playerId: "a",
+      receipts: [requestId],
       token: "room-token",
       type: "welcome",
     },
     { requestId, type: "accepted" },
-    { message: "Cannot hit", requestId, type: "rejected" },
+    { message: "Cannot hit", requestId, stale: false, type: "rejected" },
     { message: "Room is locked", type: "watchError" },
     { type: "watching" },
     { active: true, playerId: "a", type: "typing" },
@@ -142,8 +142,14 @@ describe(parseServerMessage, () => {
     { playerId: "a", type: "welcome" },
     { playerId: "a", token: "", type: "welcome" },
     {
-      lastRequestId: null,
       playerId: "a",
+      receipts: null,
+      token: "room-token",
+      type: "welcome",
+    },
+    {
+      playerId: "a",
+      receipts: Array.from({ length: 9 }, () => requestId),
       token: "room-token",
       type: "welcome",
     },

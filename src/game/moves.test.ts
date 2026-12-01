@@ -14,6 +14,8 @@ import {
   canHost,
   nextHost,
   rejectMove,
+  rejectStaleMove,
+  STALE_MOVE,
   waitingOn,
 } from "./moves";
 import type { AvailableMoves, Move, MovesView, PlayMove } from "./moves";
@@ -136,6 +138,16 @@ describe(availableMoves, () => {
       setTargetScore: false,
       start: false,
     });
+  });
+});
+
+describe(rejectStaleMove, () => {
+  it("refuses a command made for a Move the table has moved past", () => {
+    const state = round(["a", "b"], [num(5), num(3)]);
+    const { moveSeq } = state;
+
+    expect(rejectStaleMove(state, moveSeq)).toBeNull();
+    expect(rejectStaleMove(state, moveSeq - 1)).toBe(STALE_MOVE);
   });
 });
 

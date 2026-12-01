@@ -218,7 +218,10 @@ export default function Lobby(props: {
                     data-variant="solid"
                     onClick={async () => {
                       if (moves().host.start) {
-                        await props.send({ type: "start" });
+                        await props.send({
+                          moveSeq: props.room.moveSeq,
+                          type: "start",
+                        });
                       }
                     }}
                   >

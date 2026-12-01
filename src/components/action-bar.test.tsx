@@ -121,7 +121,7 @@ describe("<ActionBar />", () => {
     hit.click();
     flush();
 
-    expect(sent).toStrictEqual([{ type: "hit" }]);
+    expect(sent).toStrictEqual([{ moveSeq: 1, type: "hit" }]);
     expect(hit).toHaveAttribute("data-pending");
 
     confirmed.resolve(true);
@@ -177,7 +177,10 @@ describe("<ActionBar />", () => {
       expect(send).not.toHaveBeenCalled();
 
       screen.getByRole("button", { name: "Start next round" }).click();
-      expect(send).toHaveBeenCalledExactlyOnceWith({ type: "nextRound" });
+      expect(send).toHaveBeenCalledExactlyOnceWith({
+        moveSeq: 1,
+        type: "nextRound",
+      });
     } finally {
       cleanup();
       vi.useRealTimers();
@@ -225,7 +228,7 @@ describe("<ActionBar />", () => {
 
     fireEvent.click(actionBar.getByRole("button", { name: "Play again" }));
 
-    expect(send).toHaveBeenCalledWith({ type: "start" });
+    expect(send).toHaveBeenCalledWith({ moveSeq: 1, type: "start" });
   });
 
   it("pauses moves while the room is syncing and resumes once it is ready", () => {
@@ -247,7 +250,7 @@ describe("<ActionBar />", () => {
 
     expect(hit).toBeEnabled();
     hit.click();
-    expect(send).toHaveBeenCalledWith({ type: "hit" });
+    expect(send).toHaveBeenCalledWith({ moveSeq: 1, type: "hit" });
   });
 
   it("labels the action bar as your move only when it is yours", () => {
@@ -288,10 +291,10 @@ describe("<ActionBar />", () => {
     ).toBeVisible();
     screen.getByRole("button", { name: "Hit for Ben" }).click();
     flush();
-    expect(send).toHaveBeenCalledWith({ forId: "b", type: "hit" });
+    expect(send).toHaveBeenCalledWith({ forId: "b", moveSeq: 1, type: "hit" });
     screen.getByRole("button", { name: "Stay for Ben with 3 points" }).click();
     flush();
-    expect(send).toHaveBeenCalledWith({ forId: "b", type: "stay" });
+    expect(send).toHaveBeenCalledWith({ forId: "b", moveSeq: 1, type: "stay" });
     cleanup();
 
     render(() => (

@@ -72,6 +72,7 @@ export default function Table(
     const { forId } = pick;
     void props.send({
       ...(forId !== undefined && { forId }),
+      moveSeq: props.room.moveSeq,
       targetId,
       type: "choose",
     });
@@ -226,10 +227,10 @@ export default function Table(
             canReturnToLobby={props.prompt.host.lobby}
             actionsDisabled={props.actionsDisabled}
             onPlayAgain={() => {
-              void props.send({ type: "start" });
+              void props.send({ moveSeq: props.room.moveSeq, type: "start" });
             }}
             onReturnToLobby={() => {
-              void props.send({ type: "lobby" });
+              void props.send({ moveSeq: props.room.moveSeq, type: "lobby" });
             }}
           />
         </Show>

@@ -60,6 +60,9 @@ export const REJOIN_SUBPROTOCOL_PREFIX = "flip7-rejoin.";
 export const REJOIN_TOKEN_PATTERN =
   /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu;
 
+/** How many of a player's accepted moves the room remembers, so a reconnecting Seat can confirm its own. */
+export const RECEIPT_LIMIT = 8;
+
 export const PROTOCOL_QUERY_PARAM = "protocol";
 
 export const ROOM_REMOVED_CLOSE_CODE = 4001;
@@ -294,6 +297,7 @@ const SentRoomViewSchema = v.object({
   games: nonNegativeInteger,
   held: v.array(v.object({ card: ActionCardSchema, ownerId: IdSchema })),
   hostId: NullableIdSchema,
+  moveSeq: nonNegativeInteger,
   phase: v.picklist(PHASES),
   players: v.array(PlayerSchema),
   reactions: ReactionsSchema,
@@ -331,14 +335,18 @@ export const roundStarted = (previous: RoomView, current: RoomView) =>
 const MessageSchema = v.variant("type", [
   ofType("preview", { room: RoomPreviewSchema }),
   ofType("welcome", {
-    lastRequestId: v.optional(UuidSchema),
     playerId: IdSchema,
+    receipts: v.pipe(v.array(UuidSchema), v.maxLength(RECEIPT_LIMIT)),
     token: IdSchema,
   }),
   ofType("watching", {}),
   ofType("watchError", { message: v.string() }),
   ofType("accepted", { requestId: UuidSchema }),
-  ofType("rejected", { message: v.string(), requestId: UuidSchema }),
+  ofType("rejected", {
+    message: v.string(),
+    requestId: UuidSchema,
+    stale: v.boolean(),
+  }),
   ofType("typing", { active: v.boolean(), playerId: IdSchema }),
   ofType("error", { message: v.string() }),
   ofType("state", {
@@ -402,6 +410,7 @@ export const toRoomView = (
     held,
     hostId: state.hostId,
     log: state.log,
+    moveSeq: state.moveSeq,
     phase: state.phase,
     players: state.players.map((player) => ({ ...player })),
     reactions: toReactionsView(state.chatReactions),

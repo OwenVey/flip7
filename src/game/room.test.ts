@@ -22,12 +22,13 @@ import {
 import type { DealEvent } from "./engine";
 import { CHAT_MAX_LENGTH, isChat } from "./game-log";
 import type { LogEntry } from "./game-log";
-import { MAX_SPECTATORS } from "./moves";
+import { MAX_SPECTATORS, STALE_MOVE } from "./moves";
 import {
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_STALE_MS,
   NO_LISTS,
   PROTOCOL_VERSION,
+  RECEIPT_LIMIT,
   receiveState,
   ROOM_BUSY_CLOSE_CODE,
   ROOM_MISSING_CLOSE_CODE,
@@ -175,7 +176,7 @@ describe("joining a room", () => {
 
     expect(typesTo(seen, "tab")).toStrictEqual(["welcome", "state", "state"]);
     expect(welcomeIn(seen.tab ?? [])).toStrictEqual({
-      lastRequestId: undefined,
+      receipts: [],
       playerId: "id-1",
       token: "id-2",
       type: "welcome",
@@ -296,9 +297,9 @@ describe("commands", () => {
 
     await h.closed("ana-tab");
     await expect(h.join("ana-tab-2", "", ana.token)).resolves.toMatchObject({
-      lastRequestId: requestId(1),
+      receipts: [requestId(1)],
     });
-    expect(Object.hasOwn(h.stored().lastRequests, ben.playerId)).toBeFalsy();
+    expect(Object.hasOwn(h.stored().receipts, ben.playerId)).toBeFalsy();
   });
 
   it("rejects a move from a tab that hasn't joined, quoting the request", async () => {
@@ -314,6 +315,7 @@ describe("commands", () => {
       {
         message: "Join the room first.",
         requestId: requestId(1),
+        stale: false,
         type: "rejected",
       },
     ]);
@@ -420,6 +422,166 @@ describe("commands", () => {
   });
 });
 
+const lastActiveOnTwoSeats = async () => {
+  const { ana, ben, h } = await roundWhereHostMovesFirst();
+  await h.edit(({ game }) => {
+    game.deck = [num(903, 7), num(904, 8), num(905, 9)];
+  });
+  await h.send("ana-tab", { type: "hit" });
+  await h.send("ben-tab", { type: "stay" });
+  await h.join("ana-phone", "", ana.token);
+  expect(h.stored().game.turnId).toBe(ana.playerId);
+
+  return { ana, ben, h };
+};
+
+describe("the Move sequence", () => {
+  it("lets only the first of two Seats' Hits land on the same Move", async () => {
+    const { ana, h } = await lastActiveOnTwoSeats();
+    const { moveSeq } = h.stored().game;
+
+    await h.send("ana-tab", { moveSeq, requestId: requestId(1), type: "hit" });
+
+    const second = await h.send("ana-phone", {
+      moveSeq,
+      requestId: requestId(2),
+      type: "hit",
+    });
+
+    expect(player(h, ana.playerId).hand).toHaveLength(3);
+    expect(h.stored().game.turnId).toBe(ana.playerId);
+    expect(repliesTo(second, "ana-phone")).toStrictEqual([
+      {
+        message: STALE_MOVE,
+        requestId: requestId(2),
+        stale: true,
+        type: "rejected",
+      },
+    ]);
+    expect(h.stored().receipts[ana.playerId]).toStrictEqual([requestId(1)]);
+  });
+
+  it("refuses the host's move for an offline player once the automatic move made it", async () => {
+    const { ana, ben, h } = await roundWhereHostMovesFirst();
+    await h.edit(({ game }) => {
+      game.deck = [num(903, 7), num(904, 8)];
+      game.players.find(({ id }) => id === ben.playerId)?.hand.splice(0);
+    });
+    await h.send("ana-tab", { type: "stay" });
+    await h.closed("ben-tab");
+    const shown = latestState(h, "ana-tab").room.moveSeq;
+
+    h.advance(ABSENT_GRACE_MS);
+    h.ping("ana-tab");
+    await h.alarm();
+    expect(player(h, ben.playerId).hand).toHaveLength(1);
+    expect(h.stored().game.turnId).toBe(ben.playerId);
+
+    const late = await h.send("ana-tab", {
+      forId: ben.playerId,
+      moveSeq: shown,
+      requestId: requestId(1),
+      type: "hit",
+    });
+
+    expect(player(h, ben.playerId).hand).toHaveLength(1);
+    expect(repliesTo(late, "ana-tab")).toMatchObject([
+      { requestId: requestId(1), stale: true, type: "rejected" },
+    ]);
+    expect(player(h, ana.playerId).status).toBe("stayed");
+  });
+
+  it("keeps a move valid through chat, reactions, settings and presence", async () => {
+    const { ana, ben, h } = await roundWhereHostMovesFirst();
+    const shown = h.stored().game.moveSeq;
+
+    await h.send("ben-tab", { text: "hurry up", type: "chat" });
+    await h.send("ben-tab", {
+      emoji: "😬",
+      messageId: h.stored().game.logSeq,
+      type: "react",
+    });
+    await h.send("ana-tab", { botSpeed: "fast", type: "configure" });
+    await h.join("ben-phone", "", ben.token);
+    await h.closed("ben-phone");
+    await h.edit(({ game }) => {
+      game.deck = [num(903, 7)];
+    });
+
+    const seen = await h.send("ana-tab", {
+      moveSeq: shown,
+      requestId: requestId(1),
+      type: "hit",
+    });
+
+    expect(repliesTo(seen, "ana-tab")).toStrictEqual([
+      { requestId: requestId(1), type: "accepted" },
+    ]);
+    expect(player(h, ana.playerId).hand).toHaveLength(2);
+  });
+
+  it("keeps a Seat's receipt when another Seat of the same player moves after it", async () => {
+    const { ana, h } = await roundWhereHostMovesFirst();
+    await h.join("ana-phone", "", ana.token);
+    await h.edit(({ game }) => {
+      game.deck = [num(903, 7), num(904, 8)];
+    });
+    h.socket("ana-tab").failSend = true;
+
+    await h.send("ana-tab", { requestId: requestId(1), type: "hit" });
+    await h.closed("ana-tab");
+    await h.send("ben-tab", { type: "stay" });
+    await h.send("ana-phone", { requestId: requestId(2), type: "hit" });
+
+    await expect(h.join("ana-tab-2", "", ana.token)).resolves.toMatchObject({
+      receipts: [requestId(1), requestId(2)],
+    });
+  });
+
+  it("confirms a retried move that already counted without playing it again", async () => {
+    const { ana, h } = await roundWhereHostMovesFirst();
+    await h.edit(({ game }) => {
+      game.deck = [num(903, 7), num(904, 8)];
+    });
+
+    const hit = {
+      moveSeq: h.stored().game.moveSeq,
+      requestId: requestId(1),
+      type: "hit",
+    } as const;
+
+    await h.send("ana-tab", hit);
+    const before = h.stored();
+    const retried = await h.send("ana-tab", hit);
+
+    expect(retried).toStrictEqual({
+      "ana-tab": [{ requestId: requestId(1), type: "accepted" }],
+    });
+    expect(h.stored()).toStrictEqual(before);
+    expect(player(h, ana.playerId).hand).toHaveLength(2);
+  });
+
+  it(`remembers only each player's last ${RECEIPT_LIMIT} moves`, async () => {
+    const { ana, h } = await roundWhereHostMovesFirst();
+
+    const older = Array.from({ length: RECEIPT_LIMIT }, (_, index) =>
+      requestId(100 + index)
+    );
+
+    await h.edit((saved) => {
+      saved.game.deck = [num(903, 7)];
+      saved.receipts[ana.playerId] = older;
+    });
+
+    await h.send("ana-tab", { requestId: requestId(1), type: "hit" });
+
+    expect(h.stored().receipts[ana.playerId]).toStrictEqual([
+      ...older.slice(1),
+      requestId(1),
+    ]);
+  });
+});
+
 describe("request limits", () => {
   it("limits chat for each player across their Seats", async () => {
     const h = await harness();
@@ -474,6 +636,7 @@ describe("request limits", () => {
         {
           message: "You're reacting too quickly. Try again in a moment.",
           requestId: requestId(1),
+          stale: false,
           type: "rejected",
         },
       ],
@@ -545,6 +708,7 @@ describe("evicting a player", () => {
         {
           message: "Only the host can remove players.",
           requestId: requestId(1),
+          stale: false,
           type: "rejected",
         },
       ],
@@ -565,7 +729,7 @@ describe("evicting a player", () => {
       close: ROOM_REMOVED_CLOSE_CODE,
       reason: "left",
     });
-    expect(Object.hasOwn(h.stored().lastRequests, ben.playerId)).toBeFalsy();
+    expect(Object.hasOwn(h.stored().receipts, ben.playerId)).toBeFalsy();
     expect(Object.hasOwn(h.stored().tokens, ben.playerId)).toBeFalsy();
   });
 
@@ -588,27 +752,27 @@ describe("evicting a player", () => {
       watching: "ben-tab",
     },
   ])(
-    "forgets the token and last request and closes every other Seat on $how",
+    "forgets the token and receipts and closes every other Seat on $how",
     async ({ evict, watching }) => {
       const h = await harness();
       await h.join("ana-tab", "Ana");
       const ben = await h.join("ben-tab", "Ben");
       await h.join("ben-phone", "", ben.token);
       await h.edit((saved) => {
-        saved.lastRequests[ben.playerId] = requestId(9);
+        saved.receipts[ben.playerId] = [requestId(9)];
       });
 
       await evict(h, ben.playerId);
 
       expect({
         admissions: ["ben-tab", "ben-phone"].map((id) => h.admission(id)),
-        lastRequest: Object.hasOwn(h.stored().lastRequests, ben.playerId),
+        receipts: Object.hasOwn(h.stored().receipts, ben.playerId),
         token: Object.hasOwn(h.stored().tokens, ben.playerId),
       }).toStrictEqual({
         admissions: ["ben-tab", "ben-phone"].map((id) =>
           id === watching ? { watchedAt: START } : "retired"
         ),
-        lastRequest: false,
+        receipts: false,
         token: false,
       });
 
@@ -933,6 +1097,7 @@ describe("room settings", () => {
         {
           message: "Only the host can do that.",
           requestId: requestId(1),
+          stale: false,
           type: "rejected",
         },
       ],
@@ -992,6 +1157,7 @@ describe("room settings", () => {
       {
         message: "You can only change the winning score in the lobby.",
         requestId: requestId(2),
+        stale: false,
         type: "rejected",
       },
     ]);
@@ -1154,7 +1320,7 @@ describe("sending the log", () => {
     });
 
     expect(welcomeIn(rejoined["new-tab"] ?? [])).toMatchObject({
-      lastRequestId: requestId(1),
+      receipts: [requestId(1)],
       playerId: ana.playerId,
       token: ana.token,
     });
@@ -2070,6 +2236,7 @@ describe("a failed step", () => {
         {
           message: "That move couldn't be saved. Try again.",
           requestId: requestId(1),
+          stale: false,
           type: "rejected",
         },
       ],
@@ -2197,7 +2364,7 @@ describe("a failed step", () => {
 
     expect(latestState(h, "guest").room.phase).not.toBe("lobby");
     await expect(h.join("returning", "", host.token)).resolves.toMatchObject({
-      lastRequestId: requestId(1),
+      receipts: [requestId(1)],
       playerId: host.playerId,
       token: host.token,
     });

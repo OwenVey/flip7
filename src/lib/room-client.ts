@@ -153,7 +153,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
   let joinTimeout: ReturnType<typeof setTimeout> | undefined;
   let resyncTimeout: ReturnType<typeof setTimeout> | undefined;
   let noticeId = 0;
-  let lastRequestId: string | undefined;
+  let receipts: readonly string[] = [];
   let pendingMove: PendingMove | null = null;
   const roomCommands = new Map<string, PendingReply & { quiet: boolean }>();
   let stopped = false;
@@ -267,7 +267,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
     lists = NO_LISTS;
     askedForLists = false;
     seatedPlayerId = null;
-    lastRequestId = undefined;
+    receipts = [];
     awaitingWelcome = false;
     typingSentAt = null;
     typingShown = false;
@@ -319,7 +319,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
       return;
     }
 
-    const accepted = pendingMove.requestId === lastRequestId;
+    const accepted = receipts.includes(pendingMove.requestId);
     settleMove(accepted);
     notify(
       accepted
@@ -371,7 +371,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
 
     if (seatedPlayerId !== null) {
       seatedPlayerId = null;
-      lastRequestId = undefined;
+      receipts = [];
       deps.token.set(null);
       settleMove(false);
       dropRoomCommands();
@@ -450,7 +450,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
         deps.watchPreference.set(false);
         synced = false;
         seatedPlayerId = message.playerId;
-        ({ lastRequestId } = message);
+        ({ receipts } = message);
         update({
           needsName: false,
           playerId: message.playerId,
@@ -477,7 +477,10 @@ export const createRoomClient = (deps: RoomClientDeps) => {
       case "rejected": {
         if (pendingMove?.requestId === message.requestId) {
           settleMove(false);
-          notify(message.message);
+
+          if (!message.stale) {
+            notify(message.message);
+          }
         }
 
         rejectRoomCommand(message.requestId, message.message);

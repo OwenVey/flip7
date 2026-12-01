@@ -365,7 +365,12 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     send(
       id,
       message.type === "react" && message.requestId !== undefined
-        ? { message: notice, requestId: message.requestId, type: "rejected" }
+        ? {
+            message: notice,
+            requestId: message.requestId,
+            stale: false,
+            type: "rejected",
+          }
         : { message: notice, type: "error" }
     );
   };
@@ -447,6 +452,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
           send(id, {
             message: "That move couldn't be saved. Try again.",
             requestId: message.requestId,
+            stale: false,
             type: "rejected",
           });
         }

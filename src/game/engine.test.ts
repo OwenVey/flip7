@@ -16,6 +16,7 @@ import {
   backToLobby,
   chat,
   choose,
+  configure,
   createGame,
   GameError,
   hit,
@@ -23,6 +24,7 @@ import {
   nextRound,
   playFor,
   playForAbsent,
+  playMove,
   reactToChat,
   startGame,
   stay,
@@ -30,7 +32,7 @@ import {
 } from "./engine";
 import type { GameState } from "./engine";
 import { isChat, LOG_LIMIT } from "./game-log";
-import { waitingOn } from "./moves";
+import { STALE_MOVE, waitingOn } from "./moves";
 import { parseServerMessage, toRoomView, toStateMessage } from "./protocol";
 
 const lastEvent = (state: GameState, fromEnd = 1) => {
@@ -89,6 +91,80 @@ describe("a round", () => {
       },
       type: "state",
     });
+  });
+});
+
+describe("the Move sequence", () => {
+  it("moves on when the last active player hits and is waited on again", () => {
+    const state = setup(["a", "b"], [num(5), num(3)]);
+    stay(state, "a", random);
+    const before = state.moveSeq;
+
+    rig(state, [num(7)]);
+    playMove(state, "b", { moveSeq: before, type: "hit" }, random);
+
+    expect(state.turnId).toBe("b");
+    expect(state.moveSeq).not.toBe(before);
+    expect(() => {
+      playMove(state, "b", { moveSeq: before, type: "hit" }, random);
+    }).toThrow(STALE_MOVE);
+    expect(player(state, "b").hand).toHaveLength(2);
+  });
+
+  it("moves on when a choice opens and again when it is made", () => {
+    const state = setup(["a", "b", "c"], [num(5), num(3), num(8)]);
+    rig(state, [freeze()]);
+    const atTurn = state.moveSeq;
+
+    hit(state, "a", random);
+    const atChoice = state.moveSeq;
+    expect(state.choice?.chooserId).toBe("a");
+    expect(atChoice).not.toBe(atTurn);
+
+    choose(state, "a", "c", random);
+    expect(state.moveSeq).not.toBe(atChoice);
+  });
+
+  it("stays put for chat, reactions, settings and presence", () => {
+    const state = setup(["a", "b"], [num(5), num(3)]);
+    const before = state.moveSeq;
+
+    chat(state, "b", "hi");
+    reactToChat(state, "a", state.logSeq, "👍");
+    configure(state, "a", { botSpeed: "fast", locked: true });
+    player(state, "b").connected = false;
+
+    expect(state.moveSeq).toBe(before);
+  });
+
+  it("moves on when the player it waits on leaves, but not for anyone else", () => {
+    const state = setup(["a", "b", "c"], [num(5), num(3), num(8)]);
+    const before = state.moveSeq;
+
+    evict(state, "c", { how: "left" }, random);
+    expect(state.moveSeq).toBe(before);
+
+    evict(state, "a", { how: "left" }, random);
+    expect(state.moveSeq).not.toBe(before);
+  });
+
+  it("moves on for a new round and a return to the lobby", () => {
+    const state = setup(["a", "b"], [num(5), num(3)]);
+    stay(state, "a", random);
+    stay(state, "b", random);
+    const atResults = state.moveSeq;
+
+    expect(() => {
+      nextRound(state, "a", random, atResults - 1);
+    }).toThrow(STALE_MOVE);
+
+    nextRound(state, "a", random, atResults);
+    expect(state.moveSeq).not.toBe(atResults);
+
+    state.phase = "gameOver";
+    const atGameOver = state.moveSeq;
+    backToLobby(state, "a", atGameOver);
+    expect(state.moveSeq).not.toBe(atGameOver);
   });
 });
 
@@ -388,7 +464,7 @@ describe("the host moving for an offline player", () => {
     stay(state, "a", random);
     player(state, "b").connected = false;
 
-    playFor(state, "a", "b", { type: "stay" }, random);
+    playFor(state, "a", "b", { moveSeq: state.moveSeq, type: "stay" }, random);
 
     expect(player(state, "b").status).toBe("stayed");
     expect(lastEvent(state, 2)).toStrictEqual({
@@ -405,7 +481,7 @@ describe("the host moving for an offline player", () => {
     player(state, "b").connected = false;
     rig(state, [num(7)]);
 
-    playFor(state, "a", "b", { type: "hit" }, random);
+    playFor(state, "a", "b", { moveSeq: state.moveSeq, type: "hit" }, random);
 
     expect(player(state, "b").hand).toHaveLength(2);
     expect(state.turnId).toBe("c");
@@ -424,7 +500,13 @@ describe("the host moving for an offline player", () => {
     hit(state, "b", random);
     player(state, "b").connected = false;
 
-    playFor(state, "a", "b", { targetId: "c", type: "choose" }, random);
+    playFor(
+      state,
+      "a",
+      "b",
+      { moveSeq: state.moveSeq, targetId: "c", type: "choose" },
+      random
+    );
 
     expect(state.choice).toBeNull();
     expect(player(state, "c").status).toBe("frozen");
@@ -435,17 +517,29 @@ describe("the host moving for an offline player", () => {
     stay(state, "a", random);
 
     expect(() => {
-      playFor(state, "a", "b", { type: "stay" }, random);
+      playFor(
+        state,
+        "a",
+        "b",
+        { moveSeq: state.moveSeq, type: "stay" },
+        random
+      );
     }).toThrow("b is back online, so it's their move.");
 
     player(state, "b").connected = false;
     expect(() => {
-      playFor(state, "c", "b", { type: "stay" }, random);
+      playFor(
+        state,
+        "c",
+        "b",
+        { moveSeq: state.moveSeq, type: "stay" },
+        random
+      );
     }).toThrow("Only the host can do that.");
 
     player(state, "c").connected = false;
     expect(() => {
-      playFor(state, "a", "c", { type: "hit" }, random);
+      playFor(state, "a", "c", { moveSeq: state.moveSeq, type: "hit" }, random);
     }).toThrow("The game isn't waiting on c.");
     expect(state.turnId).toBe("b");
   });

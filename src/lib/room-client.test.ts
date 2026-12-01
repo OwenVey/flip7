@@ -8,6 +8,7 @@ import { isChat } from "../game/game-log";
 import type { LogEntry } from "../game/game-log";
 import {
   PROTOCOL_VERSION,
+  RECEIPT_LIMIT,
   RELOAD_REQUIRED_CLOSE_CODE,
   ROOM_BUSY_CLOSE_CODE,
   ROOM_MISSING_CLOSE_CODE,
@@ -21,7 +22,10 @@ import type { ServerMessage } from "../game/protocol";
 import type { StoredRoom } from "../game/stored-room";
 import { isMessage, memoryRoom } from "../test/room-adapters";
 import { createRoomClient } from "./room-client";
-import type { RoomClientDeps } from "./room-client";
+import type { RoomClientDeps, RoomClientState } from "./room-client";
+
+const shownMoveSeq = (player: { client: { state: RoomClientState } }) =>
+  player.client.state.room?.moveSeq ?? 0;
 
 const chatText = (entry: LogEntry | undefined) =>
   entry !== undefined && isChat(entry) ? entry.text : undefined;
@@ -540,7 +544,7 @@ describe("the log through the room client", () => {
     ben.client.chat("lobby chat");
     await net.flush();
 
-    const sent = ana.client.send({ type: "start" });
+    const sent = ana.client.send({ moveSeq: shownMoveSeq(ana), type: "start" });
     await net.flush();
     await sent;
 
@@ -558,7 +562,7 @@ describe("the log through the room client", () => {
     const net = await network();
     const ana = await net.join("Ana");
     const ben = await net.join("Ben");
-    const sent = ana.client.send({ type: "start" });
+    const sent = ana.client.send({ moveSeq: shownMoveSeq(ana), type: "start" });
     await net.flushToServer();
     await net.drop(ana);
     ben.client.chat("you there?");
@@ -656,24 +660,33 @@ const sendNextMove = async (net: Network) => {
   }
 
   if (game.phase === "roundOver") {
-    return await host.client.send({ type: "nextRound" });
+    return await host.client.send({
+      moveSeq: shownMoveSeq(host),
+      type: "nextRound",
+    });
   }
 
   if (game.phase === "lobby" || game.phase === "gameOver") {
-    return await host.client.send({ type: "start" });
+    return await host.client.send({
+      moveSeq: shownMoveSeq(host),
+      type: "start",
+    });
   }
 
   const moverId = game.choice?.chooserId ?? game.turnId ?? undefined;
   const mover = byId(moverId);
   const forId = mover ? undefined : moverId;
 
+  const { moveSeq } = game;
+
   return game.choice
     ? await (mover ?? host).client.send({
         forId,
+        moveSeq,
         targetId: game.choice.options[0] ?? "",
         type: "choose",
       })
-    : await (mover ?? host).client.send({ forId, type: "hit" });
+    : await (mover ?? host).client.send({ forId, moveSeq, type: "hit" });
 };
 
 const moveTableOn = async (net: Network) => {
@@ -997,7 +1010,12 @@ describe("watching a room", () => {
       room: { spectatorCount: 1 },
       watching: true,
     });
-    const started = host.client.send({ type: "start" });
+
+    const started = host.client.send({
+      moveSeq: shownMoveSeq(host),
+      type: "start",
+    });
+
     await net.flush();
     await started;
     host.client.chat("Good luck");
@@ -1151,7 +1169,7 @@ describe("a pending move", () => {
     const ana = await net.join("Ana");
     await net.join("Ben");
 
-    const sent = ana.client.send({ type: "start" });
+    const sent = ana.client.send({ moveSeq: shownMoveSeq(ana), type: "start" });
     expect(ana.client.state).toMatchObject({ canAct: false, sending: true });
     await net.flush();
 
@@ -1167,7 +1185,7 @@ describe("a pending move", () => {
     const visibleAndOnline = { online: true, visible: true };
     ana.client.browserStateChanged(visibleAndOnline);
 
-    const sent = ana.client.send({ type: "start" });
+    const sent = ana.client.send({ moveSeq: shownMoveSeq(ana), type: "start" });
     await net.flushToServer();
     ana.client.browserStateChanged({ online: true, visible: false });
     await net.drop(ana);
@@ -1200,12 +1218,132 @@ describe("a pending move", () => {
     });
   });
 
+  it("confirms a move that counted even after another Seat of the same player moved", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
+    const phone = net.testPlayer();
+    phone.token = ana.token;
+    net.connect(phone);
+    await net.flush();
+
+    const started = ana.client.send({
+      moveSeq: shownMoveSeq(ana),
+      type: "start",
+    });
+
+    await net.flushToServer();
+    await net.drop(ana);
+    await net.flush();
+
+    if (net.stored().game.turnId !== phone.client.state.playerId) {
+      const benMoved = ben.client.send({
+        moveSeq: shownMoveSeq(ben),
+        type: "stay",
+      });
+
+      await net.flush();
+      await benMoved;
+    }
+
+    const phoneMoved = phone.client.send({
+      moveSeq: shownMoveSeq(phone),
+      type: "hit",
+    });
+
+    await net.flush();
+    await expect(phoneMoved).resolves.toBeTruthy();
+
+    net.connect(ana);
+    await net.flush();
+
+    await expect(started).resolves.toBeTruthy();
+    expect(ana.client.state.notice).toMatchObject({
+      confirmed: true,
+      message: "Reconnected. Your last move counted.",
+    });
+  });
+
+  it("reports a committed move whose receipt fell off the list as unconfirmed, not rejected", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
+    const phone = net.testPlayer();
+    phone.token = ana.token;
+    net.connect(phone);
+    await net.flush();
+
+    const started = ana.client.send({
+      moveSeq: shownMoveSeq(ana),
+      type: "start",
+    });
+
+    await net.flushToServer();
+    await net.drop(ana);
+    await net.flush();
+
+    for (let step = 0; step < RECEIPT_LIMIT; step += 1) {
+      await net.edit((saved) => {
+        saved.game.phase = "roundOver";
+      });
+
+      const next = phone.client.send({
+        moveSeq: shownMoveSeq(phone),
+        type: "nextRound",
+      });
+
+      await net.flush();
+      await expect(next).resolves.toBeTruthy();
+    }
+
+    net.connect(ana);
+    await net.flush();
+
+    await expect(started).resolves.toBeFalsy();
+    expect(ana.client.state.notice).toMatchObject({
+      confirmed: false,
+      message: "Couldn't confirm your last move. The table is up to date.",
+    });
+    expect(net.stored().game.round).toBe(RECEIPT_LIMIT + 1);
+  });
+
+  it("settles quietly when the table moved on before the move arrived", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
+
+    const started = ana.client.send({
+      moveSeq: shownMoveSeq(ana),
+      type: "start",
+    });
+
+    await net.flush();
+    await started;
+
+    const late = ana.client.send({
+      moveSeq: shownMoveSeq(ana) - 1,
+      type:
+        net.stored().game.turnId === ana.client.state.playerId
+          ? "hit"
+          : "nextRound",
+    });
+
+    await net.flush();
+
+    await expect(late).resolves.toBeFalsy();
+    expect(ana.client.state).toMatchObject({
+      canAct: true,
+      notice: null,
+      sending: false,
+    });
+  });
+
   it("confirms a pending move after retrying a busy Room", async () => {
     const net = await network();
     const ana = await net.join("Ana");
     await net.join("Ben");
 
-    const sent = ana.client.send({ type: "start" });
+    const sent = ana.client.send({ moveSeq: shownMoveSeq(ana), type: "start" });
     await net.flushToServer();
     await net.drop(ana);
     ana.client.closed(ROOM_BUSY_CLOSE_CODE, 0);
@@ -1224,7 +1362,7 @@ describe("a pending move", () => {
     const ana = await net.join("Ana");
     await net.join("Ben");
 
-    const sent = ana.client.send({ type: "start" });
+    const sent = ana.client.send({ moveSeq: shownMoveSeq(ana), type: "start" });
     await net.drop(ana);
     net.connect(ana);
     await net.flush();
@@ -1241,7 +1379,7 @@ describe("a pending move", () => {
     const ana = await net.join("Ana");
     await net.join("Ben");
 
-    const sent = ana.client.send({ type: "start" });
+    const sent = ana.client.send({ moveSeq: shownMoveSeq(ana), type: "start" });
     await net.flushToServer();
     ana.link?.toClient.splice(0);
     vi.advanceTimersByTime(REPLY_TIMEOUT_MS);
@@ -1261,9 +1399,14 @@ describe("a pending move", () => {
     const ana = await net.join("Ana");
     await net.join("Ben");
 
-    const first = ana.client.send({ type: "start" });
+    const first = ana.client.send({
+      moveSeq: shownMoveSeq(ana),
+      type: "start",
+    });
 
-    await expect(ana.client.send({ type: "start" })).resolves.toBeFalsy();
+    await expect(
+      ana.client.send({ moveSeq: shownMoveSeq(ana), type: "start" })
+    ).resolves.toBeFalsy();
     await net.flush();
     await expect(first).resolves.toBeTruthy();
   });
@@ -1273,7 +1416,7 @@ describe("a pending move", () => {
     await net.join("Ana");
     const ben = await net.join("Ben");
 
-    const sent = ben.client.send({ type: "start" });
+    const sent = ben.client.send({ moveSeq: shownMoveSeq(ben), type: "start" });
     await net.flush();
 
     await expect(sent).resolves.toBeFalsy();
@@ -1286,7 +1429,9 @@ describe("a pending move", () => {
     ana.client.browserStateChanged({ online: false, visible: true });
 
     expect(ana.client.state.canAct).toBeFalsy();
-    await expect(ana.client.send({ type: "start" })).resolves.toBeFalsy();
+    await expect(
+      ana.client.send({ moveSeq: shownMoveSeq(ana), type: "start" })
+    ).resolves.toBeFalsy();
     expect(ana.client.state.notice?.message).toBe(
       "Reconnecting. Try again in a moment."
     );
@@ -1310,7 +1455,11 @@ describe("room commands", () => {
     const configured = ana.client.send({ botSpeed: "fast", type: "configure" });
     expect(ana.client.state).toMatchObject({ canAct: true, sending: false });
 
-    const started = ana.client.send({ type: "start" });
+    const started = ana.client.send({
+      moveSeq: shownMoveSeq(ana),
+      type: "start",
+    });
+
     expect(ana.client.state).toMatchObject({ canAct: false, sending: true });
     await net.flush();
 
@@ -1329,7 +1478,11 @@ describe("room commands", () => {
     const cara = await net.join("Cara");
     const caraId = cara.client.state.playerId ?? "";
 
-    const started = ana.client.send({ type: "start" });
+    const started = ana.client.send({
+      moveSeq: shownMoveSeq(ana),
+      type: "start",
+    });
+
     const kicked = ana.client.send({ playerId: caraId, type: "kick" });
     await net.flush();
 
@@ -1345,7 +1498,11 @@ describe("room commands", () => {
     const ana = await net.join("Ana");
     await net.join("Ben");
 
-    const started = ana.client.send({ type: "start" });
+    const started = ana.client.send({
+      moveSeq: shownMoveSeq(ana),
+      type: "start",
+    });
+
     const configured = ana.client.send({ locked: true, type: "configure" });
     await net.flushToServer();
     await net.drop(ana);
@@ -1416,7 +1573,11 @@ describe("leaving the room", () => {
     const ana = await net.join("Ana");
     await net.join("Ben");
 
-    const started = ana.client.send({ type: "start" });
+    const started = ana.client.send({
+      moveSeq: shownMoveSeq(ana),
+      type: "start",
+    });
+
     const left = ana.client.send({ type: "leave" });
     await net.flush();
 
