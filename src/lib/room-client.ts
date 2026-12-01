@@ -92,7 +92,7 @@ export interface RoomClientDeps {
   /** Called once the Room closes with `RELOAD_REQUIRED_CLOSE_CODE`. */
   reloadRequired?: () => void;
   /** Where the rejoin token for this room is kept. The browser makes it and saves it before its first join. */
-  token: { get: () => string | null; set: (token: string | null) => void };
+  token: { get: () => string | null; set: (token: string | null) => boolean };
   watchPreference: { get: () => boolean; set: (watching: boolean) => void };
 }
 
@@ -765,19 +765,23 @@ export const createRoomClient = (deps: RoomClientDeps) => {
         return;
       }
 
+      // WARNING: The token must survive a reload before the Room can bind it.
+      const token = deps.token.get() ?? deps.newId();
+
+      if (!deps.token.set(token)) {
+        finishJoin("Allow this browser to save site data before joining.");
+
+        return;
+      }
+
       awaitingWelcome = true;
       update({ joinError: "", joining: true });
       joinTimeout = setTimeout(startOver, REPLY_TIMEOUT_MS);
-
-      // WARNING: Save the token before sending, so a join the Room saves but never confirms can be resumed instead of leaving an orphan player.
-      const token = deps.token.get() ?? deps.newId();
-      deps.token.set(token);
       joinRequest = { avatar, name };
 
       if (!raw({ avatar, name, token, type: "join" })) {
         awaitingWelcome = false;
         joinRequest = null;
-        deps.token.set(null);
         finishJoin("Not connected yet. Try again in a moment.");
       }
     },

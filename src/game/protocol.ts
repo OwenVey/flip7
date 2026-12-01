@@ -57,12 +57,7 @@ export const PROTOCOL_VERSION = 3;
 export const ROOM_SUBPROTOCOL = "flip7-room";
 export const REJOIN_SUBPROTOCOL_PREFIX = "flip7-rejoin.";
 
-/**
- * A rejoin token: a random UUID the browser makes and saves before its first
- * join, so a join the Room saved but never confirmed can still be resumed.
- */
-export const REJOIN_TOKEN_PATTERN =
-  /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu;
+export { REJOIN_TOKEN_PATTERN } from "./schema";
 
 /** How many of a player's accepted moves the room remembers, so a reconnecting Seat can confirm its own. */
 export const RECEIPT_LIMIT = 8;

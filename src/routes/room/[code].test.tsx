@@ -385,7 +385,7 @@ describe(RoomPage, () => {
   });
 
   it.each([tokenKey(roomCode), "flip7:recent", `flip7:watch:${roomCode}`])(
-    "finishes joining and reconnects when writing %s fails",
+    "handles a write failure for %s and reconnects after joining",
     async (blockedKey) => {
       stubRoomBrowser();
       localStorage.setItem(NAME_KEY, "Ada");
@@ -424,7 +424,21 @@ describe(RoomPage, () => {
       refuseWrites = true;
       screen.getByRole("button", { name: "Join room" }).click();
       flush();
-      expect(screen.getByRole("button", { name: "Joining…" })).toBeDisabled();
+
+      const tokenWriteBlocked = blockedKey === tokenKey(roomCode);
+      expect(socket.sent).toHaveLength(tokenWriteBlocked ? 0 : 1);
+      expect(
+        screen.queryByText(
+          "Allow this browser to save site data before joining."
+        ) !== null
+      ).toBe(tokenWriteBlocked);
+
+      if (tokenWriteBlocked) {
+        refuseWrites = false;
+        screen.getByRole("button", { name: "Join room" }).click();
+        flush();
+      }
+
       const joined = parseClientMessage(socket.sent.at(-1) ?? "");
 
       if (joined?.type !== "join") {
@@ -441,9 +455,7 @@ describe(RoomPage, () => {
       receive(socket, toStateMessage(roomCode, game));
       await advanceTime(0);
       expect(screen.getByRole("button", { name: "Start game" })).toBeVisible();
-      expect(localStorage.getItem(tokenKey(roomCode))).toBe(
-        blockedKey === tokenKey(roomCode) ? null : joined.token
-      );
+      expect(localStorage.getItem(tokenKey(roomCode))).toBe(joined.token);
 
       socket.close();
       socket.dispatchEvent(new CloseEvent("close", { code: 1006 }));
@@ -462,6 +474,39 @@ describe(RoomPage, () => {
       });
     }
   );
+
+  it("reuses a token saved by another tab and preserves a newer token on rejection", async () => {
+    stubRoomBrowser();
+    localStorage.setItem(NAME_KEY, "Ada");
+    renderRoom(memoryHistory(`/room/${roomCode}`));
+    await advanceTime(0);
+    const socket = TestSocket.current;
+
+    if (socket === undefined) {
+      throw new Error("Expected the room to connect");
+    }
+
+    socket.dispatchEvent(new Event("open"));
+    receive(socket, toRoomPreview(roomCode, createGame(), 0));
+    flush();
+
+    const token = crypto.randomUUID();
+    localStorage.setItem(tokenKey(roomCode), token);
+    screen.getByRole("button", { name: "Join room" }).click();
+    flush();
+    expect(parseClientMessage(socket.sent.at(-1) ?? "")).toMatchObject({
+      token,
+      type: "join",
+    });
+    expect(localStorage.getItem(tokenKey(roomCode))).toBe(token);
+
+    const newerToken = crypto.randomUUID();
+    localStorage.setItem(tokenKey(roomCode), newerToken);
+    receive(socket, { message: "This room is locked.", type: "error" });
+    flush();
+
+    expect(localStorage.getItem(tokenKey(roomCode))).toBe(newerToken);
+  });
 
   it("keeps the room title and favicon in sync as the move alert blinks", async () => {
     stubRoomBrowser();

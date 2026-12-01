@@ -2,7 +2,12 @@ import * as v from "valibot";
 
 import { ReactionEmojiSchema } from "./chat-reactions";
 import { CHAT_TEXT_LIMIT } from "./game-log";
-import { integer, nonNegativeInteger, UuidSchema } from "./schema";
+import {
+  integer,
+  nonNegativeInteger,
+  RejoinTokenSchema,
+  UuidSchema,
+} from "./schema";
 import { RoomSettingsSchema } from "./settings";
 import { NAME_TEXT_LIMIT } from "./text";
 
@@ -94,7 +99,7 @@ const ClientMessageSchema = v.variant("type", [
   v.object({
     avatar: v.optional(v.number()),
     name: v.pipe(v.string(), v.maxLength(NAME_TEXT_LIMIT.units)),
-    token: UuidSchema,
+    token: RejoinTokenSchema,
     type: v.literal("join"),
   }),
   v.object({

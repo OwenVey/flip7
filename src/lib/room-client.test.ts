@@ -244,6 +244,8 @@ const testPlayer = (players: TestPlayer[]) => {
         get: () => player.token,
         set: (token) => {
           player.token = token;
+
+          return true;
         },
       },
     }),
@@ -1683,6 +1685,8 @@ const scripted = (overrides: Partial<RoomClientDeps> = {}) => {
       get: () => token,
       set: (next) => {
         token = next;
+
+        return true;
       },
     },
     watchPreference: { get: () => false, set: () => {} },
@@ -1707,6 +1711,8 @@ const firstJoin = () => {
       get: () => saved,
       set: (next) => {
         saved = next;
+
+        return true;
       },
     },
   });
@@ -1757,6 +1763,8 @@ describe("the room client on its own", () => {
           set: (next) => {
             saved = next;
             events.push(`saved ${next}`);
+
+            return true;
           },
         },
       });
@@ -1937,7 +1945,7 @@ describe("the room client on its own", () => {
 
   it("reconnects a Visitor whose join window ran out while the page is showing", () => {
     const { client, isClosed } = scripted({
-      token: { get: () => null, set: () => {} },
+      token: { get: () => null, set: () => true },
     });
 
     client.browserStateChanged({ online: true, visible: true });
@@ -1953,7 +1961,7 @@ describe("the room client on its own", () => {
 
   it("waits for a hidden page to show again before reconnecting a Visitor whose join window ran out", () => {
     const { client, isClosed, replacements } = scripted({
-      token: { get: () => null, set: () => {} },
+      token: { get: () => null, set: () => true },
     });
 
     client.browserStateChanged({ online: true, visible: false });
