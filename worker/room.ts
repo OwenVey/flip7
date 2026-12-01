@@ -4,14 +4,13 @@ import type { Connection, ConnectionContext, WSMessage } from "partyserver";
 import {
   HEARTBEAT_PING,
   HEARTBEAT_PONG,
-  PROTOCOL_QUERY_PARAM,
   PROTOCOL_VERSION,
 } from "../src/game/protocol";
 import type { ServerMessage } from "../src/game/protocol";
 import { createRoom } from "../src/game/room";
 import type { RoomConnections, RoomDeps } from "../src/game/room";
 import type { Admission } from "../src/game/stored-room";
-import { withServerConnectionId } from "./connection-id";
+import { protocolFromRequest, withServerConnectionId } from "./connection-id";
 import { createRoomStore } from "./room-store";
 
 const UINT32_RANGE = 2 ** 32;
@@ -112,11 +111,7 @@ export class GameRoom extends Server<Env> {
       return new Response("Expected a WebSocket", { status: 426 });
     }
 
-    const protocol = Number(
-      new URL(request.url).searchParams.get(PROTOCOL_QUERY_PARAM)
-    );
-
-    const rejection = this.room.rejectConnect(protocol);
+    const rejection = this.room.rejectConnect(protocolFromRequest(request));
 
     if (rejection) {
       const pair = new WebSocketPair();
@@ -136,9 +131,7 @@ export class GameRoom extends Server<Env> {
   }
 
   override async onConnect(connection: RoomConnection, ctx: ConnectionContext) {
-    const protocol = Number(
-      new URL(ctx.request.url).searchParams.get(PROTOCOL_QUERY_PARAM)
-    );
+    const protocol = protocolFromRequest(ctx.request);
 
     await this.handle(connection, () => {
       if (protocol === PROTOCOL_VERSION) {

@@ -245,59 +245,64 @@ describe(GameRoom, () => {
     expect(url.searchParams.get("_pk")).not.toBe("mine");
   });
 
-  it("closes mismatched protocol upgrades during fetch via WebSocketPair", async () => {
-    const closed: { code: number; reason: string }[] = [];
-    let accepted = 0;
+  it.each([String(PROTOCOL_VERSION + 1), `${PROTOCOL_VERSION}e0`])(
+    "closes protocol %s during fetch via WebSocketPair",
+    async (protocol) => {
+      const closed: { code: number; reason: string }[] = [];
+      let accepted = 0;
 
-    vi.stubGlobal(
-      "WebSocketPair",
-      class FakePair {
-        0 = { kind: "client" };
-        1 = {
-          accept: () => {
-            accepted += 1;
-          },
-          close: (code: number, reason: string) => {
-            closed.push({ code, reason });
-          },
-        };
-      }
-    );
-    vi.stubGlobal(
-      "Response",
-      class FakeResponse {
-        status: number;
-        webSocket?: unknown;
-
-        constructor(
-          _body: BodyInit | null,
-          init?: { status?: number; webSocket?: unknown }
-        ) {
-          this.status = init?.status ?? 200;
-          this.webSocket = init?.webSocket;
+      vi.stubGlobal(
+        "WebSocketPair",
+        class FakePair {
+          0 = { kind: "client" };
+          1 = {
+            accept: () => {
+              accepted += 1;
+            },
+            close: (code: number, reason: string) => {
+              closed.push({ code, reason });
+            },
+          };
         }
-      }
-    );
+      );
+      vi.stubGlobal(
+        "Response",
+        class FakeResponse {
+          status: number;
+          webSocket?: unknown;
 
-    const { ctx, room } = await harness();
-    await room().create("ABCDE");
+          constructor(
+            _body: BodyInit | null,
+            init?: { status?: number; webSocket?: unknown }
+          ) {
+            this.status = init?.status ?? 200;
+            this.webSocket = init?.webSocket;
+          }
+        }
+      );
 
-    const response = await room().fetch(
-      upgrade(UPGRADE, `${PROTOCOL_QUERY_PARAM}=${PROTOCOL_VERSION + 1}`)
-    );
+      const { ctx, room } = await harness();
+      await room().create("ABCDE");
 
-    expect({
-      accepted,
-      closed,
-      status: response.status,
-      upgrades: ctx.upgrades.length,
-    }).toStrictEqual({
-      accepted: 1,
-      closed: [{ code: RELOAD_REQUIRED_CLOSE_CODE, reason: "Reload required" }],
-      status: 101,
-      upgrades: 0,
-    });
-  });
+      const response = await room().fetch(
+        upgrade(UPGRADE, `${PROTOCOL_QUERY_PARAM}=${protocol}`)
+      );
+
+      expect({
+        accepted,
+        closed,
+        status: response.status,
+        upgrades: ctx.upgrades.length,
+      }).toStrictEqual({
+        accepted: 1,
+        closed: [
+          { code: RELOAD_REQUIRED_CLOSE_CODE, reason: "Reload required" },
+        ],
+        status: 101,
+        upgrades: 0,
+      });
+    }
+  );
 
   it("carries connections, messages and closes through to the Room", async () => {
     const { join, message, remove, room, socket } = await harness();
