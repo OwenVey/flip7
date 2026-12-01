@@ -26,6 +26,7 @@ import {
   listSeqsOf,
   RECEIPT_LIMIT,
   ROOM_REMOVED_CLOSE_CODE,
+  VISITOR_EXPIRED_CLOSE_CODE,
   toRoomPreview,
   TYPING_RELAY_MS,
   TYPING_SHOWN_MS,
@@ -39,9 +40,19 @@ import {
   nextAlarmAt,
   runTimers,
   syncTimers,
+  visitorDeadline,
 } from "./timers";
 
 const HEARTBEAT_CLOSE_CODE = 1001;
+
+const connectionDeadline = ({
+  admission,
+  connectedAt,
+  lastPing,
+}: OpenConnection) =>
+  admission
+    ? heartbeatDeadline(admittedAt(admission), lastPing)
+    : visitorDeadline(connectedAt, lastPing);
 
 export const JOIN_FIRST = "Join the room first.";
 
@@ -53,6 +64,8 @@ const withoutPlayer = <T>(byPlayer: Partial<Record<string, T>>, id: string) =>
 export interface OpenConnection {
   id: string;
   admission: Admission | null;
+  /** When the Room accepted the connection, in epoch milliseconds. */
+  connectedAt: number;
   lastPing: Date | null;
 }
 
@@ -286,13 +299,15 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
       } satisfies RoomEffect;
     });
 
-    const deadlines: number[] = [];
+    const closing = new Set(
+      planned.flatMap((effect) =>
+        effect.type === "close" ? [effect.connectionId] : []
+      )
+    );
 
-    for (const { admission, lastPing } of seats.connections()) {
-      if (admission) {
-        deadlines.push(heartbeatDeadline(admittedAt(admission), lastPing));
-      }
-    }
+    const deadlines = [...seats.connections()].flatMap((connection) =>
+      closing.has(connection.id) ? [] : [connectionDeadline(connection)]
+    );
 
     const outcome: RoomOutcome = {
       alarmAt: nextAlarmAt(stored, deadlines),
@@ -485,28 +500,39 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
 
     let changed = false;
 
-    for (const { id, admission, lastPing } of seats.connections()) {
-      if (!admission) {
-        continue;
-      }
+    for (const connection of seats.connections()) {
+      const { admission, connectedAt, id, lastPing } = connection;
 
-      if (now < heartbeatDeadline(admittedAt(admission), lastPing)) {
+      if (now < connectionDeadline(connection)) {
         continue;
       }
 
       if (isSeat(admission)) {
         silentIds.add(admission.playerId);
-      } else {
+      } else if (admission) {
         changed = true;
       }
 
+      const expired =
+        !admission && now < heartbeatDeadline(connectedAt, lastPing);
+
       seats.assign(id, null);
-      closes.push({
-        code: HEARTBEAT_CLOSE_CODE,
-        connectionId: id,
-        reason: "Heartbeat timed out",
-        type: "close",
-      });
+
+      closes.push(
+        expired
+          ? {
+              code: VISITOR_EXPIRED_CLOSE_CODE,
+              connectionId: id,
+              reason: "Join or watch to stay connected",
+              type: "close",
+            }
+          : {
+              code: HEARTBEAT_CLOSE_CODE,
+              connectionId: id,
+              reason: "Heartbeat timed out",
+              type: "close",
+            }
+      );
     }
 
     for (const id of silentIds) {
@@ -732,6 +758,8 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
     },
 
     receive,
+
+    schedule: () => finish([]),
 
     reconcile: () => {
       const seated = new Set(

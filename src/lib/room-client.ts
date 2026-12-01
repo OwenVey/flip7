@@ -5,11 +5,13 @@ import {
   NO_LISTS,
   receiveState,
   RELOAD_REQUIRED_CLOSE_CODE,
+  ROOM_BUSY_CLOSE_CODE,
   ROOM_MISSING_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
   ROOM_UPDATING_CLOSE_CODE,
   TYPING_SEND_MS,
   TYPING_SHOWN_MS,
+  VISITOR_EXPIRED_CLOSE_CODE,
 } from "../game/protocol";
 import type {
   ReceivedLists,
@@ -26,7 +28,8 @@ export type ConnectionStatus =
   | "updating"
   | "reloadRequired"
   | "missing"
-  | "removed";
+  | "removed"
+  | "busy";
 
 export interface Notice {
   id: number;
@@ -54,7 +57,7 @@ export interface RoomClientState {
   online: boolean;
   notice: Notice | null;
   canAct: boolean;
-  /** The status is neither `missing` nor `removed`, so the viewer is still in the room. */
+  /** The status is none of `missing`, `removed` or `busy`, so the viewer is still in the room. */
   staysInRoom: boolean;
   /** Other players typing a chat message right now, by player ID. */
   typing: string[];
@@ -164,7 +167,10 @@ export const createRoomClient = (deps: RoomClientDeps) => {
   ) => {
     const next = { ...state, ...patch };
     next.canAct = next.online && next.ready && !next.sending;
-    next.staysInRoom = next.status !== "missing" && next.status !== "removed";
+    next.staysInRoom =
+      next.status !== "missing" &&
+      next.status !== "removed" &&
+      next.status !== "busy";
     state = next;
 
     for (const listener of listeners) {
@@ -290,7 +296,11 @@ export const createRoomClient = (deps: RoomClientDeps) => {
 
   const stop = (status: ConnectionStatus) => {
     clearSyncTimeout();
-    settleMove(false);
+
+    if (status !== "busy") {
+      settleMove(false);
+    }
+
     startSync();
     update({ status });
     stopped = true;
@@ -701,6 +711,22 @@ export const createRoomClient = (deps: RoomClientDeps) => {
         return;
       }
 
+      if (code === ROOM_BUSY_CLOSE_CODE) {
+        stop("busy");
+
+        return;
+      }
+
+      // WARNING: A hidden join screen would hold a Visitor connection forever, so wait to reconnect until the page shows again.
+      if (code === VISITOR_EXPIRED_CLOSE_CODE && !wasVisible) {
+        clearSyncTimeout();
+        startSync();
+        update({ status: "reconnecting" });
+        socket.close();
+
+        return;
+      }
+
       startSync();
       update({
         status: code === ROOM_UPDATING_CLOSE_CODE ? "updating" : "reconnecting",
@@ -777,7 +803,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
     },
 
     returnToRoom: () => {
-      if (state.status === "removed") {
+      if (state.status === "removed" || state.status === "busy") {
         stopped = false;
         update({ needsName: false, preview: null });
         startOver();

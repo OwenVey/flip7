@@ -53,16 +53,28 @@ export const TYPING_RELAY_MS = 2000;
 
 /** How long a typing start remains active without another one. */
 export const TYPING_SHOWN_MS = 5000;
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
+export const ROOM_SUBPROTOCOL = "flip7-room";
+export const REJOIN_SUBPROTOCOL_PREFIX = "flip7-rejoin.";
+
+export const REJOIN_TOKEN_PATTERN =
+  /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu;
 
 /** How many of a player's accepted moves the room remembers, so a reconnecting Seat can confirm its own. */
 export const RECEIPT_LIMIT = 8;
+
 export const PROTOCOL_QUERY_PARAM = "protocol";
 
 export const ROOM_REMOVED_CLOSE_CODE = 4001;
 export const ROOM_MISSING_CLOSE_CODE = 4002;
 export const ROOM_UPDATING_CLOSE_CODE = 4003;
 export const RELOAD_REQUIRED_CLOSE_CODE = 4004;
+
+/** The Room has no space for another connection right now. The browser stops and offers to try again. */
+export const ROOM_BUSY_CLOSE_CODE = 4005;
+
+/** A Visitor didn't join or start watching in time. The browser reconnects. */
+export const VISITOR_EXPIRED_CLOSE_CODE = 4006;
 export const ROOM_PARTY = "game-room";
 
 export const CODE_LENGTH = 5;

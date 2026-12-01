@@ -9,6 +9,13 @@ export const HOST_GRACE_MS = 20_000;
 export const ABSENT_GRACE_MS = 30_000;
 export const IDLE_EXPIRY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * How long a Visitor can stay connected without joining or watching. Long
+ * enough to pick a name and avatar on the join screen; the browser reconnects
+ * when it runs out.
+ */
+export const VISITOR_EXPIRY_MS = 5 * 60 * 1000;
+
 /** How long a bot waits before its move. */
 export const BOT_DELAY_MS = 500;
 
@@ -83,6 +90,13 @@ export const syncTimers = (room: RoomTimers, now: number) => {
 
 export const heartbeatDeadline = (seatedAt: number, lastPing: Date | null) =>
   Math.max(seatedAt, lastPing?.getTime() ?? 0) + HEARTBEAT_STALE_MS;
+
+/** When a Visitor connected at `connectedAt` is closed: at the end of its window, or sooner if it stops pinging. */
+export const visitorDeadline = (connectedAt: number, lastPing: Date | null) =>
+  Math.min(
+    connectedAt + VISITOR_EXPIRY_MS,
+    heartbeatDeadline(connectedAt, lastPing)
+  );
 
 export const nextAlarmAt = (
   room: RoomTimers,

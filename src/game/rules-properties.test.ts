@@ -253,10 +253,10 @@ describe("moves", () => {
         await room().load();
         await room().create("ABCDE");
 
-        const hostSocket = net.open("c1");
-        const guestSocket = net.open("c2");
-        room().connect("c1", PROTOCOL_VERSION);
-        room().connect("c2", PROTOCOL_VERSION);
+        const hostSocket = net.open("c1", 1_000_000);
+        const guestSocket = net.open("c2", 1_000_000);
+        await room().connect("c1", PROTOCOL_VERSION);
+        await room().connect("c2", PROTOCOL_VERSION);
 
         await room().receive(
           "c1",

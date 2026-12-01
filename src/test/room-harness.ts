@@ -65,8 +65,15 @@ export const harness = async ({ create = true } = {}) => {
   };
 
   const connect = (id: string) => {
-    const socket = net.open(id);
-    room().connect(id, PROTOCOL_VERSION);
+    const socket = net.open(id, clock);
+    void room().connect(id, PROTOCOL_VERSION);
+
+    return socket;
+  };
+
+  const connectSettled = async (id: string) => {
+    const socket = net.open(id, clock);
+    await room().connect(id, PROTOCOL_VERSION);
 
     return socket;
   };
@@ -131,6 +138,7 @@ export const harness = async ({ create = true } = {}) => {
       });
     },
     connect,
+    connectSettled,
     edit: async (change: (saved: StoredRoom) => void) => {
       store.edit(change);
 
