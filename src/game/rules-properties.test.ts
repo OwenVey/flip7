@@ -79,6 +79,17 @@ const sortedIds = (cards: readonly Card[]) =>
 const sum = (values: readonly number[]) =>
   values.reduce((total, value) => total + value, 0);
 
+const cycling = (values: readonly number[]) => {
+  let call = 0;
+
+  return () => {
+    const value = values[call % values.length] ?? 0;
+    call += 1;
+
+    return value;
+  };
+};
+
 describe(shuffle, () => {
   const edge = constantFrom(
     0,
@@ -97,16 +108,10 @@ describe(shuffle, () => {
       property(array(randomValue, { minLength: 1 }), (values) => {
         const deck = buildDeck();
         const originalIds = sortedIds(deck);
-        let call = 0;
 
-        const fuzzed = () => {
-          const value = values[call % values.length] ?? 0;
-          call += 1;
-
-          return value;
-        };
-
-        expect(sortedIds(shuffle(deck, fuzzed))).toStrictEqual(originalIds);
+        expect(sortedIds(shuffle(deck, cycling(values)))).toStrictEqual(
+          originalIds
+        );
       }),
       RUNS
     );
@@ -386,17 +391,6 @@ describe("busting and Flip 7", () => {
 
 const randomValue = float({ max: 1, maxExcluded: true, min: 0, noNaN: true });
 
-const cycling = (values: readonly number[]) => {
-  let call = 0;
-
-  return () => {
-    const value = values[call % values.length] ?? 0;
-    call += 1;
-
-    return value;
-  };
-};
-
 const everyCardId = (state: GameState) => {
   const { assignment, choice } = state;
   const choiceOutsideAssignment = assignment ? null : choice;
@@ -440,6 +434,10 @@ const COVERING_EVENTS = new Map<GameEvent["type"], Coverage>([
 ]);
 
 const MAX_TABLE_PLAYERS = 5;
+const STAY_CADENCE = 4;
+const SHORT_TARGET_SCORE = 100;
+const MIN_TABLE_STEPS = 100;
+const MAX_TABLE_STEPS = 600;
 
 interface TableStep {
   kind: "play" | "evict" | "join";
@@ -467,7 +465,7 @@ const legalMovesTable = (
     addPlayer(state, `p${joined}`, `Player ${joined}`, 1);
   };
 
-  const leave = (pick: number) => {
+  const evictPlayer = (pick: number) => {
     const player = state.players[pick % state.players.length];
 
     if (!player) {
@@ -513,7 +511,9 @@ const legalMovesTable = (
       move = targetId === undefined ? null : { targetId, type: "choose" };
     } else if (turn) {
       move =
-        turn.canStay && pick % 4 === 0 ? { type: "stay" } : { type: "hit" };
+        turn.canStay && pick % STAY_CADENCE === 0
+          ? { type: "stay" }
+          : { type: "hit" };
     }
 
     if (move === null || !legal(waiting.playerId, move)) {
@@ -535,7 +535,7 @@ const legalMovesTable = (
       backToLobby(state, hostId);
       cover("backToLobbyAfterGameOver");
     } else if (legal(hostId, { type: "start" })) {
-      configure(state, hostId, { targetScore: 100 });
+      configure(state, hostId, { targetScore: SHORT_TARGET_SCORE });
       startGame(state, hostId, rng);
     }
   };
@@ -550,7 +550,7 @@ const legalMovesTable = (
 
   const take = ({ kind, pick }: TableStep) => {
     if (kind === "evict" && state.players.length > 0) {
-      leave(pick);
+      evictPlayer(pick);
     } else if (kind === "join" && state.players.length < MAX_TABLE_PLAYERS) {
       join();
     } else if (state.phase === "playing") {
@@ -576,7 +576,10 @@ describe("card conservation", () => {
       property(
         array(randomValue, { minLength: 1 }),
         integer({ max: MAX_TABLE_PLAYERS, min: MIN_PLAYERS }),
-        array(tableStep, { maxLength: 600, minLength: 100 }),
+        array(tableStep, {
+          maxLength: MAX_TABLE_STEPS,
+          minLength: MIN_TABLE_STEPS,
+        }),
         (randomValues, playerCount, steps) => {
           const state = createGame();
           const table = legalMovesTable(state, cycling(randomValues), cover);
