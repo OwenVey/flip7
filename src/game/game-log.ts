@@ -113,6 +113,31 @@ const retainedBytes = (state: GameLogState, entry: LogEntry) => {
   return bytes + 1 + reactionBytes;
 };
 
+/**
+ * Carries cached byte sizes from `from` to `to`, a `structuredClone` of it, so
+ * the clone's next trim doesn't re-encode the whole retained log. Entries never
+ * change once appended, and every reaction change drops its bucket's size.
+ */
+export const carryLogSizes = (from: GameLogState, to: GameLogState) => {
+  for (const [index, entry] of from.log.entries()) {
+    const bytes = entryBytes.get(entry);
+    const copy = to.log[index];
+
+    if (bytes !== undefined && copy) {
+      entryBytes.set(copy, bytes);
+    }
+  }
+
+  for (const [messageId, reactions] of from.chatReactions) {
+    const bytes = reactionBucketBytes.get(reactions);
+    const copy = to.chatReactions.get(messageId);
+
+    if (bytes !== undefined && copy) {
+      reactionBucketBytes.set(copy, bytes);
+    }
+  }
+};
+
 const trimLog = (state: GameLogState) => {
   let bytes = "[]{}".length;
   let kept = 0;

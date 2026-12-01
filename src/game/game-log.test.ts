@@ -1,15 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { toReactionsView } from "./chat-reactions";
 import { GameError } from "./game-error";
 import {
   appendChat,
+  carryLogSizes,
   CHAT_MAX_LENGTH,
   clearGameLog,
   initialGameLog,
   LOG_BYTE_LIMIT,
   LOG_LIMIT,
   recordGameEvent,
+  removeChatReactions,
   setChatReaction,
 } from "./game-log";
 
@@ -22,7 +24,41 @@ const makeLog = (games = 1, round = 1) => ({
   round,
 });
 
+const bigText = `界${"\u0301".repeat(31)}`.repeat(CHAT_MAX_LENGTH);
+
+const reactor = (count: number) =>
+  `12345678-1234-4123-8123-${String(count).padStart(12, "0")}`;
+
+type Log = ReturnType<typeof makeLog>;
+
+const lockstep = () => {
+  let carried = makeLog();
+  let fresh = makeLog();
+
+  return {
+    get state() {
+      return carried;
+    },
+    step(change: (state: Log) => void) {
+      const next = structuredClone(carried);
+      carryLogSizes(carried, next);
+      carried = next;
+      fresh = structuredClone(fresh);
+      change(carried);
+      change(fresh);
+      expect(carried.log.map(({ id }) => id)).toStrictEqual(
+        fresh.log.map(({ id }) => id)
+      );
+      expect(carried.chatReactions).toStrictEqual(fresh.chatReactions);
+    },
+  };
+};
+
 describe("Chat & Log", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("normalizes whitespace, clips grapheme-safely, and rejects blank chat", () => {
     const state = makeLog(2, 3);
 
@@ -184,5 +220,102 @@ describe("Chat & Log", () => {
     expect(state.log[0]?.id).toBe(2);
     expect(state.chatReactions.has(1)).toBeFalsy();
     expect(state.chatReactions.get(20)?.size).toBe(16);
+  });
+
+  it("trims a cloned log with carried sizes exactly as a freshly encoded one", () => {
+    const room = lockstep();
+
+    for (let count = 0; count < 18; count += 1) {
+      room.step((state) => {
+        appendChat(state, ana, bigText);
+      });
+      room.step((state) => {
+        setChatReaction(state, ben.id, state.logSeq, "👍");
+      });
+    }
+
+    let added = 0;
+
+    while (room.state.log[0]?.id === 1) {
+      added += 1;
+      const playerId = reactor(added);
+      room.step((state) => {
+        setChatReaction(state, playerId, state.logSeq, "❤️");
+      });
+    }
+
+    room.step((state) => {
+      setChatReaction(state, reactor(1), state.logSeq, "😮");
+    });
+
+    for (let count = 1; count <= added; count += 1) {
+      room.step((state) => {
+        removeChatReactions(state, reactor(count));
+      });
+    }
+
+    const oldest = room.state.log[0]?.id;
+
+    while (room.state.log[0]?.id === oldest) {
+      room.step((state) => {
+        appendChat(state, ben, "gg");
+      });
+    }
+
+    room.step((state) => {
+      setChatReaction(state, ben.id, state.logSeq, null);
+    });
+
+    for (let count = 0; count < 3; count += 1) {
+      room.step((state) => {
+        appendChat(state, ana, bigText);
+      });
+    }
+
+    room.step((state) => {
+      recordGameEvent(state, { type: "gameAbandoned" });
+    });
+
+    expect(added).toBeGreaterThan(0);
+    expect(room.state.log[0]?.id).toBeGreaterThan(2);
+  });
+
+  it("keeps each Room's sizes apart when their entry ids overlap", () => {
+    const small = lockstep();
+    const large = lockstep();
+
+    for (let count = 0; count < 25; count += 1) {
+      small.step((state) => {
+        appendChat(state, ana, "hi");
+        setChatReaction(state, ben.id, state.logSeq, "👍");
+      });
+      large.step((state) => {
+        appendChat(state, ana, bigText);
+        setChatReaction(state, ben.id, state.logSeq, "🎉");
+      });
+    }
+
+    expect(small.state.log[0]?.id).toBe(1);
+    expect(large.state.log[0]?.id).toBeGreaterThan(1);
+  });
+
+  it("encodes only the new entry when a cloned log with carried sizes grows", () => {
+    const state = makeLog();
+
+    for (let count = 0; count < 19; count += 1) {
+      appendChat(state, ana, bigText);
+      setChatReaction(state, ben.id, state.logSeq, "👍");
+    }
+
+    const carried = structuredClone(state);
+    carryLogSizes(state, carried);
+    const encode = vi.spyOn(TextEncoder.prototype, "encode");
+
+    appendChat(carried, ana, "hello");
+    expect(encode).toHaveBeenCalledOnce();
+
+    encode.mockClear();
+    appendChat(structuredClone(state), ana, "hello");
+    expect(encode.mock.calls.length).toBeGreaterThan(state.log.length);
   });
 });
