@@ -41,10 +41,16 @@ import {
   setChatReaction,
 } from "./game-log";
 import type { GameLogState } from "./game-log";
-import { MAX_PLAYERS, MIN_PLAYERS, rejectMove, waitingOn } from "./moves";
+import {
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  nextHost,
+  nextOnlineHost,
+  rejectMove,
+  waitingOn,
+} from "./moves";
 import type { Move, PlayMove } from "./moves";
 import { nameKey, sameName } from "./names";
-import { isOnlineHuman } from "./player";
 import type { Player, RoundStatus } from "./player";
 import { DEFAULT_SETTINGS } from "./settings";
 import type { RoomSettings } from "./settings";
@@ -899,10 +905,7 @@ export const removePlayer = (
   }
 
   if (state.hostId === playerId) {
-    state.hostId =
-      state.players.find(isOnlineHuman)?.id ??
-      state.players.find((other) => !other.bot)?.id ??
-      null;
+    state.hostId = nextHost(state)?.id ?? null;
   }
 
   const playing = state.phase === "playing" || state.phase === "roundOver";
@@ -1008,9 +1011,9 @@ export const handOffHost = (state: GameState) => {
     return false;
   }
 
-  const next = state.players.find(isOnlineHuman);
+  const next = nextOnlineHost(state, state.hostId ?? undefined);
 
-  if (!next || next.id === state.hostId) {
+  if (!next) {
     return false;
   }
 
