@@ -695,10 +695,6 @@
       }
     }
 
-    &:has(> .chat-reactions) .chat-bubble {
-      padding-block-end: 0.625rem;
-    }
-
     &:dir(rtl) {
       --inline-direction: -1;
     }
