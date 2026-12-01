@@ -1577,6 +1577,8 @@ describe("the room client on its own", () => {
       lastAttemptAt: () => lastAttemptAt,
       markAttempt: (at: number) => {
         lastAttemptAt = at;
+
+        return true;
       },
       trigger: () => {
         reloads += 1;
@@ -1607,12 +1609,10 @@ describe("the room client on its own", () => {
     second.client.closed(RELOAD_REQUIRED_CLOSE_CODE, 0);
 
     expect({
-      notice: second.client.state.notice?.message,
       reloads,
       status: second.client.state.status,
       token: second.token(),
     }).toStrictEqual({
-      notice: "Flip 7 updated. Reload to rejoin.",
       reloads: 1,
       status: "reloadRequired",
       token: "saved-token",

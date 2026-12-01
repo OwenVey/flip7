@@ -37,9 +37,8 @@ export type StoredRoomMigration = (record: VersionedRecord) => VersionedRecord;
 
 export interface RoomStoreOptions {
   currentFormat?: number;
-  migrations?: Readonly<Record<number, StoredRoomMigration>>;
+  migratePrevious?: StoredRoomMigration;
   now?: () => number;
-  retentionMs?: number;
   schema?: GenericSchema<unknown, StoredRoom>;
 }
 
@@ -63,31 +62,6 @@ const warnRejected = (
   });
 };
 
-const migrateRecord = (
-  record: VersionedRecord,
-  fromFormat: number,
-  currentFormat: number,
-  migrations: Readonly<Record<number, StoredRoomMigration>>
-) => {
-  if (fromFormat >= currentFormat) {
-    return { kind: "unsupported" } as const;
-  }
-
-  let current = record;
-
-  for (let format = fromFormat; format < currentFormat; format += 1) {
-    const step = migrations[format];
-
-    if (!step) {
-      return { kind: "unsupported" } as const;
-    }
-
-    current = step(current);
-  }
-
-  return { kind: "migrated", record: current } as const;
-};
-
 /**
  * Saves the room and its alarm, skipping writes that wouldn't change what's
  * stored. Durable Objects bill every `put` and `setAlarm` as a row written,
@@ -98,9 +72,7 @@ export const createRoomStore = (
   options: RoomStoreOptions = {}
 ) => {
   const currentFormat = options.currentFormat ?? STORED_ROOM_FORMAT;
-  const migrations = options.migrations ?? {};
   const now = options.now ?? (() => Date.now());
-  const retentionMs = options.retentionMs ?? IDLE_EXPIRY_MS;
   const schema = options.schema ?? StoredRoomSchema;
 
   let savedSnapshot: StoredRoom | null = null;
@@ -149,59 +121,49 @@ export const createRoomStore = (
       }
 
       const { format } = header.output;
-      let candidate = header.output;
-      let migrated = false;
 
-      if (format !== currentFormat) {
-        const step = migrateRecord(
-          header.output,
-          format,
-          currentFormat,
-          migrations
+      const migrate =
+        format === currentFormat - 1 ? options.migratePrevious : undefined;
+
+      if (format !== currentFormat && !migrate) {
+        const parsedSince = safeParse(
+          nonNegativeInteger,
+          storedUnsupportedSince
         );
 
-        if (step.kind === "unsupported") {
-          const parsedSince = safeParse(
-            nonNegativeInteger,
-            storedUnsupportedSince
-          );
+        const existingSince = parsedSince.success ? parsedSince.output : null;
+        const unsupportedSince = existingSince ?? now();
+        const expireAt = unsupportedSince + IDLE_EXPIRY_MS;
+        const sinceChanged = existingSince === null;
+        const alarmChanged = pendingAlarm !== expireAt;
 
-          const existingSince = parsedSince.success ? parsedSince.output : null;
-          const unsupportedSince = existingSince ?? now();
-          const expireAt = unsupportedSince + retentionMs;
-          const sinceChanged = existingSince === null;
-          const alarmChanged = pendingAlarm !== expireAt;
-
-          if (sinceChanged && alarmChanged) {
-            await storage.transaction(async (txn) => {
-              await txn.put(UNSUPPORTED_SINCE_KEY, unsupportedSince);
-              await txn.setAlarm(expireAt);
-            });
-          } else if (sinceChanged) {
-            await storage.put(UNSUPPORTED_SINCE_KEY, unsupportedSince);
-          } else if (alarmChanged) {
-            await storage.setAlarm(expireAt);
-          }
-
-          pendingAlarm = expireAt;
-          savedSnapshot = null;
-
-          console.warn({
-            event: "stored_room_unsupported",
-            format,
+        if (sinceChanged && alarmChanged) {
+          await storage.transaction(async (txn) => {
+            await txn.put(UNSUPPORTED_SINCE_KEY, unsupportedSince);
+            await txn.setAlarm(expireAt);
           });
-
-          return {
-            expireAt,
-            format,
-            kind: "unsupported",
-          } satisfies LoadRoomResult;
+        } else if (sinceChanged) {
+          await storage.put(UNSUPPORTED_SINCE_KEY, unsupportedSince);
+        } else if (alarmChanged) {
+          await storage.setAlarm(expireAt);
         }
 
-        candidate = step.record;
-        migrated = true;
+        pendingAlarm = expireAt;
+        savedSnapshot = null;
+
+        console.warn({
+          event: "stored_room_unsupported",
+          format,
+        });
+
+        return {
+          expireAt,
+          format,
+          kind: "unsupported",
+        } satisfies LoadRoomResult;
       }
 
+      const candidate = migrate ? migrate(header.output) : header.output;
       const result = safeParse(schema, candidate, { abortEarly: true });
 
       if (!result.success) {
@@ -215,7 +177,7 @@ export const createRoomStore = (
         await storage.delete(UNSUPPORTED_SINCE_KEY);
       }
 
-      savedSnapshot = migrated ? null : structuredClone(result.output);
+      savedSnapshot = migrate ? null : structuredClone(result.output);
 
       return { kind: "loaded", room: result.output } satisfies LoadRoomResult;
     },

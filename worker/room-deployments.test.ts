@@ -284,12 +284,10 @@ describe("Room deployment preservation", () => {
     const h = await deployRoom(fake, {
       storeOptions: {
         currentFormat: 2,
-        migrations: {
-          1: (record) => ({
-            ...record,
-            format: 2,
-          }),
-        },
+        migratePrevious: (record) => ({
+          ...record,
+          format: 2,
+        }),
         schema: format2Schema,
       },
     });

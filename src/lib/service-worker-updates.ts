@@ -8,7 +8,7 @@ export interface UpdateEvents {
 }
 
 export interface PwaUpdateBrowser {
-  checkForUpdate?: () => Promise<boolean>;
+  checkForUpdate?: () => Promise<void>;
   watch: (events: UpdateEvents) => (() => void) | undefined;
   reload: () => void;
 }
@@ -85,21 +85,15 @@ export const watchServiceWorker = (
 export const browserUpdates: PwaUpdateBrowser = {
   checkForUpdate: async () => {
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) {
-      return false;
+      return;
     }
 
     try {
       const registration = await navigator.serviceWorker.getRegistration();
 
-      if (!registration) {
-        return false;
-      }
-
-      await registration.update();
-
-      return true;
+      await registration?.update();
     } catch {
-      return false;
+      // WARNING: Update checks can fail offline, so let the Room's reload timer finish.
     }
   },
   reload: () => {

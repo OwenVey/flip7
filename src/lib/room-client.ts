@@ -82,7 +82,7 @@ export interface BrowserState {
 
 export interface ReloadController {
   lastAttemptAt: () => number | null;
-  markAttempt: (at: number) => void;
+  markAttempt: (at: number) => boolean;
   trigger: () => void;
 }
 
@@ -689,39 +689,27 @@ export const createRoomClient = (deps: RoomClientDeps) => {
       }
 
       if (code === RELOAD_REQUIRED_CLOSE_CODE) {
+        const { reload } = deps;
         const now = deps.now?.() ?? Date.now();
-        const last = deps.reload?.lastAttemptAt() ?? null;
-
-        const canAutoReload =
-          deps.reload !== undefined &&
-          (last === null || now - last >= RELOAD_GUARD_WINDOW_MS);
+        const last = reload?.lastAttemptAt() ?? null;
 
         stop("reloadRequired");
 
-        if (canAutoReload) {
-          deps.reload?.markAttempt(now);
-          deps.reload?.trigger();
-        } else {
-          notify("Flip 7 updated. Reload to rejoin.");
-        }
-
-        return;
-      }
-
-      if (code === ROOM_UPDATING_CLOSE_CODE) {
-        startSync();
-        update({ status: "updating" });
-        watchSync();
-
-        if (shouldRecheck(retryCount)) {
-          void recheckRoom();
+        if (
+          reload &&
+          (last === null || now - last >= RELOAD_GUARD_WINDOW_MS) &&
+          reload.markAttempt(now)
+        ) {
+          reload.trigger();
         }
 
         return;
       }
 
       startSync();
-      update({ status: "reconnecting" });
+      update({
+        status: code === ROOM_UPDATING_CLOSE_CODE ? "updating" : "reconnecting",
+      });
       watchSync();
 
       if (shouldRecheck(retryCount)) {

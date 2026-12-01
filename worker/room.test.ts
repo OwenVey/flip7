@@ -43,7 +43,10 @@ vi.mock(import("partyserver"), () => ({
   },
 }));
 
-type SocketState = Admission | { retired: true } | null;
+type SocketState =
+  | { admission: Admission | null; protocol: number }
+  | { retired: true }
+  | null;
 
 class TestSocket {
   id: string;
@@ -368,5 +371,34 @@ describe(GameRoom, () => {
 
     expect(missing.closes).toStrictEqual([RELOAD_REQUIRED_CLOSE_CODE]);
     expect(mismatched.closes).toStrictEqual([RELOAD_REQUIRED_CLOSE_CODE]);
+  });
+
+  it("retires a hibernated Seat on an old protocol before processing messages", async () => {
+    const { join, message, room, wake } = await harness();
+    await room().create("ABCDE");
+    const host = await join("Host");
+    const guest = await join("Guest");
+    const { state } = guest;
+
+    if (!state || !("admission" in state)) {
+      throw new Error("Expected an admitted guest");
+    }
+
+    guest.setState({ ...state, protocol: PROTOCOL_VERSION + 1 });
+    const frameCount = guest.frames.length;
+
+    await wake();
+    await message(guest, { text: "Stale message", type: "chat" });
+    await message(host, { text: "Still here", type: "chat" });
+
+    expect(guest.closes).toStrictEqual([RELOAD_REQUIRED_CLOSE_CODE]);
+    expect(guest.frames).toHaveLength(frameCount);
+    expect(host.latestState()?.players).toStrictEqual([
+      expect.objectContaining({ connected: true, name: "Host" }),
+      expect.objectContaining({ connected: false, name: "Guest" }),
+    ]);
+    expect(host.frames.at(-1)).toMatchObject({
+      lists: { log: { entries: [{ text: "Still here" }] } },
+    });
   });
 });

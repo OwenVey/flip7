@@ -100,7 +100,10 @@ export const createRoomConnection = (
         return Number.isFinite(parsed) ? parsed : null;
       },
       markAttempt: (at) => {
-        tabStorage.setItem(PROTOCOL_RELOAD_KEY, String(at));
+        const value = String(at);
+        tabStorage.setItem(PROTOCOL_RELOAD_KEY, value);
+
+        return tabStorage.getItem(PROTOCOL_RELOAD_KEY) === value;
       },
       trigger: () => {
         if (options.onReload) {
@@ -262,11 +265,7 @@ export const createRoomConnection = (
     staysInRoom: createMemo(() => {
       const { status } = state();
 
-      return (
-        status !== "missing" &&
-        status !== "removed" &&
-        status !== "reloadRequired"
-      );
+      return status !== "missing" && status !== "removed";
     }),
     typing: createMemo(() => state().typing),
     stopWatching: client.stopWatching,
