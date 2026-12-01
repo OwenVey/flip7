@@ -439,7 +439,7 @@ const COVERING_EVENTS = new Map<GameEvent["type"], Coverage>([
   ["secondChanceUsed", "secondChance"],
 ]);
 
-const MAX_TABLE_SEATS = 5;
+const MAX_TABLE_PLAYERS = 5;
 
 interface TableStep {
   kind: "play" | "evict" | "join";
@@ -491,7 +491,7 @@ const legalMovesTable = (
       return;
     }
 
-    if (before.count > MIN_PLAYERS) {
+    if (before.count > MIN_PLAYERS && state.phase === "playing") {
       cover("evictedMidRound");
     } else if (state.phase === "lobby") {
       cover("abandonedMidRound");
@@ -540,8 +540,8 @@ const legalMovesTable = (
     }
   };
 
-  const seat = (seats: number) => {
-    for (let count = 0; count < seats; count += 1) {
+  const setup = (playerCount: number) => {
+    for (let count = 0; count < playerCount; count += 1) {
       join();
     }
 
@@ -551,7 +551,7 @@ const legalMovesTable = (
   const take = ({ kind, pick }: TableStep) => {
     if (kind === "evict" && state.players.length > 0) {
       leave(pick);
-    } else if (kind === "join" && state.players.length < MAX_TABLE_SEATS) {
+    } else if (kind === "join" && state.players.length < MAX_TABLE_PLAYERS) {
       join();
     } else if (state.phase === "playing") {
       play(pick);
@@ -560,7 +560,7 @@ const legalMovesTable = (
     }
   };
 
-  return { seat, take };
+  return { setup, take };
 };
 
 describe("card conservation", () => {
@@ -575,12 +575,13 @@ describe("card conservation", () => {
     assert(
       property(
         array(randomValue, { minLength: 1 }),
-        integer({ max: MAX_TABLE_SEATS, min: MIN_PLAYERS }),
+        integer({ max: MAX_TABLE_PLAYERS, min: MIN_PLAYERS }),
         array(tableStep, { maxLength: 600, minLength: 100 }),
-        (randomValues, seats, steps) => {
+        (randomValues, playerCount, steps) => {
           const state = createGame();
           const table = legalMovesTable(state, cycling(randomValues), cover);
-          table.seat(seats);
+          table.setup(playerCount);
+          expect(everyCardId(state)).toStrictEqual(deckIds);
 
           for (const step of steps) {
             const { logSeq } = state;

@@ -141,7 +141,6 @@ export interface GameState extends ActionCardState, GameLogState {
 
 const initialRound = () =>
   ({
-    ...initialActionCards(),
     atOpeningSlot: false,
     flipThreeTargetIds: [],
     openingSlots: [],
@@ -151,6 +150,7 @@ const initialRound = () =>
 
 export const createGame = () => {
   const state: GameState = {
+    ...initialActionCards(),
     ...initialRound(),
     ...initialGameLog(),
     dealerIndex: -1,
@@ -602,7 +602,7 @@ const startRound = (state: GameState, random: Random) => {
   state.round += 1;
   state.dealerIndex = (state.dealerIndex + 1) % state.players.length;
   state.turnAnchor = state.dealerIndex;
-  Object.assign(state, initialRound());
+  Object.assign(state, initialRound(), initialActionCards());
   state.phase = "playing";
   state.openingSlots = state.players.map(
     (_, offset) =>
