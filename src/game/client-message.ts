@@ -18,7 +18,7 @@ const ForIdSchema = v.optional(IdSchema);
 
 const MoveSeqSchema = nonNegativeInteger;
 
-const GameCommandSchema = v.variant("type", [
+const SequencedCommandSchemas = [
   v.object({
     moveSeq: MoveSeqSchema,
     requestId: RequestIdSchema,
@@ -53,6 +53,17 @@ const GameCommandSchema = v.variant("type", [
     requestId: RequestIdSchema,
     type: v.literal("lobby"),
   }),
+] as const;
+
+const SEQUENCED_COMMAND_TYPES = new Set<string>(
+  SequencedCommandSchemas.map((schema) => schema.entries.type.literal)
+);
+
+export const isSequencedCommandType = (type: string) =>
+  SEQUENCED_COMMAND_TYPES.has(type);
+
+const GameCommandSchema = v.variant("type", [
+  ...SequencedCommandSchemas,
   v.object({ requestId: RequestIdSchema, type: v.literal("addBot") }),
   v.object({
     ...v.partial(RoomSettingsSchema).entries,

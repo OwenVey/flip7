@@ -20,7 +20,7 @@ import {
   startGame,
 } from "./engine";
 import type { Eviction } from "./engine";
-import { MAX_SPECTATORS, rejectWatchInstead, STALE_MOVE } from "./moves";
+import { MAX_SPECTATORS, rejectWatchInstead } from "./moves";
 import {
   cleanName,
   listSeqsOf,
@@ -110,14 +110,14 @@ const BROADCAST = { type: "broadcast" } satisfies PlannedEffect;
 const passing = (effects: RoomEffect[]) =>
   ({ effects, save: false }) satisfies RoomPassing;
 
-const rejection = (message: string, requestId?: string) =>
+const rejection = (message: string, requestId?: string, stale = false) =>
   reply(
     requestId === undefined
       ? { message, type: "error" }
       : {
           message,
           requestId,
-          stale: message === STALE_MOVE,
+          stale,
           type: "rejected",
         }
   );
@@ -133,7 +133,7 @@ const attempt = (run: () => RoomOutcome | RoomPassing, requestId?: string) => {
       throw error;
     }
 
-    return passing([rejection(error.message, requestId)]);
+    return passing([rejection(error.message, requestId, error.stale)]);
   }
 };
 

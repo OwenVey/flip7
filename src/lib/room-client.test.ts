@@ -8,6 +8,7 @@ import { isChat } from "../game/game-log";
 import type { LogEntry } from "../game/game-log";
 import {
   PROTOCOL_VERSION,
+  RECEIPT_LIMIT,
   RELOAD_REQUIRED_CLOSE_CODE,
   ROOM_MISSING_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
@@ -1259,6 +1260,49 @@ describe("a pending move", () => {
       confirmed: true,
       message: "Reconnected. Your last move counted.",
     });
+  });
+
+  it("reports a committed move whose receipt fell off the list as unconfirmed, not rejected", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
+    const phone = net.testPlayer();
+    phone.token = ana.token;
+    net.connect(phone);
+    await net.flush();
+
+    const started = ana.client.send({
+      moveSeq: shownMoveSeq(ana),
+      type: "start",
+    });
+
+    await net.flushToServer();
+    await net.drop(ana);
+    await net.flush();
+
+    for (let step = 0; step < RECEIPT_LIMIT; step += 1) {
+      await net.edit((saved) => {
+        saved.game.phase = "roundOver";
+      });
+
+      const next = phone.client.send({
+        moveSeq: shownMoveSeq(phone),
+        type: "nextRound",
+      });
+
+      await net.flush();
+      await expect(next).resolves.toBeTruthy();
+    }
+
+    net.connect(ana);
+    await net.flush();
+
+    await expect(started).resolves.toBeFalsy();
+    expect(ana.client.state.notice).toMatchObject({
+      confirmed: false,
+      message: "Couldn't confirm your last move. The table is up to date.",
+    });
+    expect(net.stored().game.round).toBe(RECEIPT_LIMIT + 1);
   });
 
   it("settles quietly when the table moved on before the move arrived", async () => {

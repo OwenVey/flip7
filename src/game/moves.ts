@@ -27,7 +27,7 @@ export type PlayMove =
  * The Move sequence a command was made for. Commands from the network always
  * carry one; the engine's own callers act on the current Move and may leave it out.
  */
-interface ForMove {
+interface OptionalMoveSeq {
   moveSeq?: number;
 }
 
@@ -36,10 +36,10 @@ export type SequencedMove = PlayMove & { moveSeq: number };
 
 /** A command a player can send, with `forId` set when the host moves for an offline player. */
 export type Move =
-  | (PlayMove & ForMove & { forId?: string })
-  | ({ type: "start" } & ForMove)
-  | ({ type: "nextRound" } & ForMove)
-  | ({ type: "lobby" } & ForMove)
+  | (PlayMove & OptionalMoveSeq & { forId?: string })
+  | ({ type: "start" } & OptionalMoveSeq)
+  | ({ type: "nextRound" } & OptionalMoveSeq)
+  | ({ type: "lobby" } & OptionalMoveSeq)
   | { type: "addBot" }
   | { type: "configure"; targetScore?: number }
   | { type: "kick"; playerId: string }

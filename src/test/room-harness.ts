@@ -1,3 +1,4 @@
+import { isSequencedCommandType } from "../game/client-message";
 import type { ClientMessage } from "../game/client-message";
 import { PROTOCOL_VERSION } from "../game/protocol";
 import type { ServerMessage } from "../game/protocol";
@@ -7,17 +8,6 @@ import { isMessage, memoryRoom } from "./room-adapters";
 import type { Delivery } from "./room-adapters";
 
 export const START = 1_000_000;
-
-const SEQUENCED = new Set([
-  "start",
-  "hit",
-  "stay",
-  "choose",
-  "nextRound",
-  "lobby",
-]);
-
-const isSequenced = (type: string) => SEQUENCED.has(type);
 export const random = () => 0.5;
 
 export type Traffic = Record<string, Delivery[]>;
@@ -85,7 +75,7 @@ export const harness = async ({ create = true } = {}) => {
     const moveSeq = store.record()?.game.moveSeq ?? 0;
 
     const sent =
-      "moveSeq" in message || !isSequenced(message.type)
+      "moveSeq" in message || !isSequencedCommandType(message.type)
         ? message
         : { ...message, moveSeq };
 

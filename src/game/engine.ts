@@ -591,7 +591,19 @@ const advance = (state: GameState, random: Random) => {
   }
 };
 
+const assertCurrentMove = (state: GameState, moveSeq: number | undefined) => {
+  const stale = rejectStaleMove(state, moveSeq);
+
+  if (stale !== null) {
+    throw new GameError(stale, { stale: true });
+  }
+};
+
 const assertMove = (state: GameState, playerId: string, move: Move) => {
+  if ("moveSeq" in move) {
+    assertCurrentMove(state, move.moveSeq);
+  }
+
   const reason = rejectMove(state, playerId, move);
 
   if (reason !== null) {
@@ -603,14 +615,23 @@ const moveOn = (state: GameState) => {
   state.moveSeq += 1;
 };
 
-const awaitedMove = (state: GameState) =>
-  JSON.stringify([
-    state.phase,
-    state.turnId,
-    state.atOpeningSlot,
-    state.choice?.chooserId,
-    state.choice?.card.id,
-  ]);
+const awaitedMove = (state: GameState) => ({
+  atOpeningSlot: state.atOpeningSlot,
+  choiceCardId: state.choice?.card.id,
+  chooserId: state.choice?.chooserId,
+  phase: state.phase,
+  turnId: state.turnId,
+});
+
+const sameAwaitedMove = (
+  a: ReturnType<typeof awaitedMove>,
+  b: ReturnType<typeof awaitedMove>
+) =>
+  a.phase === b.phase &&
+  a.turnId === b.turnId &&
+  a.atOpeningSlot === b.atOpeningSlot &&
+  a.chooserId === b.chooserId &&
+  a.choiceCardId === b.choiceCardId;
 
 const startRound = (state: GameState, random: Random) => {
   clearRoundTable(state, "active");
@@ -944,7 +965,7 @@ const removePlayer = (state: GameState, playerId: string, random: Random) => {
 
   advance(state, random);
 
-  if (awaitedMove(state) !== awaited) {
+  if (!sameAwaitedMove(awaitedMove(state), awaited)) {
     moveOn(state);
   }
 };
@@ -1074,10 +1095,8 @@ export const playMove = (
   random: Random,
   by?: OfflineMover
 ) => {
-  const stale = rejectStaleMove(state, move.moveSeq);
-
-  if (stale !== null) {
-    throw new GameError(stale);
+  if (!by) {
+    assertCurrentMove(state, move.moveSeq);
   }
 
   if (by) {
