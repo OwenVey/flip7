@@ -296,7 +296,11 @@ export const createRoomClient = (deps: RoomClientDeps) => {
 
   const stop = (status: ConnectionStatus) => {
     clearSyncTimeout();
-    settleMove(false);
+
+    if (status !== "busy") {
+      settleMove(false);
+    }
+
     startSync();
     update({ status });
     stopped = true;

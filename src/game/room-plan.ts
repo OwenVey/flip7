@@ -293,7 +293,15 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
       } satisfies RoomEffect;
     });
 
-    const deadlines = Array.from(seats.connections(), connectionDeadline);
+    const closing = new Set(
+      planned.flatMap((effect) =>
+        effect.type === "close" ? [effect.connectionId] : []
+      )
+    );
+
+    const deadlines = [...seats.connections()].flatMap((connection) =>
+      closing.has(connection.id) ? [] : [connectionDeadline(connection)]
+    );
 
     const outcome: RoomOutcome = {
       alarmAt: nextAlarmAt(stored, deadlines),
@@ -502,9 +510,7 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
       const expired =
         !admission && now < heartbeatDeadline(connectedAt, lastPing);
 
-      if (admission) {
-        seats.assign(id, null);
-      }
+      seats.assign(id, null);
 
       closes.push(
         expired

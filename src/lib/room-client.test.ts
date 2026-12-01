@@ -1200,6 +1200,25 @@ describe("a pending move", () => {
     });
   });
 
+  it("confirms a pending move after retrying a busy Room", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    await net.join("Ben");
+
+    const sent = ana.client.send({ type: "start" });
+    await net.flushToServer();
+    await net.drop(ana);
+    ana.client.closed(ROOM_BUSY_CLOSE_CODE, 0);
+
+    expect(ana.client.state).toMatchObject({ sending: true, status: "busy" });
+
+    ana.client.returnToRoom();
+    net.connect(ana);
+    await net.flush();
+
+    await expect(sent).resolves.toBeTruthy();
+  });
+
   it("can't confirm a move lost with the connection", async () => {
     const net = await network();
     const ana = await net.join("Ana");

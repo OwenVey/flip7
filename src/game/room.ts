@@ -9,7 +9,7 @@ import {
   ROOM_UPDATING_CLOSE_CODE,
 } from "./protocol";
 import type { PreviewMessage, ServerMessage } from "./protocol";
-import { roomForConnection } from "./room-capacity";
+import { MAX_VISITORS, roomForConnection } from "./room-capacity";
 import { JOIN_FIRST, planRoom } from "./room-plan";
 import type {
   OpenConnection,
@@ -149,6 +149,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   let unsupported = false;
   let savedAlarmAt: number | null = null;
   const departures: Admission[] = [];
+  const rejoining = new Set<string>();
   const limits = createRoomRequestLimits();
   const serialize = createOperationQueue();
 
@@ -171,6 +172,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   };
 
   const retire = (id: string) => {
+    rejoining.delete(id);
     limits.disconnect(id);
     depart(connections.retire(id));
   };
@@ -206,9 +208,24 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     }
   };
 
-  const commitSeats = (changes: ReadonlyMap<string, Admission | null>) => {
+  const commitSeats = (
+    changes: ReadonlyMap<string, Admission | null>,
+    closing: ReadonlySet<string>
+  ) => {
     for (const [id, admission] of changes) {
       try {
+        if (
+          admission === null &&
+          !closing.has(id) &&
+          connections.sender(id)?.admission &&
+          listOpen().filter((connection) => connection.admission === null)
+            .length >= MAX_VISITORS
+        ) {
+          close(id, ROOM_BUSY.code, ROOM_BUSY.reason);
+
+          continue;
+        }
+
         if (connections.admit(id, admission) === "gone") {
           depart(admission);
         }
@@ -313,7 +330,13 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       }
     }
 
-    commitSeats(changes);
+    const closing = new Set(
+      result.effects.flatMap((effect) =>
+        effect.type === "close" ? [effect.connectionId] : []
+      )
+    );
+
+    commitSeats(changes, closing);
     deliver(result, seats, sender);
 
     if (result.save && result.expired) {
@@ -433,7 +456,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     }
   };
 
-  const refuse = (protocolVersion: number | null, others: OpenConnection[]) => {
+  const refuse = (protocolVersion: number | null) => {
     if (unsupported) {
       return { code: ROOM_UPDATING_CLOSE_CODE, reason: "Room updating" };
     }
@@ -446,15 +469,19 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       return { code: RELOAD_REQUIRED_CLOSE_CODE, reason: "Reload required" };
     }
 
-    if (roomForConnection(others).kind === "full") {
-      return ROOM_BUSY;
-    }
-
     return null;
   };
 
   const rejectConnect = (protocolVersion: number | null) =>
-    refuse(protocolVersion, listOpen());
+    refuse(protocolVersion) ??
+    (roomForConnection(listOpen(), rejoining).kind === "full"
+      ? ROOM_BUSY
+      : null);
+
+  const hasToken = (token: string | null): token is string =>
+    token !== null &&
+    stored !== null &&
+    Object.values(stored.tokens).includes(token);
 
   const alarmCovers = (deadline: number) =>
     savedAlarmAt !== null &&
@@ -476,6 +503,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       await apply((room) => room.schedule());
     } catch (error) {
       deps.report("visitor_alarm_failed", String(error));
+      close(id, CONNECTION_FAILED, "Could not schedule Visitor expiry");
     }
   };
 
@@ -501,9 +529,12 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       });
     },
 
-    connect: async (id: string, protocolVersion: number | null) => {
-      const others = listOpen().filter((connection) => connection.id !== id);
-      const rejection = refuse(protocolVersion, others);
+    connect: async (
+      id: string,
+      protocolVersion: number | null,
+      token: string | null = null
+    ) => {
+      const rejection = refuse(protocolVersion);
 
       if (rejection) {
         close(id, rejection.code, rejection.reason);
@@ -511,18 +542,46 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
         return;
       }
 
-      if (!stored) {
+      const others = listOpen().filter((connection) => connection.id !== id);
+      const capacity = roomForConnection(others, rejoining);
+
+      if (capacity.kind === "full") {
+        close(id, ROOM_BUSY.code, ROOM_BUSY.reason);
+
         return;
       }
 
-      const capacity = roomForConnection(others);
-
-      if (capacity.kind === "room" && capacity.evict !== null) {
-        close(capacity.evict, ROOM_BUSY.code, ROOM_BUSY.reason);
+      if (capacity.closeVisitorId !== null) {
+        close(capacity.closeVisitorId, ROOM_BUSY.code, ROOM_BUSY.reason);
       }
 
-      const { seats } = stageSeats(listOpen());
-      send(id, planRoom(stored, seats, deps).viewFor(id));
+      if (hasToken(token)) {
+        rejoining.add(id);
+        await serialize(async () => {
+          try {
+            if (connections.sender(id) && hasToken(token)) {
+              await apply(
+                (room) => room.receive(id, { name: "", token, type: "join" }),
+                { sender: id }
+              );
+            }
+          } catch (error) {
+            deps.report("rejoin_failed", String(error));
+            close(id, CONNECTION_FAILED, "Could not rejoin Room");
+          } finally {
+            rejoining.delete(id);
+          }
+
+          await scheduleVisitor(id);
+        });
+
+        return;
+      }
+
+      if (stored) {
+        const { seats } = stageSeats(listOpen());
+        send(id, planRoom(stored, seats, deps).viewFor(id));
+      }
 
       await serialize(async () => {
         await scheduleVisitor(id);

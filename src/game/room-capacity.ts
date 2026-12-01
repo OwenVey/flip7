@@ -18,9 +18,12 @@ export const MAX_CONNECTIONS =
  * When it is at either limit, it makes room by closing its longest-waiting
  * Visitor, so visitors can't lock out a player rejoining by token, whose new
  * connection is a Visitor until its join arrives. It turns the connection
- * away only when every open connection is admitted.
+ * away when no Visitor can be closed.
  */
-export const roomForConnection = (open: readonly OpenConnection[]) => {
+export const roomForConnection = (
+  open: readonly OpenConnection[],
+  rejoining: ReadonlySet<string>
+) => {
   let oldest: OpenConnection | null = null;
   let visitors = 0;
 
@@ -28,17 +31,20 @@ export const roomForConnection = (open: readonly OpenConnection[]) => {
     if (connection.admission === null) {
       visitors += 1;
 
-      if (!oldest || connection.connectedAt < oldest.connectedAt) {
+      if (
+        !rejoining.has(connection.id) &&
+        (!oldest || connection.connectedAt < oldest.connectedAt)
+      ) {
         oldest = connection;
       }
     }
   }
 
   if (open.length < MAX_CONNECTIONS && visitors < MAX_VISITORS) {
-    return { evict: null, kind: "room" } as const;
+    return { closeVisitorId: null, kind: "room" } as const;
   }
 
   return oldest
-    ? ({ evict: oldest.id, kind: "room" } as const)
+    ? ({ closeVisitorId: oldest.id, kind: "room" } as const)
     : ({ kind: "full" } as const);
 };

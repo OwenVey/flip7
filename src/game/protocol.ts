@@ -53,7 +53,13 @@ export const TYPING_RELAY_MS = 2000;
 
 /** How long a typing start remains active without another one. */
 export const TYPING_SHOWN_MS = 5000;
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
+export const ROOM_SUBPROTOCOL = "flip7-room";
+export const REJOIN_SUBPROTOCOL_PREFIX = "flip7-rejoin.";
+
+export const REJOIN_TOKEN_PATTERN =
+  /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu;
+
 export const PROTOCOL_QUERY_PARAM = "protocol";
 
 export const ROOM_REMOVED_CLOSE_CODE = 4001;

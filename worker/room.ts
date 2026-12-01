@@ -10,7 +10,12 @@ import type { ServerMessage } from "../src/game/protocol";
 import { createRoom } from "../src/game/room";
 import type { RoomConnections, RoomDeps } from "../src/game/room";
 import type { Admission } from "../src/game/stored-room";
-import { protocolFromRequest, withServerConnectionId } from "./connection-id";
+import {
+  protocolFromRequest,
+  rejoinTokenFromRequest,
+  roomSubprotocol,
+  withServerConnectionId,
+} from "./connection-id";
 import { createRoomStore } from "./room-store";
 
 const UINT32_RANGE = 2 ** 32;
@@ -51,11 +56,10 @@ const isRetired = (state: SocketState | null) =>
 const admissionOf = (state: SocketState | null) =>
   state && "admission" in state ? state.admission : null;
 
-const protocolOf = (state: SocketState | null) =>
-  state && "protocol" in state ? state.protocol : null;
-
-const connectedAtOf = (state: SocketState | null, fallback: number) =>
-  state && "connectedAt" in state ? state.connectedAt : fallback;
+const initializedState = (state: SocketState | null) =>
+  state && "connectedAt" in state && Number.isFinite(state.connectedAt)
+    ? state
+    : null;
 
 /**
  * The Room's Durable Object. It maps PartyServer callbacks onto the Room and
@@ -92,7 +96,8 @@ export class GameRoom extends Server<Env> {
       // WARNING: A socket can survive a code update without another onConnect.
       for (const socket of this.getConnections<SocketState>()) {
         if (!this.isRetired(socket)) {
-          this.room.enforceProtocol(socket.id, protocolOf(socket.state));
+          const protocol = initializedState(socket.state)?.protocol ?? null;
+          this.room.enforceProtocol(socket.id, protocol);
         }
       }
     });
@@ -116,18 +121,31 @@ export class GameRoom extends Server<Env> {
     }
 
     const rejection = this.room.rejectConnect(protocolFromRequest(request));
+    const subprotocol = roomSubprotocol(request);
 
     if (rejection) {
       const pair = new WebSocketPair();
       pair[1].accept();
       pair[1].close(rejection.code, rejection.reason);
 
-      return new Response(null, { status: 101, webSocket: pair[0] });
+      const response = new Response(null, { status: 101, webSocket: pair[0] });
+
+      if (subprotocol) {
+        response.headers.set("Sec-WebSocket-Protocol", subprotocol);
+      }
+
+      return response;
     }
 
-    return await super.fetch(
+    const response = await super.fetch(
       withServerConnectionId(request, crypto.randomUUID())
     );
+
+    if (response.status === 101 && subprotocol) {
+      response.headers.set("Sec-WebSocket-Protocol", subprotocol);
+    }
+
+    return response;
   }
 
   override async onStart() {
@@ -143,7 +161,11 @@ export class GameRoom extends Server<Env> {
         connectedAt: deps.now(),
         protocol,
       });
-      await this.room.connect(connection.id, protocol);
+      await this.room.connect(
+        connection.id,
+        protocol,
+        rejoinTokenFromRequest(ctx.request)
+      );
     });
   }
 
@@ -215,8 +237,10 @@ export class GameRoom extends Server<Env> {
     return {
       admit: (id, admission) => {
         const connection = this.getConnection<SocketState>(id);
+        const state = initializedState(connection?.state ?? null);
 
         if (
+          !state ||
           connection?.readyState !== WebSocket.OPEN ||
           this.isRetired(connection)
         ) {
@@ -225,7 +249,7 @@ export class GameRoom extends Server<Env> {
 
         connection.setState({
           admission,
-          connectedAt: connectedAtOf(connection.state, deps.now()),
+          connectedAt: state.connectedAt,
           protocol: PROTOCOL_VERSION,
         });
 
@@ -240,13 +264,14 @@ export class GameRoom extends Server<Env> {
       },
       open: () => {
         const open = [];
-        const now = deps.now();
 
         for (const connection of this.getConnections<SocketState>()) {
-          if (connection.readyState === WebSocket.OPEN) {
+          const state = initializedState(connection.state);
+
+          if (state && connection.readyState === WebSocket.OPEN) {
             open.push({
-              admission: admissionOf(connection.state),
-              connectedAt: connectedAtOf(connection.state, now),
+              admission: state.admission,
+              connectedAt: state.connectedAt,
               id: connection.id,
               lastPing: this.ctx.getWebSocketAutoResponseTimestamp(connection),
               retired: this.isRetired(connection),

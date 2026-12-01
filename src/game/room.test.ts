@@ -1556,6 +1556,16 @@ describe("Visitors and the connection limit", () => {
     await expect(h.alarm()).resolves.toStrictEqual({
       visitor: [{ close: 1001, reason: "Heartbeat timed out" }],
     });
+    expect(h.store.alarm()).toBe(START + IDLE_EXPIRY_MS);
+  });
+
+  it("closes a Visitor when saving its expiry alarm fails", async () => {
+    const h = await harness();
+    h.store.fail("save");
+
+    const visitor = await h.connectSettled("visitor");
+
+    expect(closesOf(visitor)).toStrictEqual([1011]);
   });
 
   it("closes a pinging Visitor that doesn't join or watch in time, and nobody admitted", async () => {
@@ -1611,19 +1621,56 @@ describe("Visitors and the connection limit", () => {
     ]);
   });
 
-  it("lets a player rejoin by token while the Visitor limit is reached", async () => {
+  it("protects a token rejoin from new Visitors while its Seat is being saved", async () => {
     const h = await harness();
     const ana = await h.join("ana-tab", "Ana");
     await h.closed("ana-tab");
 
     for (let index = 0; index < MAX_VISITORS; index += 1) {
-      h.connect(`visitor-${index}`);
+      await h.connectSettled(`visitor-${index}`);
+      h.advance(1);
     }
 
-    await expect(h.join("ana-return", "", ana.token)).resolves.toMatchObject({
+    const held = h.store.holdWrites();
+    const returning = h.net.open("ana-return", h.now());
+    const rejoin = h.room().connect(returning.id, PROTOCOL_VERSION, ana.token);
+    await held.started;
+
+    try {
+      for (let index = 0; index < MAX_VISITORS; index += 1) {
+        h.advance(1);
+        h.connect(`new-visitor-${index}`);
+      }
+
+      expect(closesOf(returning)).toStrictEqual([]);
+    } finally {
+      held.release();
+    }
+
+    await rejoin;
+
+    expect(welcomeIn(returning.deliveries)).toMatchObject({
       playerId: ana.playerId,
     });
     expect(player(h, ana.playerId).connected).toBeTruthy();
+  });
+
+  it("closes a Spectator who stops watching when all Visitor slots are taken", async () => {
+    const h = await harness();
+    await h.join("host", "Ana");
+    await h.connectSettled("spectator");
+    await h.send("spectator", { type: "watch" });
+
+    for (let index = 0; index < MAX_VISITORS; index += 1) {
+      await h.connectSettled(`visitor-${index}`);
+    }
+
+    await h.send("spectator", { type: "stopWatching" });
+
+    expect(closesOf(h.socket("spectator"))).toStrictEqual([
+      ROOM_BUSY_CLOSE_CODE,
+    ]);
+    expect(closesOf(h.socket("visitor-0"))).toStrictEqual([]);
   });
 
   it("turns a connection away only when every open connection is admitted", async () => {

@@ -1,4 +1,9 @@
-import { PROTOCOL_QUERY_PARAM } from "../src/game/protocol";
+import {
+  PROTOCOL_QUERY_PARAM,
+  REJOIN_SUBPROTOCOL_PREFIX,
+  REJOIN_TOKEN_PATTERN,
+  ROOM_SUBPROTOCOL,
+} from "../src/game/protocol";
 
 const PROTOCOL_VALUE = /^\d{1,6}$/u;
 
@@ -32,4 +37,32 @@ export const withServerConnectionId = (request: Request, id: string) => {
   url.search = params.toString();
 
   return new Request(url, request);
+};
+
+const offeredProtocols = (request: Request) =>
+  request.headers
+    .get("Sec-WebSocket-Protocol")
+    ?.split(",")
+    .map((protocol) => protocol.trim()) ?? [];
+
+export const roomSubprotocol = (request: Request) =>
+  offeredProtocols(request).includes(ROOM_SUBPROTOCOL)
+    ? ROOM_SUBPROTOCOL
+    : null;
+
+/** Read the credential from the handshake without putting it in the socket URL. */
+export const rejoinTokenFromRequest = (request: Request) => {
+  const [protocol, credential] = offeredProtocols(request);
+
+  if (
+    protocol !== ROOM_SUBPROTOCOL ||
+    credential === undefined ||
+    !credential.startsWith(REJOIN_SUBPROTOCOL_PREFIX)
+  ) {
+    return null;
+  }
+
+  const token = credential.slice(REJOIN_SUBPROTOCOL_PREFIX.length);
+
+  return REJOIN_TOKEN_PATTERN.test(token) ? token : null;
 };
