@@ -190,12 +190,13 @@ describe("who can be the host", () => {
     expect(nextHost(state)?.id).toBe("b");
   });
 
-  it("falls back to an offline person when nobody can host", () => {
+  it("falls back to the first offline person who is not excluded", () => {
     const state = lobby(["a", "b"]);
-    makeBot(state, "a");
+    goOffline(state, "a");
     goOffline(state, "b");
 
-    expect(nextHost(state)?.id).toBe("b");
+    expect(nextHost(state)?.id).toBe("a");
+    expect(nextHost(state, "a")?.id).toBe("b");
   });
 
   it("never passes hosting to a bot", () => {

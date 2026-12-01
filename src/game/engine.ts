@@ -45,6 +45,7 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   nextHost,
+  nextOnlineHost,
   rejectMove,
   waitingOn,
 } from "./moves";
@@ -1010,9 +1011,9 @@ export const handOffHost = (state: GameState) => {
     return false;
   }
 
-  const next = nextHost(state, state.hostId ?? undefined);
+  const next = nextOnlineHost(state, state.hostId ?? undefined);
 
-  if (next?.connected !== true) {
+  if (!next) {
     return false;
   }
 

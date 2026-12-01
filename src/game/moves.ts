@@ -69,20 +69,26 @@ export const canStay = (player: { hand: readonly Card[] }) =>
 export const canHost = (player: Pick<Player, "bot" | "connected">) =>
   isOnlineHuman(player);
 
+type HostCandidate = Pick<Player, "bot" | "connected" | "id">;
+
+export const nextOnlineHost = <P extends HostCandidate>(
+  view: { players: readonly P[] },
+  excludeId?: string
+) =>
+  view.players.find((player) => player.id !== excludeId && canHost(player)) ??
+  null;
+
 /**
  * Who hosting falls to: the first player who can host, else the first human
  * (online or not), else nobody. `excludeId` skips one player, such as the host.
  */
-export const nextHost = <P extends Pick<Player, "bot" | "connected" | "id">>(
+export const nextHost = <P extends HostCandidate>(
   view: { players: readonly P[] },
   excludeId?: string
-) => {
-  const humans = view.players.filter(
-    (player) => !player.bot && player.id !== excludeId
-  );
-
-  return humans.find(canHost) ?? humans[0] ?? null;
-};
+) =>
+  nextOnlineHost(view, excludeId) ??
+  view.players.find((player) => !player.bot && player.id !== excludeId) ??
+  null;
 
 const findPlayer = (view: MovesView, id: string) =>
   view.players.find((player) => player.id === id);
