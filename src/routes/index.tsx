@@ -24,6 +24,10 @@ import RecentRooms from "../components/recent-rooms";
 import type { Card } from "../game/cards";
 import { CODE_ALPHABET, CODE_LENGTH, normalizeCode } from "../game/protocol";
 import { SHORTCUT_ACTIONS } from "../lib/home-shortcuts";
+import {
+  ROOM_CREATE_FAILED_MESSAGE,
+  ROOM_CREATE_RATE_LIMITED_MESSAGE,
+} from "../lib/room-creation";
 import { createRoom, roomExists } from "../lib/room-functions";
 import { codeFromRoomLink } from "../lib/room-link";
 import { paths } from "../router";
@@ -79,8 +83,12 @@ export default function Home() {
     try {
       const roomCode = await createRoom();
       navigate(paths.room(roomCode));
-    } catch {
-      setCreateError("Couldn't create a room. Try again.");
+    } catch (error) {
+      setCreateError(
+        error instanceof Error && "status" in error && error.status === 429
+          ? ROOM_CREATE_RATE_LIMITED_MESSAGE
+          : ROOM_CREATE_FAILED_MESSAGE
+      );
     } finally {
       setPending(null);
     }

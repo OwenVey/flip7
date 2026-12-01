@@ -27,6 +27,13 @@ export default defineConfig({
         exportName: "GameRoom",
         worker: gameWorker,
       }),
+      ROOM_CREATE_RATE_LIMITER: bindings.rateLimit({
+        namespace: "1001",
+        simple: {
+          limit: 20,
+          period: 60,
+        },
+      }),
     },
   },
 });
