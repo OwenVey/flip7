@@ -10,6 +10,8 @@
 
 Browser Mode mounts a component. It does not start the Flip 7 Worker or test room admission, WebSocket delivery, or hydration end to end.
 
+Property tests in `src/game/rules-properties.test.ts` use fast-check with a fixed, low `numRuns`. When one fails, rerun it with the printed `{ seed, path }` passed to `assert`, then turn the shrunk counterexample into a scripted fixture in the rules acceptance or engine tests.
+
 Assert a rule, a user-visible outcome, or a boundary contract. Use public commands and views for Room tests, role/name queries for UI, and `createAgent().act` when the contract is agent operation. Use controlled decks and clocks rather than sleeps or randomness. Keep DOM stubs out of Browser Mode. Prune an assertion if it only repeats another test at the same boundary or freezes incidental wording or markup. Preserve any unique failure it detects at the owning layer.
 
 ## Reproduce and verify
