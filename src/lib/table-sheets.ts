@@ -74,7 +74,7 @@ export const createTableSheets = (source: TableSheetsSource) => {
     });
   };
 
-  // WARNING: derive the open sheet; opening a ui-sdk Drawer from an effect overflows the stack in ui-sdk 0.1.0-beta.18 to beta.20.
+  // WARNING: derive the open sheet; opening a ui-sdk Drawer from an effect overflows the stack in ui-sdk 0.1.0-beta.18 through beta.23 (https://github.com/vercel-labs/ui/issues/1694).
   const openSheet = createMemo<"chat" | "scores" | null>(() => {
     const layout = sheetLayout();
     const results = sheetResults();
