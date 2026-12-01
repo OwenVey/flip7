@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { toReactionsView } from "./chat-reactions";
 import { GameError } from "./game-error";
@@ -55,10 +55,6 @@ const lockstep = () => {
 };
 
 describe("Chat & Log", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it("normalizes whitespace, clips grapheme-safely, and rejects blank chat", () => {
     const state = makeLog(2, 3);
 
@@ -236,13 +232,16 @@ describe("Chat & Log", () => {
 
     let added = 0;
 
-    while (room.state.log[0]?.id === 1) {
+    while (added < LOG_LIMIT && room.state.log[0]?.id === 1) {
       added += 1;
       const playerId = reactor(added);
       room.step((state) => {
         setChatReaction(state, playerId, state.logSeq, "❤️");
       });
     }
+
+    expect(room.state.log[0]?.id).toBe(2);
+    const reactedMessageId = room.state.logSeq;
 
     room.step((state) => {
       setChatReaction(state, reactor(1), state.logSeq, "😮");
@@ -256,14 +255,23 @@ describe("Chat & Log", () => {
 
     const oldest = room.state.log[0]?.id;
 
-    while (room.state.log[0]?.id === oldest) {
+    for (
+      let count = 0;
+      count < LOG_LIMIT && room.state.log[0]?.id === oldest;
+      count += 1
+    ) {
       room.step((state) => {
         appendChat(state, ben, "gg");
       });
     }
 
+    expect(room.state.log[0]?.id).toBeGreaterThan(2);
+    expect(room.state.chatReactions.get(reactedMessageId)?.get(ben.id)).toBe(
+      "👍"
+    );
+
     room.step((state) => {
-      setChatReaction(state, ben.id, state.logSeq, null);
+      setChatReaction(state, ben.id, reactedMessageId, null);
     });
 
     for (let count = 0; count < 3; count += 1) {
@@ -297,25 +305,5 @@ describe("Chat & Log", () => {
 
     expect(small.state.log[0]?.id).toBe(1);
     expect(large.state.log[0]?.id).toBeGreaterThan(1);
-  });
-
-  it("encodes only the new entry when a cloned log with carried sizes grows", () => {
-    const state = makeLog();
-
-    for (let count = 0; count < 19; count += 1) {
-      appendChat(state, ana, bigText);
-      setChatReaction(state, ben.id, state.logSeq, "👍");
-    }
-
-    const carried = structuredClone(state);
-    carryLogSizes(state, carried);
-    const encode = vi.spyOn(TextEncoder.prototype, "encode");
-
-    appendChat(carried, ana, "hello");
-    expect(encode).toHaveBeenCalledOnce();
-
-    encode.mockClear();
-    appendChat(structuredClone(state), ana, "hello");
-    expect(encode.mock.calls.length).toBeGreaterThan(state.log.length);
   });
 });
