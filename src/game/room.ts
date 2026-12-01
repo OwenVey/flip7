@@ -447,6 +447,12 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       return true;
     },
 
+    enforceProtocol: (id: string, protocolVersion: number | null) => {
+      if (stored && protocolVersion !== PROTOCOL_VERSION) {
+        close(id, RELOAD_REQUIRED_CLOSE_CODE, "Reload required");
+      }
+    },
+
     errored: async (id: string) => {
       close(id, CONNECTION_FAILED, "Connection failed");
       await flush();

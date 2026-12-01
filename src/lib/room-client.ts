@@ -499,10 +499,13 @@ export const createRoomClient = (deps: RoomClientDeps) => {
     }
   };
 
+  const isRetrying = () =>
+    state.status === "reconnecting" || state.status === "updating";
+
   const recheckRoom = async () => {
     const exists = await deps.roomExists().catch(() => true);
 
-    if (!exists && !stopped && state.status === "reconnecting") {
+    if (!exists && !stopped && isRetrying()) {
       stop("missing");
     }
   };
@@ -510,7 +513,9 @@ export const createRoomClient = (deps: RoomClientDeps) => {
   const replaceConnection = () => {
     clearSyncTimeout();
     startSync();
-    update({ status: "reconnecting" });
+    update({
+      status: state.status === "updating" ? "updating" : "reconnecting",
+    });
     socket.replace();
   };
 
@@ -611,7 +616,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
         update({ online });
       }
 
-      if (returned && state.status === "reconnecting") {
+      if (returned && isRetrying()) {
         startOver();
       }
     },

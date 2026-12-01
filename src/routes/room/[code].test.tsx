@@ -326,6 +326,28 @@ describe(RoomPage, () => {
     }).toStrictEqual({ afterRemoval: 1, held: 0 });
   });
 
+  it("restores the PWA update hold after leaving a Room that requested a forced reload", async () => {
+    stubRoomBrowser();
+    const update = pwaUpdateBrowser();
+    const history = memoryHistory(`/room/${roomCode}`);
+    renderRoom(history, update.browser);
+    await advanceTime(0);
+
+    TestSocket.current?.dispatchEvent(
+      new CloseEvent("close", { code: RELOAD_REQUIRED_CLOSE_CODE })
+    );
+    await advanceTime(0);
+
+    history.set({ replace: false, scroll: false, value: "/room/FGHJK" });
+    await advanceTime(0);
+    update.announce();
+
+    expect({
+      activationRequests: update.apply.mock.calls.length,
+      reloads: update.reload.mock.calls.length,
+    }).toStrictEqual({ activationRequests: 0, reloads: 0 });
+  });
+
   it("applies an update immediately on the home page and reloads after activation", () => {
     const update = pwaUpdateBrowser();
     renderRoom(memoryHistory("/"), update.browser);

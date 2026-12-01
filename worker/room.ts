@@ -88,10 +88,8 @@ export class GameRoom extends Server<Env> {
 
       // WARNING: A socket can survive a code update without another onConnect.
       for (const socket of this.getConnections<SocketState>()) {
-        const protocol = protocolOf(socket.state);
-
-        if (!this.isRetired(socket) && protocol !== PROTOCOL_VERSION) {
-          this.room.connect(socket.id, protocol);
+        if (!this.isRetired(socket)) {
+          this.room.enforceProtocol(socket.id, protocolOf(socket.state));
         }
       }
     });

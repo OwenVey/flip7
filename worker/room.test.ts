@@ -12,7 +12,8 @@ import {
   RELOAD_REQUIRED_CLOSE_CODE,
 } from "../src/game/protocol";
 import type { ServerMessage } from "../src/game/protocol";
-import type { Admission, StoredRoom } from "../src/game/stored-room";
+import type { Admission } from "../src/game/stored-room";
+import { fakeStorage } from "./fake-room-storage";
 import { GameRoom } from "./room";
 import type { RoomStorage } from "./room-store";
 
@@ -119,40 +120,21 @@ const harness = async () => {
       readonly kind = "auto-response";
     }
   );
-  const records = new Map<string, unknown>();
-  let alarm: number | null = null;
+  const fake = fakeStorage();
   let initialized: Promise<void> | undefined;
 
   const retired = new Map<string, true>();
 
   const storage = {
-    delete: async (key: string) => await Promise.resolve(records.delete(key)),
+    ...fake.storage,
     deleteAll: async () => {
-      await Promise.resolve();
-      records.clear();
+      await fake.storage.deleteAll();
       retired.clear();
-      alarm = null;
-    },
-    get: async (key: string) => {
-      const value = await Promise.resolve(records.get(key));
-
-      return value === undefined ? undefined : structuredClone(value);
-    },
-    getAlarm: async () => await Promise.resolve(alarm),
-    put: async (key: string, next: StoredRoom | number) => {
-      await Promise.resolve();
-      records.set(key, structuredClone(next));
     },
     kv: {
       delete: (key: string) => retired.delete(key),
       list: () => retired,
       put: (key: string, value: true) => retired.set(key, value),
-    },
-    setAlarm: async (at: number) => {
-      alarm = await Promise.resolve(at);
-    },
-    transaction: async (run: Parameters<RoomStorage["transaction"]>[0]) => {
-      await run(storage);
     },
   };
 
@@ -208,10 +190,8 @@ const harness = async () => {
   };
 
   return {
-    alarm: () => alarm,
-    clearAlarm: () => {
-      alarm = null;
-    },
+    alarm: fake.alarm,
+    clearAlarm: fake.fireAlarm,
     ctx,
     join,
     message,

@@ -68,6 +68,7 @@ export const PwaUpdates = (
   const [waiting, setWaiting] = createSignal<WaitingUpdate>();
   const [activated, setActivated] = createSignal(false);
   const [forcingReload, setForcingReload] = createSignal(false);
+  let activeHold: RoomHold | undefined;
   let requested: WaitingUpdate | undefined;
   let reloading = false;
 
@@ -99,10 +100,15 @@ export const PwaUpdates = (
       }
     },
     register: (hold) => {
+      activeHold = hold;
       setRoomHold(() => hold);
     },
     release: (hold) => {
-      setRoomHold((current) => (current === hold ? undefined : current));
+      if (activeHold === hold) {
+        activeHold = undefined;
+        setRoomHold(undefined);
+        setForcingReload(false);
+      }
     },
   };
 

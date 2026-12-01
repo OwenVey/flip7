@@ -1559,14 +1559,44 @@ describe("the room client on its own", () => {
     expect(replacements()).toBe(1);
   });
 
-  it("keeps its token and shows updating status on 4003", () => {
-    const { client, isClosed, token } = scripted();
+  it("keeps its token and shows updating status on 4003", async () => {
+    let exists = true;
+
+    const { client, isClosed, replacements, token } = scripted({
+      roomExists: async () => await Promise.resolve(exists),
+    });
+
     client.opened();
     client.closed(ROOM_UPDATING_CLOSE_CODE, 0);
 
-    expect(client.state.status).toBe("updating");
-    expect(token()).toBe("saved-token");
-    expect(isClosed()).toBeFalsy();
+    vi.advanceTimersByTime(RESYNC_TIMEOUT_MS);
+    const statusAfterResync = client.state.status;
+    const replacementsAfterResync = replacements();
+
+    client.browserStateChanged({ online: true, visible: false });
+    client.browserStateChanged({ online: true, visible: true });
+
+    expect({
+      closed: isClosed(),
+      replacementsAfterReturn: replacements(),
+      replacementsAfterResync,
+      statusAfterResync,
+      statusAfterReturn: client.state.status,
+      token: token(),
+    }).toStrictEqual({
+      closed: false,
+      replacementsAfterReturn: 2,
+      replacementsAfterResync: 1,
+      statusAfterResync: "updating",
+      statusAfterReturn: "updating",
+      token: "saved-token",
+    });
+
+    exists = false;
+    client.closed(ROOM_UPDATING_CLOSE_CODE, 1);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(client.state.status).toBe("missing");
   });
 
   it("keeps its token on 4004, stops reconnecting and asks for a reload", () => {

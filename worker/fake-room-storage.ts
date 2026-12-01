@@ -93,6 +93,7 @@ export const fakeStorage = (initial: FakeStorageInit = {}) => {
   };
 
   return {
+    alarm: () => alarm,
     failNextWrite: (label = "put") => {
       failedWrite = label;
     },
