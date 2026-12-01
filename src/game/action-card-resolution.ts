@@ -1,3 +1,4 @@
+import { isHeldActionCard } from "./cards";
 import type { ActionCard, Card, HeldActionCard } from "./cards";
 import type { GameEvent, LogPlayer } from "./game-events";
 import type { RoundStatus } from "./player";
@@ -262,7 +263,7 @@ const stepFlipThree = (state: ResolutionState, effects: ResolutionEffects) => {
   }
 
   sequence.remaining -= 1;
-  const held = card.kind === "freeze" || card.kind === "flipThree";
+  const held = isHeldActionCard(card);
 
   if (held) {
     sequence.deferred.push(card);

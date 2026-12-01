@@ -9,6 +9,7 @@ import type { LogEntry } from "../game/game-log";
 import {
   PROTOCOL_VERSION,
   RELOAD_REQUIRED_CLOSE_CODE,
+  ROOM_MISSING_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
   ROOM_UPDATING_CLOSE_CODE,
   TYPING_SEND_MS,
@@ -1475,6 +1476,14 @@ const scripted = (overrides: Partial<RoomClientDeps> = {}) => {
   };
 };
 
+const staysInRoomAfterClose = (code: number) => {
+  const { client } = scripted();
+  client.opened();
+  client.closed(code, 0);
+
+  return client.state.staysInRoom;
+};
+
 describe("the room client on its own", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -1557,6 +1566,20 @@ describe("the room client on its own", () => {
     client.closed(ROOM_REMOVED_CLOSE_CODE, 0);
     client.retry();
     expect(replacements()).toBe(1);
+  });
+
+  it("stays in the room while reconnecting or updating, but not once the room is missing or removed", () => {
+    expect({
+      missing: staysInRoomAfterClose(ROOM_MISSING_CLOSE_CODE),
+      reconnecting: staysInRoomAfterClose(DROPPED_CLOSE_CODE),
+      removed: staysInRoomAfterClose(ROOM_REMOVED_CLOSE_CODE),
+      updating: staysInRoomAfterClose(ROOM_UPDATING_CLOSE_CODE),
+    }).toStrictEqual({
+      missing: false,
+      reconnecting: true,
+      removed: false,
+      updating: true,
+    });
   });
 
   it("keeps its token and shows updating status on 4003", async () => {

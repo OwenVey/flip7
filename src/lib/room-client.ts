@@ -54,6 +54,8 @@ export interface RoomClientState {
   online: boolean;
   notice: Notice | null;
   canAct: boolean;
+  /** The status is neither `missing` nor `removed`, so the viewer is still in the room. */
+  staysInRoom: boolean;
   /** Other players typing a chat message right now, by player ID. */
   typing: string[];
 }
@@ -132,6 +134,7 @@ export const createRoomClient = (deps: RoomClientDeps) => {
     room: null,
     sending: false,
     status: "connecting",
+    staysInRoom: true,
     syncId: 0,
     typing: [],
     watchError: "",
@@ -156,9 +159,12 @@ export const createRoomClient = (deps: RoomClientDeps) => {
   let typingSentAt: number | null = null;
   let typingShown = false;
 
-  const update = (patch: Partial<Omit<RoomClientState, "canAct">>) => {
+  const update = (
+    patch: Partial<Omit<RoomClientState, "canAct" | "staysInRoom">>
+  ) => {
     const next = { ...state, ...patch };
     next.canAct = next.online && next.ready && !next.sending;
+    next.staysInRoom = next.status !== "missing" && next.status !== "removed";
     state = next;
 
     for (const listener of listeners) {

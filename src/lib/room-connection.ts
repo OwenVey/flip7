@@ -248,11 +248,7 @@ export const createRoomConnection = (code: string, reload: () => void) => {
     savedName,
     send: client.send,
     status: createMemo(() => state().status),
-    staysInRoom: createMemo(() => {
-      const { status } = state();
-
-      return status !== "missing" && status !== "removed";
-    }),
+    staysInRoom: createMemo(() => state().staysInRoom),
     typing: createMemo(() => state().typing),
     stopWatching: client.stopWatching,
     syncId: createMemo(() => state().syncId),
