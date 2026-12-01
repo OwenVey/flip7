@@ -93,6 +93,24 @@ describe(createRoomStore, () => {
     });
   });
 
+  it("rejects a stored receipt the welcome couldn't carry, without logging it", async () => {
+    using warn = vi.spyOn(console, "warn");
+    const room = newStoredRoom("ABCDE", NOW);
+
+    const { storage } = fakeStorage({
+      room: { ...room, receipts: { privatePlayerId: ["private request"] } },
+    });
+
+    await expect(createRoomStore(storage).load(NOW)).resolves.toStrictEqual({
+      kind: "missing",
+    });
+    expect(warn).toHaveBeenCalledExactlyOnceWith({
+      event: "stored_room_rejected",
+      field: "receipts.*",
+      validation: "uuid",
+    });
+  });
+
   it("saves and restores an in-progress room after trimming Chat & Log", async () => {
     const room = newStoredRoom("ABCDE", NOW);
     addPlayer(room.game, "host", "Host", 1);

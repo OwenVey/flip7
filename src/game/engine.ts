@@ -43,10 +43,12 @@ import type { GameLogState } from "./game-log";
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
+  awaitedMove,
   nextHost,
   nextOnlineHost,
   rejectMove,
   rejectStaleMove,
+  sameAwaitedMove,
   waitingOn,
 } from "./moves";
 import type { Move, PlayMove, SequencedMove } from "./moves";
@@ -599,10 +601,13 @@ const assertCurrentMove = (state: GameState, moveSeq: number | undefined) => {
   }
 };
 
-const assertMove = (state: GameState, playerId: string, move: Move) => {
-  if ("moveSeq" in move) {
-    assertCurrentMove(state, move.moveSeq);
-  }
+const assertMove = (
+  state: GameState,
+  playerId: string,
+  move: Move,
+  moveSeq?: number
+) => {
+  assertCurrentMove(state, moveSeq);
 
   const reason = rejectMove(state, playerId, move);
 
@@ -614,24 +619,6 @@ const assertMove = (state: GameState, playerId: string, move: Move) => {
 const moveOn = (state: GameState) => {
   state.moveSeq += 1;
 };
-
-const awaitedMove = (state: GameState) => ({
-  atOpeningSlot: state.atOpeningSlot,
-  choiceCardId: state.choice?.card.id,
-  chooserId: state.choice?.chooserId,
-  phase: state.phase,
-  turnId: state.turnId,
-});
-
-const sameAwaitedMove = (
-  a: ReturnType<typeof awaitedMove>,
-  b: ReturnType<typeof awaitedMove>
-) =>
-  a.phase === b.phase &&
-  a.turnId === b.turnId &&
-  a.atOpeningSlot === b.atOpeningSlot &&
-  a.chooserId === b.chooserId &&
-  a.choiceCardId === b.choiceCardId;
 
 const startRound = (state: GameState, random: Random) => {
   clearRoundTable(state, "active");
@@ -808,7 +795,7 @@ export const startGame = (
   random: Random,
   moveSeq?: number
 ) => {
-  assertMove(state, playerId, { moveSeq, type: "start" });
+  assertMove(state, playerId, { type: "start" }, moveSeq);
 
   clearGameLog(state);
 
@@ -836,7 +823,7 @@ export const nextRound = (
   random: Random,
   moveSeq?: number
 ) => {
-  assertMove(state, playerId, { moveSeq, type: "nextRound" });
+  assertMove(state, playerId, { type: "nextRound" }, moveSeq);
 
   startRound(state, random);
 };
@@ -1011,7 +998,7 @@ export const backToLobby = (
   playerId: string,
   moveSeq?: number
 ) => {
-  assertMove(state, playerId, { moveSeq, type: "lobby" });
+  assertMove(state, playerId, { type: "lobby" }, moveSeq);
 
   moveOn(state);
   state.phase = "lobby";
@@ -1095,10 +1082,6 @@ export const playMove = (
   random: Random,
   by?: OfflineMover
 ) => {
-  if (!by) {
-    assertCurrentMove(state, move.moveSeq);
-  }
-
   if (by) {
     const player = getPlayer(state, playerId);
 
@@ -1109,6 +1092,8 @@ export const playMove = (
     }
 
     sayMovedFor(state, player, move.type, by);
+  } else {
+    assertCurrentMove(state, move.moveSeq);
   }
 
   if (move.type === "choose") {
@@ -1199,7 +1184,7 @@ export const playFor = (
   move: SequencedMove,
   random: Random
 ) => {
-  assertMove(state, hostId, { ...move, forId: playerId });
+  assertMove(state, hostId, { ...move, forId: playerId }, move.moveSeq);
 
   playMove(state, playerId, move, random, {
     host: named(getPlayer(state, hostId)),

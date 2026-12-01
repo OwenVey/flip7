@@ -21,6 +21,7 @@ import {
   integer,
   nonNegativeInteger,
   NullableIdSchema,
+  UuidSchema,
 } from "../src/game/schema";
 import { RoomSettingsSchema } from "../src/game/settings";
 import { STORED_ROOM_FORMAT } from "../src/game/stored-room";
@@ -97,7 +98,7 @@ export const StoredRoomSchema = v.object({
   lastActiveAt: nonNegativeInteger,
   receipts: v.record(
     IdSchema,
-    v.pipe(v.array(v.string()), v.maxLength(RECEIPT_LIMIT))
+    v.pipe(v.array(UuidSchema), v.maxLength(RECEIPT_LIMIT))
   ),
   stall: v.nullable(
     v.object({ playerId: IdSchema, since: nonNegativeInteger })

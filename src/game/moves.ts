@@ -23,23 +23,15 @@ export type PlayMove =
   | { type: "stay" }
   | { type: "choose"; targetId: string };
 
-/**
- * The Move sequence a command was made for. Commands from the network always
- * carry one; the engine's own callers act on the current Move and may leave it out.
- */
-interface OptionalMoveSeq {
-  moveSeq?: number;
-}
-
 /** A play move that names the Move sequence it was made for. */
 export type SequencedMove = PlayMove & { moveSeq: number };
 
 /** A command a player can send, with `forId` set when the host moves for an offline player. */
 export type Move =
-  | (PlayMove & OptionalMoveSeq & { forId?: string })
-  | ({ type: "start" } & OptionalMoveSeq)
-  | ({ type: "nextRound" } & OptionalMoveSeq)
-  | ({ type: "lobby" } & OptionalMoveSeq)
+  | (PlayMove & { forId?: string })
+  | { type: "start" }
+  | { type: "nextRound" }
+  | { type: "lobby" }
   | { type: "addBot" }
   | { type: "configure"; targetScore?: number }
   | { type: "kick"; playerId: string }
@@ -139,6 +131,30 @@ export const waitingOn = (view: MovesView) => {
     playerId: player.id,
   };
 };
+
+/**
+ * What identifies the Move the table waits on, short of someone making it:
+ * when this changes, the Move sequence moves on.
+ */
+export const awaitedMove = (
+  view: Pick<GameState, "atOpeningSlot" | "choice" | "phase" | "turnId">
+) => ({
+  atOpeningSlot: view.atOpeningSlot,
+  choiceCardId: view.choice?.card.id,
+  chooserId: view.choice?.chooserId,
+  phase: view.phase,
+  turnId: view.turnId,
+});
+
+type AwaitedMove = ReturnType<typeof awaitedMove>;
+
+/** Both describe the same awaited Move. */
+export const sameAwaitedMove = (a: AwaitedMove, b: AwaitedMove) =>
+  a.phase === b.phase &&
+  a.turnId === b.turnId &&
+  a.atOpeningSlot === b.atOpeningSlot &&
+  a.chooserId === b.chooserId &&
+  a.choiceCardId === b.choiceCardId;
 
 const rejectTurn = (view: MovesView, playerId: string) => {
   if (view.phase !== "playing") {
@@ -313,16 +329,11 @@ const rejectHostMove = (view: MovesView, viewerId: string, move: HostMove) => {
   return view.phase === "gameOver" ? null : "Finish the game first.";
 };
 
-/** Why `viewerId` can't make `move` right now, or null when they can. */
+/**
+ * Why `viewerId` can't make `move` right now, or null when they can. A command
+ * from the network is first checked against its Move sequence with `rejectStaleMove`.
+ */
 export const rejectMove = (view: MovesView, viewerId: string, move: Move) => {
-  if ("moveSeq" in move) {
-    const stale = rejectStaleMove(view, move.moveSeq);
-
-    if (stale !== null) {
-      return stale;
-    }
-  }
-
   switch (move.type) {
     case "hit":
     case "stay":
