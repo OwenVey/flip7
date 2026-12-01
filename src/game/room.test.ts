@@ -24,6 +24,7 @@ import { MAX_SPECTATORS } from "./moves";
 import {
   HEARTBEAT_STALE_MS,
   NO_LISTS,
+  PROTOCOL_VERSION,
   receiveState,
   ROOM_MISSING_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
@@ -93,7 +94,7 @@ const harness = async ({ create = true } = {}) => {
 
   const connect = (id: string) => {
     const socket = net.open(id);
-    room().connect(id);
+    room().connect(id, PROTOCOL_VERSION);
 
     return socket;
   };

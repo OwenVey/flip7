@@ -62,16 +62,6 @@ export const ROOM_UPDATING_CLOSE_CODE = 4003;
 export const RELOAD_REQUIRED_CLOSE_CODE = 4004;
 export const ROOM_PARTY = "game-room";
 
-export const parseProtocolVersion = (raw: string | null) => {
-  if (raw === null || !/^[1-9]\d*$/u.test(raw)) {
-    return null;
-  }
-
-  const parsed = Number(raw);
-
-  return Number.isSafeInteger(parsed) ? parsed : null;
-};
-
 export const CODE_LENGTH = 5;
 export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_PATTERN = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`, "u");

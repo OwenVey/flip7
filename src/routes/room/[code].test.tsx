@@ -19,6 +19,7 @@ import {
 import { waitingOn } from "../../game/moves";
 import type { ServerMessage } from "../../game/protocol";
 import {
+  PROTOCOL_VERSION,
   RELOAD_REQUIRED_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
   toRoomPreview,
@@ -111,9 +112,7 @@ const pwaUpdateBrowser = () => {
   const apply = vi.fn<() => Promise<void>>();
 
   const browser: UpdateBrowser = {
-    checkForUpdate: async () => {
-      await Promise.resolve();
-    },
+    checkForUpdate: async () => await Promise.resolve(true),
     reload,
     watch: (events) => {
       subscribed = events;
@@ -178,7 +177,10 @@ describe(RoomPage, () => {
       const update = pwaUpdateBrowser();
 
       if (scenario === "guard active") {
-        sessionStorage.setItem("flip7:protocol-reload", String(Date.now()));
+        sessionStorage.setItem(
+          "flip7:protocol-reload",
+          String(PROTOCOL_VERSION)
+        );
       } else {
         // oxlint-disable-next-line landmines-testing/no-test-doubles -- Simulate the browser denying writes at the storage boundary.
         vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {

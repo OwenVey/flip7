@@ -38,15 +38,12 @@ export type StoredRoomMigration = (record: VersionedRecord) => VersionedRecord;
 export interface RoomStoreOptions {
   currentFormat?: number;
   migratePrevious?: StoredRoomMigration;
-  now?: () => number;
   schema?: GenericSchema<unknown, StoredRoom>;
 }
 
-const warnRejected = (
-  result: Extract<ReturnType<typeof safeParse>, { success: false }>
-) => {
-  const [issue] = result.issues;
+const MISSING = { kind: "missing" } as const satisfies LoadRoomResult;
 
+const warnRejected = (issue: v.BaseIssue<unknown>) => {
   const [root, child] = issue.path ?? [];
   const recordKey = root?.key;
 
@@ -72,36 +69,29 @@ export const createRoomStore = (
   options: RoomStoreOptions = {}
 ) => {
   const currentFormat = options.currentFormat ?? STORED_ROOM_FORMAT;
-  const now = options.now ?? (() => Date.now());
   const schema = options.schema ?? StoredRoomSchema;
 
   let savedSnapshot: StoredRoom | null = null;
   let pendingAlarm: number | null = null;
 
-  const deleteCorrupt = async () => {
+  const deleteAll = async () => {
     await storage.deleteAll();
-    savedSnapshot = null;
     pendingAlarm = null;
   };
 
   return {
-    async load() {
-      const [record, storedUnsupportedSince, alarm] = await Promise.all([
+    async load(now: number) {
+      const [record, storedSince, alarm] = await Promise.all([
         storage.get(ROOM_KEY),
         storage.get(UNSUPPORTED_SINCE_KEY),
         storage.getAlarm(),
       ]);
 
       pendingAlarm = alarm;
+      savedSnapshot = null;
 
       if (record === undefined) {
-        if (storedUnsupportedSince === undefined) {
-          savedSnapshot = null;
-        } else {
-          await deleteCorrupt();
-        }
-
-        return { kind: "missing" } satisfies LoadRoomResult;
+        return MISSING;
       }
 
       const header = safeParse(VersionedRecordSchema, record, {
@@ -109,15 +99,10 @@ export const createRoomStore = (
       });
 
       if (!header.success) {
-        const result = safeParse(schema, record, { abortEarly: true });
+        warnRejected(header.issues[0]);
+        await deleteAll();
 
-        if (!result.success) {
-          warnRejected(result);
-        }
-
-        await deleteCorrupt();
-
-        return { kind: "missing" } satisfies LoadRoomResult;
+        return MISSING;
       }
 
       const { format } = header.output;
@@ -126,54 +111,44 @@ export const createRoomStore = (
         format === currentFormat - 1 ? options.migratePrevious : undefined;
 
       if (format !== currentFormat && !migrate) {
-        const parsedSince = safeParse(
-          nonNegativeInteger,
-          storedUnsupportedSince
-        );
-
-        const existingSince = parsedSince.success ? parsedSince.output : null;
-        const unsupportedSince = existingSince ?? now();
+        const since = safeParse(nonNegativeInteger, storedSince);
+        const unsupportedSince = since.success ? since.output : now;
         const expireAt = unsupportedSince + IDLE_EXPIRY_MS;
-        const sinceChanged = existingSince === null;
-        const alarmChanged = pendingAlarm !== expireAt;
 
-        if (sinceChanged && alarmChanged) {
+        if (now >= expireAt) {
+          await deleteAll();
+          console.warn({ event: "stored_room_expired_unsupported", format });
+
+          return MISSING;
+        }
+
+        if (!since.success || pendingAlarm !== expireAt) {
           await storage.transaction(async (txn) => {
             await txn.put(UNSUPPORTED_SINCE_KEY, unsupportedSince);
             await txn.setAlarm(expireAt);
           });
-        } else if (sinceChanged) {
-          await storage.put(UNSUPPORTED_SINCE_KEY, unsupportedSince);
-        } else if (alarmChanged) {
-          await storage.setAlarm(expireAt);
+          pendingAlarm = expireAt;
         }
 
-        pendingAlarm = expireAt;
-        savedSnapshot = null;
+        console.warn({ event: "stored_room_unsupported", format });
 
-        console.warn({
-          event: "stored_room_unsupported",
-          format,
-        });
-
-        return {
-          expireAt,
-          format,
-          kind: "unsupported",
-        } satisfies LoadRoomResult;
+        return { kind: "unsupported" } satisfies LoadRoomResult;
       }
 
-      const candidate = migrate ? migrate(header.output) : header.output;
-      const result = safeParse(schema, candidate, { abortEarly: true });
+      const result = safeParse(
+        schema,
+        migrate ? migrate(header.output) : header.output,
+        { abortEarly: true }
+      );
 
       if (!result.success) {
-        warnRejected(result);
-        await deleteCorrupt();
+        warnRejected(result.issues[0]);
+        await deleteAll();
 
-        return { kind: "missing" } satisfies LoadRoomResult;
+        return MISSING;
       }
 
-      if (storedUnsupportedSince !== undefined) {
+      if (storedSince !== undefined) {
         await storage.delete(UNSUPPORTED_SINCE_KEY);
       }
 

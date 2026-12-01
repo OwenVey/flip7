@@ -12,7 +12,7 @@ const NOW = 1_000_000;
 const loadedStore = async (room = newStoredRoom("ABCDE", NOW)) => {
   const fake = fakeStorage({ alarm: NOW + 500, room });
   const store = createRoomStore(fake.storage);
-  const loaded = await store.load();
+  const loaded = await store.load(NOW);
 
   if (loaded.kind !== "loaded") {
     throw new Error("Room didn't load");
@@ -35,7 +35,7 @@ describe(createRoomStore, () => {
       },
     });
 
-    await expect(createRoomStore(storage).load()).resolves.toStrictEqual({
+    await expect(createRoomStore(storage).load(NOW)).resolves.toStrictEqual({
       kind: "loaded",
       room,
     });
@@ -52,20 +52,24 @@ describe(createRoomStore, () => {
 
     const store = createRoomStore(fake.storage);
 
-    await expect(store.load()).resolves.toStrictEqual({ kind: "missing" });
+    await expect(store.load(NOW)).resolves.toStrictEqual({ kind: "missing" });
     expect(warn).toHaveBeenCalledExactlyOnceWith({
       event: "stored_room_rejected",
       field: "game.dealHistory",
       validation: "array",
     });
     expect(fake.takeWrites()).toStrictEqual(["deleteAll"]);
-    await expect(createRoomStore(fake.storage).load()).resolves.toStrictEqual({
+    await expect(
+      createRoomStore(fake.storage).load(NOW)
+    ).resolves.toStrictEqual({
       kind: "missing",
     });
 
     await store.save(room, NOW + 500);
 
-    await expect(createRoomStore(fake.storage).load()).resolves.toStrictEqual({
+    await expect(
+      createRoomStore(fake.storage).load(NOW)
+    ).resolves.toStrictEqual({
       kind: "loaded",
       room,
     });
@@ -79,7 +83,7 @@ describe(createRoomStore, () => {
       room: { ...room, tokens: { privatePlayerId: ["private token"] } },
     });
 
-    await expect(createRoomStore(storage).load()).resolves.toStrictEqual({
+    await expect(createRoomStore(storage).load(NOW)).resolves.toStrictEqual({
       kind: "missing",
     });
     expect(warn).toHaveBeenCalledExactlyOnceWith({
@@ -111,7 +115,7 @@ describe(createRoomStore, () => {
     expect(room.game.dealHistory.length).toBeGreaterThan(0);
     expect(room.game.log[0]?.id).toBeGreaterThan(oldest);
     expect(room.game.chatReactions.has(oldest)).toBeFalsy();
-    await expect(createRoomStore(storage).load()).resolves.toStrictEqual({
+    await expect(createRoomStore(storage).load(NOW)).resolves.toStrictEqual({
       kind: "loaded",
       room,
     });
@@ -130,7 +134,7 @@ describe(createRoomStore, () => {
     const fake = fakeStorage();
     const store = createRoomStore(fake.storage);
 
-    await expect(store.load()).resolves.toStrictEqual({ kind: "missing" });
+    await expect(store.load(NOW)).resolves.toStrictEqual({ kind: "missing" });
     expect(warn).not.toHaveBeenCalled();
 
     await store.save(newStoredRoom("ABCDE", NOW), NOW + 500);

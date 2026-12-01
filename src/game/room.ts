@@ -24,12 +24,12 @@ import type { Admission, StoredRoom } from "./stored-room";
 export type LoadRoomResult =
   | { kind: "loaded"; room: StoredRoom }
   | { kind: "missing" }
-  | { expireAt: number; format: number; kind: "unsupported" };
+  | { kind: "unsupported" };
 
 /** Where the Room keeps its record and alarm between messages. */
 export interface RoomStore {
-  /** Loads the saved Room, reports missing, or preserves an unsupported format. */
-  load: () => Promise<LoadRoomResult>;
+  /** Loads the saved Room, reports missing, or preserves an unsupported format until it expires at `now`. */
+  load: (now: number) => Promise<LoadRoomResult>;
   /** Saves the Room and sets the alarm for `alarmAt`, together. */
   save: (room: StoredRoom, alarmAt: number) => Promise<void>;
   /** Deletes the Room and its alarm. */
@@ -111,7 +111,7 @@ type Plan = (room: ReturnType<typeof planRoom>) => RoomOutcome | RoomPassing;
  */
 export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   let stored: StoredRoom | null = null;
-  let unsupported: { expireAt: number; format: number } | null = null;
+  let unsupported = false;
   const departures: Admission[] = [];
   const limits = createRoomRequestLimits();
 
@@ -155,6 +155,17 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   const closeAll = (code = ROOM_MISSING_CLOSE_CODE, reason = "Room closed") => {
     for (const { id } of connections.open()) {
       close(id, code, reason);
+    }
+  };
+
+  const adopt = (loaded: LoadRoomResult) => {
+    stored = loaded.kind === "loaded" ? loaded.room : null;
+    unsupported = loaded.kind === "unsupported";
+
+    if (unsupported) {
+      closeAll(ROOM_UPDATING_CLOSE_CODE, "Room updating");
+    } else if (!stored) {
+      closeAll();
     }
   };
 
@@ -386,34 +397,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   return {
     alarm: async () => {
       if (unsupported) {
-        if (deps.now() >= unsupported.expireAt) {
-          const { format } = unsupported;
-
-          await store.clear();
-          console.warn({
-            event: "stored_room_expired_unsupported",
-            format,
-          });
-          unsupported = null;
-          closeAll();
-        } else {
-          const reloaded = await store.load();
-
-          if (reloaded.kind === "loaded") {
-            stored = reloaded.room;
-            unsupported = null;
-          } else if (reloaded.kind === "unsupported") {
-            stored = null;
-            unsupported = {
-              expireAt: reloaded.expireAt,
-              format: reloaded.format,
-            };
-          } else {
-            stored = null;
-            unsupported = null;
-            closeAll();
-          }
-        }
+        adopt(await store.load(deps.now()));
 
         return;
       }
@@ -428,10 +412,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       await flush();
     },
 
-    connect: (
-      id: string,
-      protocolVersion: number | null = PROTOCOL_VERSION
-    ) => {
+    connect: (id: string, protocolVersion: number | null) => {
       if (unsupported) {
         close(id, ROOM_UPDATING_CLOSE_CODE, "Room updating");
 
@@ -471,23 +452,10 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       await flush();
     },
 
-    exists: () => stored !== null || unsupported !== null,
+    exists: () => stored !== null || unsupported,
 
     load: async () => {
-      const loaded = await store.load();
-
-      if (loaded.kind === "loaded") {
-        stored = loaded.room;
-        unsupported = null;
-      } else if (loaded.kind === "unsupported") {
-        stored = null;
-        unsupported = { expireAt: loaded.expireAt, format: loaded.format };
-        closeAll(ROOM_UPDATING_CLOSE_CODE, "Room updating");
-      } else {
-        stored = null;
-        unsupported = null;
-        closeAll();
-      }
+      adopt(await store.load(deps.now()));
     },
 
     receive,

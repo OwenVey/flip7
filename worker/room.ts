@@ -4,7 +4,6 @@ import type { Connection, ConnectionContext, WSMessage } from "partyserver";
 import {
   HEARTBEAT_PING,
   HEARTBEAT_PONG,
-  parseProtocolVersion,
   PROTOCOL_QUERY_PARAM,
   PROTOCOL_VERSION,
 } from "../src/game/protocol";
@@ -125,7 +124,7 @@ export class GameRoom extends Server<Env> {
   }
 
   override async onConnect(connection: RoomConnection, ctx: ConnectionContext) {
-    const protocol = parseProtocolVersion(
+    const protocol = Number(
       new URL(ctx.request.url).searchParams.get(PROTOCOL_QUERY_PARAM)
     );
 

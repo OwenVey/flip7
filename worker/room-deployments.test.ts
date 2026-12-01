@@ -62,7 +62,7 @@ const deployRoom = async (
   let nextId = 1;
   const now = () => currentNow;
   const net = memoryConnections();
-  const store = createRoomStore(fake.storage, { now, ...storeOptions });
+  const store = createRoomStore(fake.storage, storeOptions);
 
   const room = createRoom({
     connections: net.adapter(),
@@ -470,7 +470,7 @@ describe("Room deployment preservation", () => {
     const fakeMissing = fakeStorage({ room: withoutFormat });
 
     await expect(
-      createRoomStore(fakeMissing.storage).load()
+      createRoomStore(fakeMissing.storage).load(DEPLOY_AT)
     ).resolves.toStrictEqual({
       kind: "missing",
     });
@@ -480,7 +480,7 @@ describe("Room deployment preservation", () => {
     });
 
     await expect(
-      createRoomStore(fakeFloat.storage).load()
+      createRoomStore(fakeFloat.storage).load(DEPLOY_AT)
     ).resolves.toStrictEqual({
       kind: "missing",
     });

@@ -44,7 +44,7 @@ const Room = (props: { code: string }) => {
 
   const connection = createRoomConnection(
     untrack(() => props.code),
-    { onReload: forceReload }
+    forceReload
   );
 
   holdUpdatesInRoom(connection.staysInRoom);
@@ -201,7 +201,7 @@ const Room = (props: { code: string }) => {
               title="Flip 7 updated"
               code={props.code}
               card="deck"
-              onReload={connection.reload}
+              onReload={forceReload}
             >
               Flip 7 updated. Reload to rejoin.
             </RoomNotice>

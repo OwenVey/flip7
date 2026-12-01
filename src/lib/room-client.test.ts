@@ -7,6 +7,7 @@ import { DEAL_HISTORY_LIMIT } from "../game/engine";
 import { isChat } from "../game/game-log";
 import type { LogEntry } from "../game/game-log";
 import {
+  PROTOCOL_VERSION,
   RELOAD_REQUIRED_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
   ROOM_UPDATING_CLOSE_CODE,
@@ -16,7 +17,7 @@ import {
 import type { ServerMessage } from "../game/protocol";
 import type { StoredRoom } from "../game/stored-room";
 import { isMessage, memoryRoom } from "../test/room-adapters";
-import { createRoomClient, RELOAD_GUARD_WINDOW_MS } from "./room-client";
+import { createRoomClient } from "./room-client";
 import type { RoomClientDeps } from "./room-client";
 
 const chatText = (entry: LogEntry | undefined) =>
@@ -131,7 +132,7 @@ const network = async () => {
 
     links.set(link.id, link);
     sockets.open(id);
-    room().connect(id);
+    room().connect(id, PROTOCOL_VERSION);
     collect();
     player.link = link;
     player.client.opened();
@@ -1568,57 +1569,28 @@ describe("the room client on its own", () => {
     expect(isClosed()).toBeFalsy();
   });
 
-  it("keeps its token on 4004, reloads once, and guards against reload loops", () => {
-    let now = START;
-    let lastAttemptAt: number | null = null;
+  it("keeps its token on 4004, stops reconnecting and asks for a reload", () => {
     let reloads = 0;
 
-    const reload = {
-      lastAttemptAt: () => lastAttemptAt,
-      markAttempt: (at: number) => {
-        lastAttemptAt = at;
-
-        return true;
-      },
-      trigger: () => {
+    const { client, isClosed, token } = scripted({
+      reloadRequired: () => {
         reloads += 1;
       },
-    };
+    });
 
-    const first = scripted({ now: () => now, reload });
-    first.client.opened();
-    first.client.closed(RELOAD_REQUIRED_CLOSE_CODE, 0);
+    client.opened();
+    client.closed(RELOAD_REQUIRED_CLOSE_CODE, 0);
 
     expect({
-      closed: first.isClosed(),
-      lastAttemptAt,
+      closed: isClosed(),
       reloads,
-      status: first.client.state.status,
-      token: first.token(),
+      status: client.state.status,
+      token: token(),
     }).toStrictEqual({
       closed: true,
-      lastAttemptAt: START,
       reloads: 1,
       status: "reloadRequired",
       token: "saved-token",
     });
-
-    now += RELOAD_GUARD_WINDOW_MS - 1;
-    const second = scripted({ now: () => now, reload });
-    second.client.opened();
-    second.client.closed(RELOAD_REQUIRED_CLOSE_CODE, 0);
-
-    expect({
-      reloads,
-      status: second.client.state.status,
-      token: second.token(),
-    }).toStrictEqual({
-      reloads: 1,
-      status: "reloadRequired",
-      token: "saved-token",
-    });
-
-    second.client.reload();
-    expect(reloads).toBe(2);
   });
 });

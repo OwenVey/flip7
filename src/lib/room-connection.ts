@@ -37,14 +37,8 @@ const HEARTBEAT = {
 const FRESH_PARAM = "fresh";
 const PROTOCOL_RELOAD_KEY = "flip7:protocol-reload";
 
-export interface RoomConnectionOptions {
-  onReload?: () => void;
-}
-
-export const createRoomConnection = (
-  code: string,
-  options: RoomConnectionOptions = {}
-) => {
+/** Opens the Room. `reload` reloads the page onto the current release. */
+export const createRoomConnection = (code: string, reload: () => void) => {
   const profileStorage = browserStorage(() => localStorage);
   const tabStorage = browserStorage(() => sessionStorage);
 
@@ -92,26 +86,19 @@ export const createRoomConnection = (
 
   const client = createRoomClient({
     newId: () => crypto.randomUUID(),
-    reload: {
-      lastAttemptAt: () => {
-        const raw = tabStorage.getItem(PROTOCOL_RELOAD_KEY);
-        const parsed = raw === null ? Number.NaN : Number(raw);
+    // WARNING: Reload once per protocol version, so a tab served stale assets can't loop.
+    reloadRequired: () => {
+      const version = String(PROTOCOL_VERSION);
 
-        return Number.isFinite(parsed) ? parsed : null;
-      },
-      markAttempt: (at) => {
-        const value = String(at);
-        tabStorage.setItem(PROTOCOL_RELOAD_KEY, value);
+      if (tabStorage.getItem(PROTOCOL_RELOAD_KEY) === version) {
+        return;
+      }
 
-        return tabStorage.getItem(PROTOCOL_RELOAD_KEY) === value;
-      },
-      trigger: () => {
-        if (options.onReload) {
-          options.onReload();
-        } else {
-          window.location.reload();
-        }
-      },
+      tabStorage.setItem(PROTOCOL_RELOAD_KEY, version);
+
+      if (tabStorage.getItem(PROTOCOL_RELOAD_KEY) === version) {
+        reload();
+      }
     },
     roomExists: async () => await roomExists(code),
     socket: {
@@ -255,7 +242,6 @@ export const createRoomConnection = (
     playerId: createMemo(() => state().playerId),
     room: createMemo(() => state().room),
     preview: createMemo(() => state().preview),
-    reload: client.reload,
     retry: client.retry,
     returnToRoom: client.returnToRoom,
     savedAvatar,

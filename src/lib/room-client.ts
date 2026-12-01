@@ -80,18 +80,12 @@ export interface BrowserState {
   visible: boolean;
 }
 
-export interface ReloadController {
-  lastAttemptAt: () => number | null;
-  markAttempt: (at: number) => boolean;
-  trigger: () => void;
-}
-
 export interface RoomClientDeps {
   socket: RoomSocket;
   roomExists: () => Promise<boolean>;
   newId: () => string;
-  now?: () => number;
-  reload?: ReloadController;
+  /** Called once the Room closes with `RELOAD_REQUIRED_CLOSE_CODE`. */
+  reloadRequired?: () => void;
   /** Where the rejoin token for this room is kept. */
   token: { get: () => string | null; set: (token: string | null) => void };
   watchPreference: { get: () => boolean; set: (watching: boolean) => void };
@@ -105,8 +99,6 @@ interface PendingReply {
 interface PendingMove extends PendingReply {
   requestId: string;
 }
-
-export const RELOAD_GUARD_WINDOW_MS = 30_000;
 
 const REPLY_TIMEOUT_MS = 6000;
 const RESYNC_TIMEOUT_MS = 10_000;
@@ -689,19 +681,8 @@ export const createRoomClient = (deps: RoomClientDeps) => {
       }
 
       if (code === RELOAD_REQUIRED_CLOSE_CODE) {
-        const { reload } = deps;
-        const now = deps.now?.() ?? Date.now();
-        const last = reload?.lastAttemptAt() ?? null;
-
         stop("reloadRequired");
-
-        if (
-          reload &&
-          (last === null || now - last >= RELOAD_GUARD_WINDOW_MS) &&
-          reload.markAttempt(now)
-        ) {
-          reload.trigger();
-        }
+        deps.reloadRequired?.();
 
         return;
       }
@@ -779,12 +760,6 @@ export const createRoomClient = (deps: RoomClientDeps) => {
       if (!stopped) {
         handle(message);
       }
-    },
-
-    reload: () => {
-      const now = deps.now?.() ?? Date.now();
-      deps.reload?.markAttempt(now);
-      deps.reload?.trigger();
     },
 
     returnToRoom: () => {
