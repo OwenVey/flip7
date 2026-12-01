@@ -5,7 +5,6 @@ import {
   evictFromActionCards,
   initialActionCards,
   offerActionCardChoice,
-  resetActionCards,
   startFlipThree,
 } from "./action-card-resolution";
 import type {
@@ -140,12 +139,20 @@ export interface GameState extends ActionCardState, GameLogState {
   settings: RoomSettings;
 }
 
+const initialRound = () =>
+  ({
+    ...initialActionCards(),
+    atOpeningSlot: false,
+    flipThreeTargetIds: [],
+    openingSlots: [],
+    outOfCards: false,
+    turnId: null,
+  }) satisfies Partial<GameState>;
+
 export const createGame = () => {
   const state: GameState = {
-    ...initialActionCards(),
+    ...initialRound(),
     ...initialGameLog(),
-    openingSlots: [],
-    atOpeningSlot: false,
     dealerIndex: -1,
     deck: [],
     discard: [],
@@ -153,16 +160,13 @@ export const createGame = () => {
     dealSeq: 0,
     drawSeq: 0,
     evictedCards: [],
-    flipThreeTargetIds: [],
     games: 0,
     hostId: null,
-    outOfCards: false,
     phase: "lobby",
     players: [],
     round: 0,
     settings: { ...DEFAULT_SETTINGS },
     turnAnchor: 0,
-    turnId: null,
     winner: null,
     winnerIds: [],
   };
@@ -441,12 +445,13 @@ const roundIsOver = (state: GameState) =>
   state.players.some((player) => player.status === "flipSeven") ||
   activePlayers(state).length === 0;
 
-const finishRound = (state: GameState) => {
+const closeRound = (state: GameState) => {
   discardActionCards(state);
-  state.outOfCards = false;
-  state.turnId = null;
-  state.openingSlots = [];
-  state.atOpeningSlot = false;
+  Object.assign(state, initialRound());
+};
+
+const finishRound = (state: GameState) => {
+  closeRound(state);
 
   for (const player of state.players) {
     if (player.status === "out") {
@@ -597,11 +602,7 @@ const startRound = (state: GameState, random: Random) => {
   state.round += 1;
   state.dealerIndex = (state.dealerIndex + 1) % state.players.length;
   state.turnAnchor = state.dealerIndex;
-  state.turnId = null;
-  resetActionCards(state);
-  state.flipThreeTargetIds = [];
-  state.atOpeningSlot = false;
-  state.outOfCards = false;
+  Object.assign(state, initialRound());
   state.phase = "playing";
   state.openingSlots = state.players.map(
     (_, offset) =>
@@ -908,11 +909,7 @@ const removePlayer = (state: GameState, playerId: string, random: Random) => {
 
   if (playing && count < MIN_PLAYERS) {
     state.phase = "lobby";
-    state.turnId = null;
-    discardActionCards(state);
-    state.atOpeningSlot = false;
-    state.openingSlots = [];
-
+    closeRound(state);
     clearRoundTable(state, "out");
 
     recordGameEvent(state, { type: "gameAbandoned" });

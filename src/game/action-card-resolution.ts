@@ -99,7 +99,7 @@ export const initialActionCards = () =>
     flipSequences: [],
   }) satisfies ActionCardState;
 
-export const resetActionCards = (state: ActionCardState) => {
+const resetActionCards = (state: ActionCardState) => {
   Object.assign(state, initialActionCards());
 };
 
