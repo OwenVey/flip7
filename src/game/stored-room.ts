@@ -3,9 +3,12 @@ import { listSeqsOf } from "./protocol";
 import type { ListSeqs } from "./protocol";
 import type { RoomTimers } from "./timers";
 
+export const STORED_ROOM_FORMAT = 1;
+
 /** What the Room saves between messages. */
 export interface StoredRoom extends RoomTimers {
   code: string;
+  format: number;
   /** Each player's last accepted move. */
   lastRequests: Partial<Record<string, string>>;
   /** Each list's sequence number at the last broadcast, so the next one sends only newer entries. */
@@ -43,6 +46,7 @@ export const newStoredRoom = (code: string, now: number) => {
     botTurn: null,
     broadcastSeqs: listSeqsOf(game),
     code,
+    format: STORED_ROOM_FORMAT,
     game,
     hostLeftAt: null,
     lastActiveAt: now,

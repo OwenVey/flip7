@@ -1,7 +1,12 @@
 import { Server } from "partyserver";
-import type { Connection, WSMessage } from "partyserver";
+import type { Connection, ConnectionContext, WSMessage } from "partyserver";
 
-import { HEARTBEAT_PING, HEARTBEAT_PONG } from "../src/game/protocol";
+import {
+  HEARTBEAT_PING,
+  HEARTBEAT_PONG,
+  parseProtocolVersion,
+  PROTOCOL_QUERY_PARAM,
+} from "../src/game/protocol";
 import type { ServerMessage } from "../src/game/protocol";
 import { createRoom } from "../src/game/room";
 import type { RoomConnections, RoomDeps } from "../src/game/room";
@@ -101,9 +106,13 @@ export class GameRoom extends Server<Env> {
     await this.room.start();
   }
 
-  override async onConnect(connection: RoomConnection) {
+  override async onConnect(connection: RoomConnection, ctx: ConnectionContext) {
+    const protocol = parseProtocolVersion(
+      new URL(ctx.request.url).searchParams.get(PROTOCOL_QUERY_PARAM)
+    );
+
     await this.handle(connection, () => {
-      this.room.connect(connection.id);
+      this.room.connect(connection.id, protocol);
     });
   }
 

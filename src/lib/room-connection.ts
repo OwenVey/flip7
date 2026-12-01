@@ -7,6 +7,9 @@ import {
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_PING,
   parseServerMessage,
+  PROTOCOL_QUERY_PARAM,
+  PROTOCOL_VERSION,
+  RELOAD_REQUIRED_CLOSE_CODE,
   ROOM_MISSING_CLOSE_CODE,
   ROOM_PARTY,
   ROOM_REMOVED_CLOSE_CODE,
@@ -32,8 +35,16 @@ const HEARTBEAT = {
 };
 
 const FRESH_PARAM = "fresh";
+const PROTOCOL_RELOAD_KEY = "flip7:protocol-reload";
 
-export const createRoomConnection = (code: string) => {
+export interface RoomConnectionOptions {
+  onReload?: () => void;
+}
+
+export const createRoomConnection = (
+  code: string,
+  options: RoomConnectionOptions = {}
+) => {
   const profileStorage = browserStorage(() => localStorage);
   const tabStorage = browserStorage(() => sessionStorage);
 
@@ -81,6 +92,24 @@ export const createRoomConnection = (code: string) => {
 
   const client = createRoomClient({
     newId: () => crypto.randomUUID(),
+    reload: {
+      lastAttemptAt: () => {
+        const raw = tabStorage.getItem(PROTOCOL_RELOAD_KEY);
+        const parsed = raw === null ? Number.NaN : Number(raw);
+
+        return Number.isFinite(parsed) ? parsed : null;
+      },
+      markAttempt: (at) => {
+        tabStorage.setItem(PROTOCOL_RELOAD_KEY, String(at));
+      },
+      trigger: () => {
+        if (options.onReload) {
+          options.onReload();
+        } else {
+          window.location.reload();
+        }
+      },
+    },
     roomExists: async () => await roomExists(code),
     socket: {
       close: () => {
@@ -142,10 +171,12 @@ export const createRoomConnection = (code: string) => {
       minReconnectionDelay: RETRY_DELAY_MS,
       party: ROOM_PARTY,
       protocol: location.protocol === "https:" ? "wss" : "ws",
+      query: { [PROTOCOL_QUERY_PARAM]: String(PROTOCOL_VERSION) },
       room: code,
       shouldReconnectOnClose: ({ code: closeCode }) =>
         closeCode !== ROOM_REMOVED_CLOSE_CODE &&
-        closeCode !== ROOM_MISSING_CLOSE_CODE,
+        closeCode !== ROOM_MISSING_CLOSE_CODE &&
+        closeCode !== RELOAD_REQUIRED_CLOSE_CODE,
     });
 
     socket = ws;
@@ -221,6 +252,7 @@ export const createRoomConnection = (code: string) => {
     playerId: createMemo(() => state().playerId),
     room: createMemo(() => state().room),
     preview: createMemo(() => state().preview),
+    reload: client.reload,
     retry: client.retry,
     returnToRoom: client.returnToRoom,
     savedAvatar,
@@ -230,7 +262,11 @@ export const createRoomConnection = (code: string) => {
     staysInRoom: createMemo(() => {
       const { status } = state();
 
-      return status !== "missing" && status !== "removed";
+      return (
+        status !== "missing" &&
+        status !== "removed" &&
+        status !== "reloadRequired"
+      );
     }),
     typing: createMemo(() => state().typing),
     stopWatching: client.stopWatching,

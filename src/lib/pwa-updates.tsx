@@ -16,9 +16,12 @@ import type { ApplyUpdate, PwaUpdateBrowser } from "./service-worker-updates";
 type RoomHold = Accessor<boolean>;
 
 interface RoomHoldRegistry {
+  forceReload: () => void;
   register: (hold: RoomHold) => void;
   release: (hold: RoomHold) => void;
 }
+
+const FORCE_RELOAD_FALLBACK_MS = 3000;
 
 const RoomHolds = createContext<RoomHoldRegistry>();
 
@@ -35,6 +38,23 @@ export const holdUpdatesInRoom = (hold: RoomHold) => {
   });
 };
 
+/**
+ * Returns a callback that bypasses any Room update hold, checks for and applies
+ * a waiting service worker, and reloads once it activates (or after a short
+ * fallback timeout).
+ */
+export const useForceReload = () => {
+  const registry = useContext(RoomHolds);
+
+  return () => {
+    if (registry === undefined) {
+      browserUpdates.reload();
+    } else {
+      registry.forceReload();
+    }
+  };
+};
+
 interface WaitingUpdate {
   apply: ApplyUpdate;
 }
@@ -49,10 +69,78 @@ export const PwaUpdates = (
   const [roomHold, setRoomHold] = createSignal<RoomHold>();
   const [waiting, setWaiting] = createSignal<WaitingUpdate>();
   const [activated, setActivated] = createSignal(false);
+  const [forcingReload, setForcingReload] = createSignal(false);
   let requested: WaitingUpdate | undefined;
   let reloading = false;
+  let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const clearFallback = () => {
+    if (fallbackTimer !== undefined) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = undefined;
+    }
+  };
+
+  const triggerReload = (browser: PwaUpdateBrowser) => {
+    if (reloading) {
+      return;
+    }
+
+    clearFallback();
+    reloading = true;
+    browser.reload();
+  };
 
   const registry: RoomHoldRegistry = {
+    forceReload: () => {
+      if (reloading) {
+        return;
+      }
+
+      const browser = props.browser ?? browserUpdates;
+      setForcingReload(true);
+
+      if (activated()) {
+        triggerReload(browser);
+
+        return;
+      }
+
+      const pending = waiting();
+
+      if (pending) {
+        if (pending !== requested) {
+          requested = pending;
+          void pending.apply();
+        }
+
+        fallbackTimer ??= setTimeout(() => {
+          triggerReload(browser);
+        }, FORCE_RELOAD_FALLBACK_MS);
+
+        return;
+      }
+
+      if (!browser.checkForUpdate) {
+        triggerReload(browser);
+
+        return;
+      }
+
+      fallbackTimer ??= setTimeout(() => {
+        triggerReload(browser);
+      }, FORCE_RELOAD_FALLBACK_MS);
+
+      const check = browser.checkForUpdate;
+
+      void (async () => {
+        const hasRegistration = await check();
+
+        if (!hasRegistration && !waiting() && !activated()) {
+          triggerReload(browser);
+        }
+      })();
+    },
     register: (hold) => {
       setRoomHold(() => hold);
     },
@@ -63,7 +151,8 @@ export const PwaUpdates = (
 
   createEffect(
     () => {
-      const holdingRoom = Boolean(roomRoute()) && (roomHold()?.() ?? true);
+      const holdingRoom =
+        !forcingReload() && Boolean(roomRoute()) && (roomHold()?.() ?? true);
 
       return {
         activated: activated(),
@@ -78,8 +167,7 @@ export const PwaUpdates = (
       }
 
       if (update.activated) {
-        reloading = true;
-        update.browser.reload();
+        triggerReload(update.browser);
       } else if (update.waiting && update.waiting !== requested) {
         requested = update.waiting;
         void update.waiting.apply();
@@ -87,16 +175,21 @@ export const PwaUpdates = (
     }
   );
 
-  onSettled(() =>
-    (props.browser ?? browserUpdates).watch({
+  onSettled(() => {
+    const stop = (props.browser ?? browserUpdates).watch({
       activated: () => {
         setActivated(true);
       },
       waiting: (apply) => {
         setWaiting({ apply });
       },
-    })
-  );
+    });
+
+    return () => {
+      clearFallback();
+      stop?.();
+    };
+  });
 
   return <RoomHolds value={registry}>{props.children}</RoomHolds>;
 };

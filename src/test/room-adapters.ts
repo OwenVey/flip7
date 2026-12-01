@@ -35,7 +35,11 @@ const memoryStore = () => {
         alarm = null;
       });
     },
-    load: async () => await Promise.resolve(structuredClone(record)),
+    load: async () => {
+      const saved = await Promise.resolve(structuredClone(record));
+
+      return saved ? { kind: "loaded", room: saved } : { kind: "missing" };
+    },
     save: async (room, alarmAt) => {
       await write("save", () => {
         record = structuredClone(room);
@@ -96,7 +100,7 @@ export const closesOf = (socket: MemorySocket) =>
     isMessage(delivery) ? [] : [delivery.close]
   );
 
-const memoryConnections = () => {
+export const memoryConnections = () => {
   const sockets = new Map<string, MemorySocket>();
 
   const retirementFallbacks = new WeakSet<MemorySocket>();

@@ -5,8 +5,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ClientMessage } from "../src/game/client-message";
+import {
+  parseServerMessage,
+  PROTOCOL_QUERY_PARAM,
+  PROTOCOL_VERSION,
+  RELOAD_REQUIRED_CLOSE_CODE,
+} from "../src/game/protocol";
 import type { ServerMessage } from "../src/game/protocol";
-import { parseServerMessage } from "../src/game/protocol";
 import type { Admission, StoredRoom } from "../src/game/stored-room";
 import { GameRoom } from "./room";
 import type { RoomStorage } from "./room-store";
@@ -111,23 +116,29 @@ const harness = async () => {
       readonly kind = "auto-response";
     }
   );
-  let record: StoredRoom | undefined;
+  const records = new Map<string, unknown>();
   let alarm: number | null = null;
   let initialized: Promise<void> | undefined;
 
   const retired = new Map<string, true>();
 
   const storage = {
+    delete: async (key: string) => await Promise.resolve(records.delete(key)),
     deleteAll: async () => {
       await Promise.resolve();
-      record = undefined;
+      records.clear();
       retired.clear();
       alarm = null;
     },
-    get: async (_key: string) => structuredClone(await Promise.resolve(record)),
+    get: async (key: string) => {
+      const value = await Promise.resolve(records.get(key));
+
+      return value === undefined ? undefined : structuredClone(value);
+    },
     getAlarm: async () => await Promise.resolve(alarm),
-    put: async (_key: string, next: StoredRoom) => {
-      record = await Promise.resolve(structuredClone(next));
+    put: async (key: string, next: StoredRoom | number) => {
+      await Promise.resolve();
+      records.set(key, structuredClone(next));
     },
     kv: {
       delete: (key: string) => retired.delete(key),
@@ -163,10 +174,21 @@ const harness = async () => {
 
   let room = await wake();
 
-  const socket = async (id: string) => {
+  const socket = async (
+    id: string,
+    protocol: number | null = PROTOCOL_VERSION
+  ) => {
     const ws = new TestSocket(id);
     ctx.connections.set(id, ws);
-    await room.onConnect(asConnection(ws));
+
+    const query =
+      protocol === null ? "" : `?${PROTOCOL_QUERY_PARAM}=${protocol}`;
+
+    await room.onConnect(asConnection(ws), {
+      request: new Request(
+        `https://flip7.test/parties/game-room/ABCDE${query}`
+      ),
+    });
 
     return ws;
   };
@@ -335,5 +357,16 @@ describe(GameRoom, () => {
     expect(host.frames.at(-1)).toMatchObject({
       lists: { log: { entries: [{ text: "Still seated" }] } },
     });
+  });
+
+  it("closes connections with a missing or mismatched protocol query param using 4004", async () => {
+    const { room, socket } = await harness();
+    await room().create("ABCDE");
+
+    const missing = await socket("NoProtocol", null);
+    const mismatched = await socket("OldProtocol", PROTOCOL_VERSION + 1);
+
+    expect(missing.closes).toStrictEqual([RELOAD_REQUIRED_CLOSE_CODE]);
+    expect(mismatched.closes).toStrictEqual([RELOAD_REQUIRED_CLOSE_CODE]);
   });
 });

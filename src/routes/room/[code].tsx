@@ -27,7 +27,7 @@ import Table from "../../components/table";
 import { createSheetTable } from "../../components/table-common";
 import { normalizeCode } from "../../game/protocol";
 import { DEFAULT_SETTINGS } from "../../game/settings";
-import { holdUpdatesInRoom } from "../../lib/pwa-updates";
+import { holdUpdatesInRoom, useForceReload } from "../../lib/pwa-updates";
 import { createRoomChatLog } from "../../lib/room-chat-log";
 import { createRoomConnection } from "../../lib/room-connection";
 import { createRoomHaptics } from "../../lib/room-haptics";
@@ -40,7 +40,12 @@ import { paths } from "../../router";
 const Room = (props: { code: string }) => {
   const sounds = createRoomSounds();
 
-  const connection = createRoomConnection(untrack(() => props.code));
+  const forceReload = useForceReload();
+
+  const connection = createRoomConnection(
+    untrack(() => props.code),
+    { onReload: forceReload }
+  );
 
   holdUpdatesInRoom(connection.staysInRoom);
 
@@ -134,6 +139,10 @@ const Room = (props: { code: string }) => {
       return "You're offline. We'll reconnect when you're back online.";
     }
 
+    if (connection.status() === "updating") {
+      return "This Room is updating…";
+    }
+
     if (connection.status() === "reconnecting") {
       return "Connection lost. Reconnecting…";
     }
@@ -183,9 +192,20 @@ const Room = (props: { code: string }) => {
               code={props.code}
               online={connection.online()}
               onRetry={connection.retry}
+              updating={connection.status() === "updating"}
             />
           }
         >
+          <Match when={connection.status() === "reloadRequired"}>
+            <RoomNotice
+              title="Flip 7 updated"
+              code={props.code}
+              card="deck"
+              onReload={connection.reload}
+            >
+              Flip 7 updated. Reload to rejoin.
+            </RoomNotice>
+          </Match>
           <Match when={connection.status() === "missing"}>
             <RoomNotice title="No table here" code={props.code} card="empty">
               Check the code and try again.

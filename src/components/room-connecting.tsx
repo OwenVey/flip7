@@ -11,6 +11,7 @@ const RoomConnecting = (props: {
   code: string;
   online: boolean;
   onRetry: () => void;
+  updating?: boolean;
 }) => {
   const [slow, setSlow] = createSignal(false);
   const [exitsStayOffered, setExitsStayOffered] = createSignal(false);
@@ -41,6 +42,10 @@ const RoomConnecting = (props: {
   const status = () => {
     if (!props.online) {
       return "Waiting for a connection";
+    }
+
+    if (props.updating === true) {
+      return "This Room is updating";
     }
 
     return slow() ? "Taking longer than usual" : "Connecting";

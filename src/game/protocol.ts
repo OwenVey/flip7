@@ -53,9 +53,24 @@ export const TYPING_RELAY_MS = 2000;
 
 /** How long a typing start remains active without another one. */
 export const TYPING_SHOWN_MS = 5000;
+export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_QUERY_PARAM = "protocol";
+
 export const ROOM_REMOVED_CLOSE_CODE = 4001;
 export const ROOM_MISSING_CLOSE_CODE = 4002;
+export const ROOM_UPDATING_CLOSE_CODE = 4003;
+export const RELOAD_REQUIRED_CLOSE_CODE = 4004;
 export const ROOM_PARTY = "game-room";
+
+export const parseProtocolVersion = (raw: string | null) => {
+  if (raw === null || !/^[1-9]\d*$/u.test(raw)) {
+    return null;
+  }
+
+  const parsed = Number(raw);
+
+  return Number.isSafeInteger(parsed) ? parsed : null;
+};
 
 export const CODE_LENGTH = 5;
 export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";

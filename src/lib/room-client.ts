@@ -4,8 +4,10 @@ import type { ClientMessage, GameCommand } from "../game/client-message";
 import {
   NO_LISTS,
   receiveState,
+  RELOAD_REQUIRED_CLOSE_CODE,
   ROOM_MISSING_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
+  ROOM_UPDATING_CLOSE_CODE,
   TYPING_SEND_MS,
   TYPING_SHOWN_MS,
 } from "../game/protocol";
@@ -21,6 +23,8 @@ export type ConnectionStatus =
   | "connecting"
   | "open"
   | "reconnecting"
+  | "updating"
+  | "reloadRequired"
   | "missing"
   | "removed";
 
@@ -76,10 +80,18 @@ export interface BrowserState {
   visible: boolean;
 }
 
+export interface ReloadController {
+  lastAttemptAt: () => number | null;
+  markAttempt: (at: number) => void;
+  trigger: () => void;
+}
+
 export interface RoomClientDeps {
   socket: RoomSocket;
   roomExists: () => Promise<boolean>;
   newId: () => string;
+  now?: () => number;
+  reload?: ReloadController;
   /** Where the rejoin token for this room is kept. */
   token: { get: () => string | null; set: (token: string | null) => void };
   watchPreference: { get: () => boolean; set: (watching: boolean) => void };
@@ -93,6 +105,8 @@ interface PendingReply {
 interface PendingMove extends PendingReply {
   requestId: string;
 }
+
+export const RELOAD_GUARD_WINDOW_MS = 30_000;
 
 const REPLY_TIMEOUT_MS = 6000;
 const RESYNC_TIMEOUT_MS = 10_000;
@@ -674,6 +688,38 @@ export const createRoomClient = (deps: RoomClientDeps) => {
         return;
       }
 
+      if (code === RELOAD_REQUIRED_CLOSE_CODE) {
+        const now = deps.now?.() ?? Date.now();
+        const last = deps.reload?.lastAttemptAt() ?? null;
+
+        const canAutoReload =
+          deps.reload !== undefined &&
+          (last === null || now - last >= RELOAD_GUARD_WINDOW_MS);
+
+        stop("reloadRequired");
+
+        if (canAutoReload) {
+          deps.reload?.markAttempt(now);
+          deps.reload?.trigger();
+        } else {
+          notify("Flip 7 updated. Reload to rejoin.");
+        }
+
+        return;
+      }
+
+      if (code === ROOM_UPDATING_CLOSE_CODE) {
+        startSync();
+        update({ status: "updating" });
+        watchSync();
+
+        if (shouldRecheck(retryCount)) {
+          void recheckRoom();
+        }
+
+        return;
+      }
+
       startSync();
       update({ status: "reconnecting" });
       watchSync();
@@ -745,6 +791,12 @@ export const createRoomClient = (deps: RoomClientDeps) => {
       if (!stopped) {
         handle(message);
       }
+    },
+
+    reload: () => {
+      const now = deps.now?.() ?? Date.now();
+      deps.reload?.markAttempt(now);
+      deps.reload?.trigger();
     },
 
     returnToRoom: () => {

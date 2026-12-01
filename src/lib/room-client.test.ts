@@ -7,14 +7,16 @@ import { DEAL_HISTORY_LIMIT } from "../game/engine";
 import { isChat } from "../game/game-log";
 import type { LogEntry } from "../game/game-log";
 import {
+  RELOAD_REQUIRED_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
+  ROOM_UPDATING_CLOSE_CODE,
   TYPING_SEND_MS,
   TYPING_SHOWN_MS,
 } from "../game/protocol";
 import type { ServerMessage } from "../game/protocol";
 import type { StoredRoom } from "../game/stored-room";
 import { isMessage, memoryRoom } from "../test/room-adapters";
-import { createRoomClient } from "./room-client";
+import { createRoomClient, RELOAD_GUARD_WINDOW_MS } from "./room-client";
 import type { RoomClientDeps } from "./room-client";
 
 const chatText = (entry: LogEntry | undefined) =>
@@ -1554,5 +1556,69 @@ describe("the room client on its own", () => {
     client.closed(ROOM_REMOVED_CLOSE_CODE, 0);
     client.retry();
     expect(replacements()).toBe(1);
+  });
+
+  it("keeps its token and shows updating status on 4003", () => {
+    const { client, isClosed, token } = scripted();
+    client.opened();
+    client.closed(ROOM_UPDATING_CLOSE_CODE, 0);
+
+    expect(client.state.status).toBe("updating");
+    expect(token()).toBe("saved-token");
+    expect(isClosed()).toBeFalsy();
+  });
+
+  it("keeps its token on 4004, reloads once, and guards against reload loops", () => {
+    let now = START;
+    let lastAttemptAt: number | null = null;
+    let reloads = 0;
+
+    const reload = {
+      lastAttemptAt: () => lastAttemptAt,
+      markAttempt: (at: number) => {
+        lastAttemptAt = at;
+      },
+      trigger: () => {
+        reloads += 1;
+      },
+    };
+
+    const first = scripted({ now: () => now, reload });
+    first.client.opened();
+    first.client.closed(RELOAD_REQUIRED_CLOSE_CODE, 0);
+
+    expect({
+      closed: first.isClosed(),
+      lastAttemptAt,
+      reloads,
+      status: first.client.state.status,
+      token: first.token(),
+    }).toStrictEqual({
+      closed: true,
+      lastAttemptAt: START,
+      reloads: 1,
+      status: "reloadRequired",
+      token: "saved-token",
+    });
+
+    now += RELOAD_GUARD_WINDOW_MS - 1;
+    const second = scripted({ now: () => now, reload });
+    second.client.opened();
+    second.client.closed(RELOAD_REQUIRED_CLOSE_CODE, 0);
+
+    expect({
+      notice: second.client.state.notice?.message,
+      reloads,
+      status: second.client.state.status,
+      token: second.token(),
+    }).toStrictEqual({
+      notice: "Flip 7 updated. Reload to rejoin.",
+      reloads: 1,
+      status: "reloadRequired",
+      token: "saved-token",
+    });
+
+    second.client.reload();
+    expect(reloads).toBe(2);
   });
 });

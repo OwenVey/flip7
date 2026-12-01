@@ -8,6 +8,7 @@ export interface UpdateEvents {
 }
 
 export interface PwaUpdateBrowser {
+  checkForUpdate?: () => Promise<boolean>;
   watch: (events: UpdateEvents) => (() => void) | undefined;
   reload: () => void;
 }
@@ -82,6 +83,25 @@ export const watchServiceWorker = (
 };
 
 export const browserUpdates: PwaUpdateBrowser = {
+  checkForUpdate: async () => {
+    if (!import.meta.env.PROD || !("serviceWorker" in navigator)) {
+      return false;
+    }
+
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+
+      if (!registration) {
+        return false;
+      }
+
+      await registration.update();
+
+      return true;
+    } catch {
+      return false;
+    }
+  },
   reload: () => {
     window.location.reload();
   },

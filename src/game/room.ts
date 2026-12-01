@@ -1,7 +1,12 @@
 import { parseClientMessage } from "./client-message";
 import type { ClientMessage } from "./client-message";
 import { findPlayer } from "./engine";
-import { ROOM_MISSING_CLOSE_CODE } from "./protocol";
+import {
+  PROTOCOL_VERSION,
+  RELOAD_REQUIRED_CLOSE_CODE,
+  ROOM_MISSING_CLOSE_CODE,
+  ROOM_UPDATING_CLOSE_CODE,
+} from "./protocol";
 import type { PreviewMessage, ServerMessage } from "./protocol";
 import { JOIN_FIRST, planRoom } from "./room-plan";
 import type {
@@ -15,10 +20,16 @@ import { createRoomRequestLimits } from "./room-request-limits";
 import { isSeat, newStoredRoom } from "./stored-room";
 import type { Admission, StoredRoom } from "./stored-room";
 
+/** What `RoomStore.load` found in storage. */
+export type LoadRoomResult =
+  | { kind: "loaded"; room: StoredRoom }
+  | { kind: "missing" }
+  | { expireAt: number; format: number; kind: "unsupported" };
+
 /** Where the Room keeps its record and alarm between messages. */
 export interface RoomStore {
-  /** The saved Room, or null when there is none. */
-  load: () => Promise<StoredRoom | null>;
+  /** Loads the saved Room, reports missing, or preserves an unsupported format. */
+  load: () => Promise<LoadRoomResult>;
   /** Saves the Room and sets the alarm for `alarmAt`, together. */
   save: (room: StoredRoom, alarmAt: number) => Promise<void>;
   /** Deletes the Room and its alarm. */
@@ -100,6 +111,7 @@ type Plan = (room: ReturnType<typeof planRoom>) => RoomOutcome | RoomPassing;
  */
 export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   let stored: StoredRoom | null = null;
+  let unsupported: { expireAt: number; format: number } | null = null;
   const departures: Admission[] = [];
   const limits = createRoomRequestLimits();
 
@@ -140,9 +152,9 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     }
   };
 
-  const closeAll = () => {
+  const closeAll = (code = ROOM_MISSING_CLOSE_CODE, reason = "Room closed") => {
     for (const { id } of connections.open()) {
-      close(id, ROOM_MISSING_CLOSE_CODE, "Room closed");
+      close(id, code, reason);
     }
   };
 
@@ -373,6 +385,39 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
 
   return {
     alarm: async () => {
+      if (unsupported) {
+        if (deps.now() >= unsupported.expireAt) {
+          const { format } = unsupported;
+
+          await store.clear();
+          console.warn({
+            event: "stored_room_expired_unsupported",
+            format,
+          });
+          unsupported = null;
+          closeAll();
+        } else {
+          const reloaded = await store.load();
+
+          if (reloaded.kind === "loaded") {
+            stored = reloaded.room;
+            unsupported = null;
+          } else if (reloaded.kind === "unsupported") {
+            stored = null;
+            unsupported = {
+              expireAt: reloaded.expireAt,
+              format: reloaded.format,
+            };
+          } else {
+            stored = null;
+            unsupported = null;
+            closeAll();
+          }
+        }
+
+        return;
+      }
+
       await flush();
       await apply((room) => room.alarm());
       await flush();
@@ -383,9 +428,24 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       await flush();
     },
 
-    connect: (id: string) => {
+    connect: (
+      id: string,
+      protocolVersion: number | null = PROTOCOL_VERSION
+    ) => {
+      if (unsupported) {
+        close(id, ROOM_UPDATING_CLOSE_CODE, "Room updating");
+
+        return;
+      }
+
       if (!stored) {
         close(id, ROOM_MISSING_CLOSE_CODE, "Room closed");
+
+        return;
+      }
+
+      if (protocolVersion !== PROTOCOL_VERSION) {
+        close(id, RELOAD_REQUIRED_CLOSE_CODE, "Reload required");
 
         return;
       }
@@ -395,7 +455,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     },
 
     create: async (code: string) => {
-      if (stored) {
+      if (stored || unsupported) {
         return false;
       }
 
@@ -411,12 +471,21 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       await flush();
     },
 
-    exists: () => stored !== null,
+    exists: () => stored !== null || unsupported !== null,
 
     load: async () => {
-      stored = await store.load();
+      const loaded = await store.load();
 
-      if (!stored) {
+      if (loaded.kind === "loaded") {
+        stored = loaded.room;
+        unsupported = null;
+      } else if (loaded.kind === "unsupported") {
+        stored = null;
+        unsupported = { expireAt: loaded.expireAt, format: loaded.format };
+        closeAll(ROOM_UPDATING_CLOSE_CODE, "Room updating");
+      } else {
+        stored = null;
+        unsupported = null;
         closeAll();
       }
     },
@@ -424,6 +493,10 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     receive,
 
     start: async () => {
+      if (!stored) {
+        return;
+      }
+
       await apply((room) => room.reconcile());
       await flush();
     },
