@@ -1,3 +1,4 @@
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import solid from "@solidjs/vite-plugin";
 import { playwright } from "@vitest/browser-playwright";
 import { fileRoutes } from "filesystem-routing/vite";
@@ -18,8 +19,20 @@ const pwaRegister: Plugin = {
       : null,
 };
 
+const SSR_HANDLER = "virtual:solid-ssr-handler";
+
+const unusedSsrHandler: Plugin = {
+  name: "test-unused-ssr-handler",
+  resolveId: (id) => (id === SSR_HANDLER ? `\0${SSR_HANDLER}` : null),
+  load: (id) =>
+    id === `\0${SSR_HANDLER}`
+      ? 'export default { fetch() { throw new Error("Use Playwright to test SSR."); } };'
+      : null,
+};
+
 const domTests = ["src/**/*.test.tsx", "src/**/*.dom.test.ts"];
 const browserTests = "src/**/*.browser.test.{ts,tsx}";
+const workersTests = "worker/**/*.workers.test.ts";
 const artifacts = "test-artifacts/browser";
 
 export default defineConfig({
@@ -33,7 +46,14 @@ export default defineConfig({
           name: "node",
           environment: "node",
           include: ["*.test.ts", "{src,worker}/**/*.test.ts"],
-          exclude: [...domTests, browserTests],
+          exclude: [...domTests, browserTests, workersTests],
+        },
+      },
+      {
+        plugins: [cloudflareTest({ config: true }), unusedSsrHandler],
+        test: {
+          name: "workers",
+          include: [workersTests],
         },
       },
       {
