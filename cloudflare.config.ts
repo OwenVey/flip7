@@ -2,6 +2,8 @@ import { bindings, defineConfig, defineWorker, exports } from "cf/config";
 
 import * as entrypoint from "./worker" with { type: "cf-worker" };
 
+const roomCreateRateLimitPeriod = 60;
+
 const gameWorker = defineWorker({
   assets: {
     // WARNING: run_worker_first needs a non-negative rule; "/" already reaches the Worker.
@@ -31,9 +33,12 @@ export default defineConfig({
         namespace: "1001",
         simple: {
           limit: 20,
-          period: 60,
+          period: roomCreateRateLimitPeriod,
         },
       }),
+      ROOM_CREATE_RATE_LIMIT_PERIOD_SECONDS: bindings.json(
+        roomCreateRateLimitPeriod
+      ),
     },
   },
 });

@@ -13,12 +13,11 @@ import {
 import { provideRequestEvent } from "@solidjs/web/storage";
 import { describe, expect, it } from "vitest";
 
+import { createRoomWithLimiter, roomCreateRateLimitKey } from "./room-creation";
 import {
-  createRoomWithLimiter,
   ROOM_CREATE_FAILED_MESSAGE,
   ROOM_CREATE_RATE_LIMITED_MESSAGE,
-  roomCreateRateLimitKey,
-} from "./room-creation";
+} from "./room-creation-contract";
 
 const createTestRequest = (headers: Record<string, string>) =>
   new Request("https://flip7.example/_server/data/createRoom", {
@@ -72,6 +71,31 @@ describe(roomCreateRateLimitKey, () => {
     expect(roomCreateRateLimitKey(hex)).toBe("room-create:203.0.113.42");
   });
 
+  it.each(["::192.0.2.1", "::c000:201"])(
+    "keeps IPv4-compatible IPv6 in its IPv6 network (%s)",
+    (ip) => {
+      const request = createTestRequest({ "CF-Connecting-IP": ip });
+
+      expect(roomCreateRateLimitKey(request)).toBe("room-create:::/64");
+    }
+  );
+
+  it.each([
+    "[2001:db8::1]",
+    "[2001:db8::1]:443",
+    "203.0.113.42:443",
+    "fe80::1%eth0",
+    "203.0.113.42%eth0",
+    "203.000.113.42",
+    "0xcb00712a",
+    "203.0.113.42, 203.0.113.43",
+    "2001:db8::1::2",
+  ])("uses the fallback bucket for a non-bare IP header (%s)", (ip) => {
+    const request = createTestRequest({ "CF-Connecting-IP": ip });
+
+    expect(roomCreateRateLimitKey(request)).toBe("room-create:unknown");
+  });
+
   it("ignores untrusted forwarding headers and falls back cleanly", () => {
     const spoofedWithIp = createTestRequest({
       "CF-Connecting-IP": "198.51.100.7",
@@ -110,6 +134,7 @@ describe(createRoomWithLimiter, () => {
           return await Promise.resolve(true);
         },
         generateCode: () => "ABCDE",
+        retryAfterSeconds: 60,
         rateLimiter: {
           limit: async ({ key }) => {
             limitKeys.push(key);
@@ -139,6 +164,7 @@ describe(createRoomWithLimiter, () => {
           return await Promise.resolve(attempts.length === 3);
         },
         generateCode: () => codes[attempts.length] ?? "ZZZZZ",
+        retryAfterSeconds: 60,
         rateLimiter: {
           limit: async () => {
             limitCalls += 1;
@@ -168,6 +194,7 @@ describe(createRoomWithLimiter, () => {
             return await Promise.resolve(false);
           },
           generateCode: () => "ABCDE",
+          retryAfterSeconds: 60,
           rateLimiter: {
             limit: async () => {
               limitCalls += 1;
@@ -203,6 +230,7 @@ describe(createRoomWithLimiter, () => {
 
             return "ABCDE";
           },
+          retryAfterSeconds: 60,
           rateLimiter: {
             limit: async ({ key }) => {
               limitKeys.push(key);
@@ -251,6 +279,7 @@ describe(createRoomWithLimiter, () => {
             return await Promise.resolve(true);
           },
           generateCode: () => "ABCDE",
+          retryAfterSeconds: 60,
           rateLimiter: {
             limit: async ({ key }) => {
               seenKeys.push(key);

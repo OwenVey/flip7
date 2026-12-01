@@ -27,7 +27,8 @@ import { SHORTCUT_ACTIONS } from "../lib/home-shortcuts";
 import {
   ROOM_CREATE_FAILED_MESSAGE,
   ROOM_CREATE_RATE_LIMITED_MESSAGE,
-} from "../lib/room-creation";
+  ROOM_CREATE_RATE_LIMITED_STATUS,
+} from "../lib/room-creation-contract";
 import { createRoom, roomExists } from "../lib/room-functions";
 import { codeFromRoomLink } from "../lib/room-link";
 import { paths } from "../router";
@@ -85,7 +86,9 @@ export default function Home() {
       navigate(paths.room(roomCode));
     } catch (error) {
       setCreateError(
-        error instanceof Error && "status" in error && error.status === 429
+        error instanceof Error &&
+          "status" in error &&
+          error.status === ROOM_CREATE_RATE_LIMITED_STATUS
           ? ROOM_CREATE_RATE_LIMITED_MESSAGE
           : ROOM_CREATE_FAILED_MESSAGE
       );

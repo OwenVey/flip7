@@ -17,7 +17,7 @@ import { rememberRoom, tokenKey } from "../lib/recent-rooms";
 import {
   ROOM_CREATE_FAILED_MESSAGE,
   ROOM_CREATE_RATE_LIMITED_MESSAGE,
-} from "../lib/room-creation";
+} from "../lib/room-creation-contract";
 
 const rpcResponse = (value: boolean | string) =>
   Response.json(value, { headers: { "X-Server-Function-Format": "8" } });
@@ -210,9 +210,11 @@ describe(Home, () => {
 
     create.click();
 
-    const alert = await screen.findByText(ROOM_CREATE_RATE_LIMITED_MESSAGE);
-
-    expect(alert).toHaveAttribute("role", "alert");
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        ROOM_CREATE_RATE_LIMITED_MESSAGE
+      );
+    });
     expect(history.get()).toBe("/");
     expect(create).toBeEnabled();
     expect(create).toHaveAccessibleName("Create room");
@@ -232,9 +234,11 @@ describe(Home, () => {
 
     create.click();
 
-    const alert = await screen.findByText(ROOM_CREATE_FAILED_MESSAGE);
-
-    expect(alert).toHaveAttribute("role", "alert");
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        ROOM_CREATE_FAILED_MESSAGE
+      );
+    });
     expect(history.get()).toBe("/");
     expect(create).toBeEnabled();
   });

@@ -1,25 +1,20 @@
+import { isIP } from "node:net";
+
 import { respond } from "@solidjs/web";
+import ipaddr from "ipaddr.js";
 
 import { CODE_ALPHABET, CODE_LENGTH } from "../game/protocol";
+import {
+  ROOM_CREATE_FAILED_MESSAGE,
+  ROOM_CREATE_RATE_LIMITED_MESSAGE,
+  ROOM_CREATE_RATE_LIMITED_STATUS,
+} from "./room-creation-contract";
 
 const MAX_CREATE_ATTEMPTS = 5;
 
 const UNBIASED_BYTE_LIMIT = 256 - (256 % CODE_ALPHABET.length);
 
-const IPV4_PATTERN = /^\d{1,3}(?:\.\d{1,3}){3}$/u;
-const IPV6_HEX_GROUP_PATTERN = /^[0-9a-f]{1,4}$/u;
-const IPV6_GROUP_COUNT = 8;
-const IPV6_PREFIX_GROUPS = 4;
-const IPV6_MAPPED_IPV4_PREFIX = 0xff_ff;
-const OCTET_BASE = 256;
-const MAX_IPV4_OCTET = 255;
-
-export const ROOM_CREATE_RATE_LIMIT_PERIOD_SECONDS = 60;
-
-export const ROOM_CREATE_RATE_LIMITED_MESSAGE =
-  "Too many rooms created recently. Wait a moment and try again.";
-
-export const ROOM_CREATE_FAILED_MESSAGE = "Couldn't create a room. Try again.";
+const IPV6_PREFIX_LENGTH = 64;
 
 export interface RoomCreationRateLimiter {
   limit: (options: { key: string }) => Promise<{ success: boolean }>;
@@ -29,6 +24,7 @@ export interface RoomCreationDeps {
   createRoom: (code: string) => Promise<boolean>;
   generateCode?: () => string;
   rateLimiter: RoomCreationRateLimiter;
+  retryAfterSeconds: number;
 }
 
 const randomCode = () => {
@@ -45,199 +41,40 @@ const randomCode = () => {
   return code;
 };
 
-const unwrapIp = (raw: string) => {
-  let value = raw.trim().toLowerCase();
-
-  if (value.startsWith("[")) {
-    const closing = value.indexOf("]");
-
-    if (closing === -1) {
-      return "";
-    }
-
-    const suffix = value.slice(closing + 1);
-
-    if (suffix !== "" && !suffix.startsWith(":")) {
-      return "";
-    }
-
-    value = value.slice(1, closing);
-  }
-
-  const zoneIndex = value.indexOf("%");
-
-  return zoneIndex === -1 ? value : value.slice(0, zoneIndex);
-};
-
-const parseIpv4Octets = (value: string) => {
-  if (!IPV4_PATTERN.test(value)) {
-    return null;
-  }
-
-  const octets: number[] = [];
-
-  for (const part of value.split(".")) {
-    if (part.length > 1 && part.startsWith("0")) {
-      return null;
-    }
-
-    const octet = Number(part);
-
-    if (!Number.isInteger(octet) || octet < 0 || octet > MAX_IPV4_OCTET) {
-      return null;
-    }
-
-    octets.push(octet);
-  }
-
-  return octets.length === 4 ? octets : null;
-};
-
-const ipv4OctetsToGroups = (part: string) => {
-  const octets = parseIpv4Octets(part);
-
-  if (!octets) {
-    return null;
-  }
-
-  const [a = 0, b = 0, c = 0, d = 0] = octets;
-
-  return [a * OCTET_BASE + b, c * OCTET_BASE + d] as const;
-};
-
-const parseIpv6Half = (segment: string, allowIpv4: boolean) => {
-  if (segment === "") {
-    return [];
-  }
-
-  const parts = segment.split(":");
-  const groups: number[] = [];
-
-  for (const [index, part] of parts.entries()) {
-    if (part === "") {
-      return null;
-    }
-
-    if (part.includes(".")) {
-      if (!allowIpv4 || index !== parts.length - 1) {
-        return null;
-      }
-
-      const mapped = ipv4OctetsToGroups(part);
-
-      if (!mapped) {
-        return null;
-      }
-
-      groups.push(mapped[0], mapped[1]);
-      continue;
-    }
-
-    if (!IPV6_HEX_GROUP_PATTERN.test(part)) {
-      return null;
-    }
-
-    groups.push(Number.parseInt(part, 16));
-  }
-
-  return groups;
-};
-
-const parseIpv6Groups = (value: string) => {
-  if (!value.includes(":")) {
-    return null;
-  }
-
-  const halves = value.split("::");
-
-  if (halves.length > 2) {
-    return null;
-  }
-
-  const left = parseIpv6Half(halves[0] ?? "", halves.length === 1);
-
-  if (!left) {
-    return null;
-  }
-
-  const right = halves.length === 2 ? parseIpv6Half(halves[1] ?? "", true) : [];
-
-  if (!right) {
-    return null;
-  }
-
-  const missing = IPV6_GROUP_COUNT - (left.length + right.length);
-
-  if (halves.length === 1 ? missing !== 0 : missing < 1) {
-    return null;
-  }
-
-  return [...left, ...Array.from({ length: missing }, () => 0), ...right];
-};
-
-const ipv4FromMappedIpv6 = (groups: number[]) => {
-  const [g6, g7] = groups.slice(6);
-
-  const isMapped =
-    groups.slice(0, 5).every((group) => group === 0) &&
-    groups[5] === IPV6_MAPPED_IPV4_PREFIX;
-
-  if (!isMapped || g6 === undefined || g7 === undefined) {
-    return null;
-  }
-
-  return [
-    Math.floor(g6 / OCTET_BASE),
-    g6 % OCTET_BASE,
-    Math.floor(g7 / OCTET_BASE),
-    g7 % OCTET_BASE,
-  ].join(".");
-};
-
-const formatIpv6Prefix64 = (groups: number[]) => {
-  let end = IPV6_PREFIX_GROUPS;
-
-  while (end > 0 && groups[end - 1] === 0) {
-    end -= 1;
-  }
-
-  const prefix = groups
-    .slice(0, end)
-    .map((group) => group.toString(16))
-    .join(":");
-
-  return `${prefix}::/64`;
-};
-
-const normalizeClientIp = (raw: string) => {
-  const ip = unwrapIp(raw);
-
-  if (!ip) {
-    return null;
-  }
-
-  const ipv4 = parseIpv4Octets(ip);
-
-  if (ipv4) {
-    return ipv4.join(".");
-  }
-
-  const ipv6 = parseIpv6Groups(ip);
-
-  if (!ipv6) {
-    return null;
-  }
-
-  return ipv4FromMappedIpv6(ipv6) ?? formatIpv6Prefix64(ipv6);
-};
-
 export const roomCreateRateLimitKey = (request: Request | undefined) => {
-  const connectingIp = request?.headers.get("cf-connecting-ip") ?? "";
+  const ip = request?.headers.get("cf-connecting-ip") ?? "";
 
-  const normalized =
-    connectingIp === "" ? null : normalizeClientIp(connectingIp);
+  if (ip.includes("%")) {
+    return "room-create:unknown";
+  }
 
-  return `room-create:${normalized ?? "unknown"}`;
+  const family = isIP(ip);
+
+  if (family === 0) {
+    return "room-create:unknown";
+  }
+
+  if (family === 4) {
+    return `room-create:${ip}`;
+  }
+
+  const hexLiteral = URL.parse(`http://[${ip}]`)?.hostname.slice(1, -1);
+
+  if (hexLiteral === undefined) {
+    return "room-create:unknown";
+  }
+
+  const address = ipaddr.process(hexLiteral);
+
+  if (address.kind() === "ipv4") {
+    return `room-create:${address.toString()}`;
+  }
+
+  const network = ipaddr.IPv6.networkAddressFromCIDR(
+    `${address.toString()}/${IPV6_PREFIX_LENGTH}`
+  );
+
+  return `room-create:${network.toString()}/${IPV6_PREFIX_LENGTH}`;
 };
 
 export const createRoomWithLimiter = async (
@@ -250,9 +87,9 @@ export const createRoomWithLimiter = async (
   if (!success) {
     throw respond(new Error(ROOM_CREATE_RATE_LIMITED_MESSAGE), {
       headers: {
-        "Retry-After": String(ROOM_CREATE_RATE_LIMIT_PERIOD_SECONDS),
+        "Retry-After": String(deps.retryAfterSeconds),
       },
-      status: 429,
+      status: ROOM_CREATE_RATE_LIMITED_STATUS,
     });
   }
 
