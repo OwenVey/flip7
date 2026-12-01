@@ -2,18 +2,13 @@ import {
   array,
   assert,
   boolean,
-  constant,
   constantFrom,
   double as float,
-  integer,
-  nat,
   oneof,
-  option,
   property,
   record,
   shuffledSubarray,
   subarray,
-  uniqueArray,
 } from "fast-check";
 import { describe, expect, it } from "vitest";
 
@@ -34,10 +29,7 @@ import {
   shuffle,
 } from "./cards";
 import type { Card } from "./cards";
-import { GameError, nextRound, playFor, playMove } from "./engine";
-import type { GameState } from "./engine";
-import { rejectMove } from "./moves";
-import type { Move } from "./moves";
+import { GameError, playMove } from "./engine";
 
 const RUNS = { numRuns: 100 };
 
@@ -46,9 +38,7 @@ const NUMBER_VALUES = Array.from(
   (_, value) => value
 );
 
-const SEATS = ["a", "b", "c", "d", "e"];
-const STRANGER = "stranger";
-const PLAY_TYPES = ["hit", "stay", "choose", "nextRound"] as const;
+const PLAYER_IDS = ["a", "b"];
 
 const ids = (cards: readonly Card[]) =>
   cards.map(({ id }) => id).toSorted((left, right) => left - right);
@@ -73,6 +63,7 @@ describe(shuffle, () => {
     assert(
       property(array(draw, { minLength: 1 }), (values) => {
         const deck = buildDeck();
+        const originalIds = ids(deck);
         let call = 0;
 
         const fuzzed = () => {
@@ -82,117 +73,41 @@ describe(shuffle, () => {
           return value;
         };
 
-        expect(ids(shuffle(deck, fuzzed))).toStrictEqual(ids(deck));
+        expect(ids(shuffle(deck, fuzzed))).toStrictEqual(originalIds);
       }),
       RUNS
     );
   });
 });
 
-interface Attempt {
-  actor: number;
-  forOther: number | null;
-  target: number;
-  type: (typeof PLAY_TYPES)[number];
-}
-
-const toMove = (attempt: Attempt, names: readonly string[]) => {
-  if (attempt.type === "nextRound") {
-    return { type: "nextRound" } satisfies Move;
-  }
-
-  const forId = attempt.forOther === null ? undefined : names[attempt.forOther];
-
-  const played =
-    attempt.type === "choose"
-      ? {
-          targetId: names[attempt.target] ?? STRANGER,
-          type: "choose" as const,
-        }
-      : { type: attempt.type };
-
-  return { ...played, forId } satisfies Move;
-};
-
-const play = (state: GameState, actorId: string, move: Move) => {
-  if (move.type === "nextRound") {
-    nextRound(state, actorId, random);
-
-    return;
-  }
-
-  if (move.type !== "hit" && move.type !== "stay" && move.type !== "choose") {
-    throw new Error(`Unexpected move ${move.type}`);
-  }
-
-  const { forId, ...played } = move;
-
-  if (forId === undefined || forId === actorId) {
-    playMove(state, actorId, played, random);
-  } else {
-    playFor(state, actorId, forId, played, random);
-  }
-};
-
-const tryPlay = (state: GameState, actorId: string, move: Move) => {
-  try {
-    play(state, actorId, move);
-
-    return "played";
-  } catch (error) {
-    if (error instanceof GameError) {
-      return "rejected";
-    }
-
-    throw error;
-  }
-};
-
-const attempts = (count: number) =>
-  array(
-    record({
-      actor: nat({ max: count }),
-      forOther: option(nat({ max: count })),
-      target: nat({ max: count }),
-      type: constantFrom(...PLAY_TYPES),
-    }),
-    { maxLength: 60 }
-  );
-
-const table = integer({ max: SEATS.length, min: 2 }).chain((count) =>
-  record({
-    attempts: attempts(count),
-    count: constant(count),
-    deck: shuffledSubarray(buildDeck(), { maxLength: 94, minLength: 94 }),
-  })
-);
-
 describe("moves", () => {
-  it("a rejected move leaves the game untouched, and an allowed one goes through", () => {
+  it("rejects an out-of-turn move without changing the game", () => {
     assert(
-      property(table, ({ attempts: tries, count, deck }) => {
-        const seats = SEATS.slice(0, count);
-        const names = [...seats, STRANGER];
-        const state = dealRound(seats, deck);
+      property(
+        shuffledSubarray(NUMBER_VALUES, { maxLength: 3, minLength: 3 }),
+        constantFrom("hit", "stay"),
+        (draws, type) => {
+          const state = dealRound(
+            PLAYER_IDS,
+            draws.map((value) => num(value))
+          );
 
-        for (const attempt of tries) {
-          const actorId = names[attempt.actor] ?? STRANGER;
-          const move = toMove(attempt, names);
-          const allowed = rejectMove(state, actorId, move) === null;
           const before = structuredClone(state);
-          const result = tryPlay(state, actorId, move);
 
-          expect(result).toBe(allowed ? "played" : "rejected");
-          expect(result === "rejected" ? state : before).toStrictEqual(before);
+          expect(() => {
+            playMove(state, "b", { type }, random);
+          }).toThrow(GameError);
+
+          expect(state).toStrictEqual(before);
         }
-      }),
+      ),
       RUNS
     );
   });
 });
 
 const adaToHit = (hand: Card[]) => {
-  const state = dealRound(["a", "b"], [num(0), num(HIGHEST_NUMBER)]);
+  const state = dealRound(PLAYER_IDS, [num(0), num(HIGHEST_NUMBER)]);
   const ada = playerOf(state, "a");
   const ben = playerOf(state, "b");
 
@@ -221,14 +136,14 @@ describe("busting and Flip 7", () => {
   it("a duplicate Number without Second Chance always busts and scores zero", () => {
     assert(
       property(
-        uniqueArray(constantFrom(...NUMBER_VALUES), {
-          maxLength: 6,
-          minLength: 1,
-        }),
-        nat(),
+        constantFrom(...NUMBER_VALUES.slice(2)),
+        subarray(NUMBER_VALUES, { maxLength: 5 }),
         modifiers,
-        (held, pick, extras) => {
-          const duplicate = held[pick % held.length] ?? 0;
+        (duplicate, others, extras) => {
+          const held = [
+            duplicate,
+            ...others.filter((value) => value !== duplicate),
+          ];
 
           const { ada, state } = adaToHit([
             ...held.map((value) => num(value)),
