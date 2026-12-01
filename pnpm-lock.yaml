@@ -210,11 +210,11 @@ importers:
         specifier: ^2.0.4
         version: 2.0.4(solid-js@2.0.4)
       '@ui-sdk/core':
-        specifier: 0.1.0-beta.20
-        version: 0.1.0-beta.20
+        specifier: 0.1.0-beta.23
+        version: 0.1.0-beta.23
       '@ui-sdk/solid':
-        specifier: 0.1.0-beta.20
-        version: 0.1.0-beta.20(@solidjs/web@2.0.4(solid-js@2.0.4))(@ui-sdk/core@0.1.0-beta.20)(solid-js@2.0.4)
+        specifier: 0.1.0-beta.23
+        version: 0.1.0-beta.23(@solidjs/web@2.0.4(solid-js@2.0.4))(@ui-sdk/core@0.1.0-beta.23)(solid-js@2.0.4)
       ipaddr.js:
         specifier: ^2.5.0
         version: 2.5.0
@@ -2646,14 +2646,14 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@ui-sdk/core@0.1.0-beta.20':
-    resolution: {integrity: sha512-LuC5Ks+chWV5vEpjZFPWsYVnngIkZQFUC3HHGNVdRQyLVKfSZv/Hd7zotzRa0pnoN2BWcNk33ipe2G7dZYzZxg==}
+  '@ui-sdk/core@0.1.0-beta.23':
+    resolution: {integrity: sha512-lf+hlu/5gijnjXsPL/VtTPTSzzoL18lSt4WJ9jfUg7xdU3QN4WH/AjXs/z6Vdp6+Ctg2gqpliAqidlJkYg8omg==}
 
-  '@ui-sdk/solid@0.1.0-beta.20':
-    resolution: {integrity: sha512-HkABmRYA4VG9xx+8c4kE7mH+jyMXe7jFs8VwQAkQZ4AcwhXT1rIrJ6rNwwpcG5+oZGXLjpN4PnabTBF9o4vd7A==}
+  '@ui-sdk/solid@0.1.0-beta.23':
+    resolution: {integrity: sha512-dWeyVvV8Nft/W0GlIDvaLr60nH2+Dk+qBG7E0X9qWfYJWu1UYH+ZAgx5TbZFCTLDUjY8VQxlSne1OfyITWc9tg==}
     peerDependencies:
       '@solidjs/web': ^2.0.0
-      '@ui-sdk/core': ^0.1.0-beta.20
+      '@ui-sdk/core': ^0.1.0-beta.23
       solid-js: ^2.0.0
 
   '@vite-pwa/assets-generator@2.0.0':
@@ -6694,12 +6694,12 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
-  '@ui-sdk/core@0.1.0-beta.20': {}
+  '@ui-sdk/core@0.1.0-beta.23': {}
 
-  '@ui-sdk/solid@0.1.0-beta.20(@solidjs/web@2.0.4(solid-js@2.0.4))(@ui-sdk/core@0.1.0-beta.20)(solid-js@2.0.4)':
+  '@ui-sdk/solid@0.1.0-beta.23(@solidjs/web@2.0.4(solid-js@2.0.4))(@ui-sdk/core@0.1.0-beta.23)(solid-js@2.0.4)':
     dependencies:
       '@solidjs/web': 2.0.4(solid-js@2.0.4)
-      '@ui-sdk/core': 0.1.0-beta.20
+      '@ui-sdk/core': 0.1.0-beta.23
       solid-js: 2.0.4
 
   '@vite-pwa/assets-generator@2.0.0(@types/node@26.6.11)':
