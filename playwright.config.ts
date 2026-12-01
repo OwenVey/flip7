@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 4173;
 const BASE_URL = `http://localhost:${PORT}`;
-const IS_CI = process.env.CI !== undefined;
+const IS_CI = Boolean(process.env.CI) && process.env.CI !== "false";
 
 export default defineConfig({
   forbidOnly: IS_CI,

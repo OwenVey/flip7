@@ -1,14 +1,20 @@
-import { expect, test } from "@playwright/test";
-import type { Browser, Locator, Page } from "@playwright/test";
+import { expect, test as base } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 
 interface Player {
   name: string;
   page: Page;
 }
 
-const MAX_MOVES = 12;
+interface TwoPlayerGame {
+  guest: Player;
+  host: Player;
+  roomUrl: string;
+}
 
-const NEXT_ROUND = "next round";
+type NextStep = { kind: "next-round" } | { kind: "move"; mover: Player };
+
+const MAX_MOVES = 12;
 
 const clientAddress = () => {
   const [high = 0, low = 0] = crypto.getRandomValues(new Uint8Array(2));
@@ -16,11 +22,13 @@ const clientAddress = () => {
   return `198.18.${high}.${low}`;
 };
 
-const openBrowser = async (browser: Browser) => {
+const openBrowser = async (browser: Browser, contexts: BrowserContext[]) => {
   // WARNING: Room creation is rate limited per cf-connecting-ip, so each player gets its own address or repeated runs hit the limit.
   const context = await browser.newContext({
     extraHTTPHeaders: { "cf-connecting-ip": clientAddress() },
   });
+
+  contexts.push(context);
 
   return await context.newPage();
 };
@@ -41,9 +49,20 @@ const takeSeat = async (page: Page, name: string) => {
   await expect(playerList(page)).toContainText(name);
 };
 
-const startTwoPlayerGame = async (browser: Browser) => {
-  const host: Player = { name: "Ada", page: await openBrowser(browser) };
-  const guest: Player = { name: "Bo", page: await openBrowser(browser) };
+const startTwoPlayerGame = async (
+  browser: Browser,
+  contexts: BrowserContext[]
+) => {
+  const host: Player = {
+    name: "Ada",
+    page: await openBrowser(browser, contexts),
+  };
+
+  const guest: Player = {
+    name: "Bo",
+    page: await openBrowser(browser, contexts),
+  };
+
   const roomUrl = await createRoom(host.page);
 
   await takeSeat(host.page, host.name);
@@ -55,6 +74,22 @@ const startTwoPlayerGame = async (browser: Browser) => {
   return { guest, host, roomUrl };
 };
 
+const test = base.extend<{ game: TwoPlayerGame }>({
+  game: async ({ browser }, use) => {
+    const contexts: BrowserContext[] = [];
+
+    try {
+      await use(await startTwoPlayerGame(browser, contexts));
+    } finally {
+      await Promise.all(
+        contexts.map(async (context) => {
+          await context.close();
+        })
+      );
+    }
+  },
+});
+
 const yourMove = (page: Page) =>
   page.getByRole("region", { name: "Your move" });
 
@@ -64,24 +99,32 @@ const startNextRound = (page: Page) =>
   page.getByRole("button", { name: "Start next round" });
 
 const waitForNextStep = async (host: Player, players: Player[]) => {
-  let step = "";
+  let step: NextStep | undefined;
 
   await expect
     .poll(async () => {
       for (const player of players) {
         // oxlint-disable-next-line no-await-in-loop -- check each page in turn until one is waited on
         if (await yourMove(player.page).isVisible()) {
-          step = player.name;
+          step = { kind: "move", mover: player };
 
-          return step;
+          return true;
         }
       }
 
-      step = (await startNextRound(host.page).isVisible()) ? NEXT_ROUND : "";
+      if (await startNextRound(host.page).isVisible()) {
+        step = { kind: "next-round" };
 
-      return step;
+        return true;
+      }
+
+      return false;
     })
-    .not.toBe("");
+    .toBe(true);
+
+  if (!step) {
+    throw new Error("Expected a Move or next-round prompt.");
+  }
 
   return step;
 };
@@ -93,14 +136,39 @@ const expectEveryLog = async (players: Player[], entry: RegExp) => {
   }
 };
 
+interface Choice {
+  card?: "Freeze" | "Flip Three";
+  prefix: string;
+  effect: (receiver: string, self: boolean) => string;
+}
+
+const CHOICES: Choice[] = [
+  {
+    card: "Freeze",
+    effect: (receiver, self) =>
+      self ? `${receiver}\\s*froze themselves` : `${receiver}\\s*was frozen`,
+    prefix: "Freeze",
+  },
+  {
+    card: "Flip Three",
+    effect: (receiver) => `${receiver}\\s*must flip three`,
+    prefix: "Play Flip Three on",
+  },
+  {
+    effect: (receiver) => `${receiver}\\s*got Second Chance`,
+    prefix: "Give Second Chance to",
+  },
+];
+
+const CHOICE_BUTTON_PATTERN = new RegExp(
+  `^(?:${CHOICES.map((choice) => choice.prefix).join("|")}) `,
+  "u"
+);
+
 const moveControls = (page: Page) =>
   yourMove(page)
     .getByRole("button", { name: /^(?:Hit|Stay)/u })
-    .or(
-      page.getByRole("button", {
-        name: /^(?:Freeze|Play Flip Three on|Give Second Chance to) /u,
-      })
-    );
+    .or(page.getByRole("button", { name: CHOICE_BUTTON_PATTERN }));
 
 const DECK_COUNT = /(?<count>\d+)\s*cards? left in the deck/u;
 
@@ -127,32 +195,32 @@ const hitAndWait = async (hit: Locator, players: Player[]) => {
   }
 };
 
-interface Choice {
-  label: (target: string) => string;
-  entry: (receiver: string, self: boolean) => string;
-}
-
-const CHOICES: Choice[] = [
-  {
-    entry: (receiver, self) =>
-      self ? `${receiver}\\s*froze themselves` : `${receiver}\\s*was frozen`,
-    label: (target) => `Freeze ${target}`,
-  },
-  {
-    entry: (receiver) => `${receiver}\\s*must flip three`,
-    label: (target) => `Play Flip Three on ${target}`,
-  },
-  {
-    entry: (receiver) => `${receiver}\\s*got Second Chance`,
-    label: (target) => `Give Second Chance to ${target}`,
-  },
-];
-
-const chooseTarget = async (
-  mover: Player,
-  other: Player,
-  players: Player[]
+const chooseAndWait = async (
+  button: Locator,
+  players: Player[],
+  entry: RegExp
 ) => {
+  const matchingEntries = players.map((player) =>
+    gameLog(player.page).getByRole("listitem").filter({ hasText: entry })
+  );
+
+  const before = await Promise.all(
+    matchingEntries.map(async (row) => await row.count())
+  );
+
+  await button.click();
+
+  for (const [index, row] of matchingEntries.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- both players must see a new log entry
+    await expect
+      .poll(async () => await row.count())
+      .toBeGreaterThan(before[index] ?? 0);
+  }
+};
+
+const chooseTarget = async (mover: Player, other: Player) => {
+  const players = [mover, other];
+
   const targets = [
     { receiver: other.name, self: false, target: other.name },
     { receiver: mover.name, self: true, target: "yourself" },
@@ -162,18 +230,20 @@ const chooseTarget = async (
     for (const choice of CHOICES) {
       const button = mover.page.getByRole("button", {
         exact: true,
-        name: choice.label(target),
+        name: `${choice.prefix} ${target}`,
       });
 
       // oxlint-disable-next-line no-await-in-loop -- try each offered choice in order
       if (await button.isVisible()) {
+        const effect = choice.effect(receiver, self);
+        const recipient = self ? "themselves" : receiver;
+
+        const entry = choice.card
+          ? `(?:${effect}|${mover.name}\\s*assigned ${choice.card}\\s*to\\s*${recipient})`
+          : effect;
+
         // oxlint-disable-next-line no-await-in-loop -- try each offered choice in order
-        await button.click();
-        // oxlint-disable-next-line no-await-in-loop -- try each offered choice in order
-        await expectEveryLog(
-          players,
-          new RegExp(choice.entry(receiver, self), "u")
-        );
+        await chooseAndWait(button, players, new RegExp(entry, "u"));
 
         return;
       }
@@ -183,21 +253,21 @@ const chooseTarget = async (
   throw new Error(`${mover.name} was waited on with no Move offered.`);
 };
 
-test("a Move made by one player reaches both players", async ({ browser }) => {
-  const { guest, host } = await startTwoPlayerGame(browser);
+test("a Move made by one player reaches both players", async ({ game }) => {
+  const { guest, host } = game;
   const players = [host, guest];
 
   for (let move = 0; move < MAX_MOVES; move += 1) {
     // oxlint-disable-next-line no-await-in-loop -- moves happen one after another
     const step = await waitForNextStep(host, players);
 
-    if (step === NEXT_ROUND) {
+    if (step.kind === "next-round") {
       // oxlint-disable-next-line no-await-in-loop -- moves happen one after another
       await startNextRound(host.page).click();
       continue;
     }
 
-    const mover = step === host.name ? host : guest;
+    const { mover } = step;
     const other = mover === host ? guest : host;
     const stay = yourMove(mover.page).getByRole("button", { name: /^Stay/u });
 
@@ -222,16 +292,14 @@ test("a Move made by one player reaches both players", async ({ browser }) => {
     // oxlint-disable-next-line no-await-in-loop -- moves happen one after another
     await ((await hit.isVisible())
       ? hitAndWait(hit, players)
-      : chooseTarget(mover, other, players));
+      : chooseTarget(mover, other));
   }
 
   throw new Error(`No player could Stay within ${MAX_MOVES} moves.`);
 });
 
-test("a player who reopens the room rejoins their seat by token", async ({
-  browser,
-}) => {
-  const { guest, roomUrl } = await startTwoPlayerGame(browser);
+test("a player who reopens the Room rejoins by token", async ({ game }) => {
+  const { guest, roomUrl } = game;
 
   const ownRow = (page: Page) =>
     page.getByRole("rowheader", { name: `${guest.name} (You)` });
