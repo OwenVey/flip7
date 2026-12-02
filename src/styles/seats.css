@@ -199,6 +199,17 @@
     gap: 0.5rem 0.75rem;
     padding: 0.625rem 0.75rem;
 
+    /* In the narrowest bar (a phone 25rem wide or less) the held pile drops its label and stacks its cards. */
+    @container action-bar (width <= 23.75rem) {
+      & .held-pile-label {
+        display: none;
+      }
+
+      & .held-pile-cards > .card + .card {
+        margin-inline-start: calc(var(--card-width) * -0.55);
+      }
+    }
+
     & > :is(.deck, .action-bar-trophy) {
       grid-column: 1;
       grid-row: 1;
