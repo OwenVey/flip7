@@ -116,6 +116,7 @@ const LeaderboardRound = (props: {
     return scored() &&
       state() === "banked" &&
       score !== null &&
+      score.total > 0 &&
       props.points === score.total &&
       finished()
       ? score
@@ -130,44 +131,45 @@ const LeaderboardRound = (props: {
       aria-label={breakdown() === null ? label() : undefined}
       style={{ "--row-index": props.index }}
     >
-      <Show
-        when={breakdown()}
-        fallback={
-          <span>
-            <Show when={state() === "banked" && !scored()}>
-              <LockKeyhole size={12} aria-hidden="true" />
-            </Show>
-            <Show when={state() === "busted"}>
-              <CircleX size={12} aria-hidden="true" />
-            </Show>
-            {state() === "busted" || state() === "out"
-              ? shownPoints()
-              : `+${shownPoints()}`}
-          </span>
-        }
-      >
-        {(score) => (
-          <Tooltip
-            content={
-              <RoundScoreBreakdown score={score()} hand={props.player.hand} />
-            }
-            type="description"
-            toggleable
-            trigger={(hint) => (
-              <button
-                {...hint}
-                type="button"
-                class="round-breakdown-trigger"
-                data-variant="disclosure"
-                data-size="sm"
-                aria-label={label()}
-              />
-            )}
-          >
-            +{score().total}
-          </Tooltip>
-        )}
-      </Show>
+      <div class="leaderboard-round-cell">
+        <Show
+          when={breakdown()}
+          fallback={
+            <span class="leaderboard-round-value">
+              <Show when={state() === "banked" && !scored()}>
+                <LockKeyhole size={12} aria-hidden="true" />
+              </Show>
+              <Show when={state() === "busted"}>
+                <CircleX size={12} aria-hidden="true" />
+              </Show>
+              {state() === "busted" || state() === "out"
+                ? shownPoints()
+                : `+${shownPoints()}`}
+            </span>
+          }
+        >
+          {(score) => (
+            <Tooltip
+              content={
+                <RoundScoreBreakdown score={score()} hand={props.player.hand} />
+              }
+              type="description"
+              toggleable
+              trigger={(hint) => (
+                <button
+                  {...hint}
+                  type="button"
+                  class="round-breakdown-trigger"
+                  data-variant="disclosure"
+                  aria-label={label()}
+                />
+              )}
+            >
+              +{score().total}
+            </Tooltip>
+          )}
+        </Show>
+      </div>
     </td>
   );
 };
