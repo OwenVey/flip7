@@ -116,6 +116,7 @@ const LeaderboardRound = (props: {
     return scored() &&
       state() === "banked" &&
       score !== null &&
+      score.total > 0 &&
       props.points === score.total &&
       finished()
       ? score

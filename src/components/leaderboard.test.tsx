@@ -333,7 +333,7 @@ describe("<Leaderboard />", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("offers the breakdown for a 0-point banked hand", () => {
+  it("omits the breakdown for a 0-point banked hand", () => {
     const { players } = room();
     const [ana, ben] = [itemAt(players, 0), itemAt(players, 1)];
     const zeroHand: Card[] = [{ id: 1, kind: "number", value: 0 }];
@@ -356,10 +356,10 @@ describe("<Leaderboard />", () => {
       />
     ));
 
-    const breakdown = screen.getByRole("button", { name: "0 points, banked" });
-
-    expect(breakdown).toHaveTextContent(/^\+0$/u);
-    expect(breakdown).toHaveAccessibleDescription("Number cards 0, Total 0");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("cell", { name: "0 points, banked" })
+    ).toHaveTextContent(/^\+0$/u);
   });
 
   it("waits for the round points to count up before offering the breakdown", () => {
