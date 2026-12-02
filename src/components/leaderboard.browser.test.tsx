@@ -58,4 +58,36 @@ describe(Leaderboard, () => {
     expect(style.animationName).toBe("none");
     expect(style.transitionDuration).toBe("0.15s, 0.15s, 0.15s");
   });
+
+  it("centers the score breakdown tooltip over the score numeral, not the wider cell", async () => {
+    await page.viewport(1280, 800);
+    const scored = scoredRoom();
+
+    render(() => (
+      <div style={{ margin: "6rem auto", width: "18rem" }}>
+        <Leaderboard
+          room={scored}
+          playerId="a"
+          roundPoints={roundPointsFor(scored)}
+        />
+      </div>
+    ));
+
+    const trigger = page.getByRole("button", { name: "18 points, banked" });
+    await userEvent.click(trigger);
+
+    const tooltip = page.getByRole("tooltip");
+    await expect.element(tooltip).toBeVisible();
+
+    const triggerRect = trigger.element().getBoundingClientRect();
+    const cellRect = trigger.element().closest("td")?.getBoundingClientRect();
+    const tooltipRect = tooltip.element().getBoundingClientRect();
+
+    expect(cellRect).toBeDefined();
+    expect(triggerRect.width).toBeLessThan(cellRect?.width ?? 0);
+
+    const triggerCenter = (triggerRect.left + triggerRect.right) / 2;
+    const tooltipCenter = (tooltipRect.left + tooltipRect.right) / 2;
+    expect(Math.abs(tooltipCenter - triggerCenter)).toBeLessThan(2);
+  });
 });

@@ -208,7 +208,8 @@
    * The points fade in, not the cell, so its border and the row's tint stay put.
    * The breakdown tooltip renders in the cell too; it keeps its own transition.
    */
-  .leaderboard-round[data-scored] > :is(span, .round-breakdown-trigger) {
+  .leaderboard-round[data-scored]
+    :is(.leaderboard-round-value, .round-breakdown-trigger) {
     /* Moving the last cell can overflow the Scores viewport on reload. */
     animation: fade-in 320ms ease-out calc(var(--row-index, 0) * 60ms + 150ms)
       both;
