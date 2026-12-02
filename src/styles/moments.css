@@ -126,21 +126,19 @@
 
   /* Flip 7: the run hops in order with a shine, and the mat flares gold. */
   .seat[data-status="flipSeven"] {
-    & .hand {
-      position: relative;
-
-      &::after {
-        position: absolute;
-        inset: 0;
-        border-radius: inherit;
-        box-shadow:
-          0 0 0 3px var(--gold),
-          0 0 2.5rem 0.5rem color-mix(in oklab, var(--gold) 90%, transparent);
-        opacity: 0;
-        pointer-events: none;
-        content: "";
-        animation: flip-seven-flare 1400ms ease-out;
-      }
+    /* On the mat's wrapper, since the mat clips sideways; behind the mat, so the ring stays outside it and under the stamp. */
+    & .hand-area::after {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      border-radius: var(--radius-lg);
+      box-shadow:
+        0 0 0 3px var(--gold),
+        0 0 2.5rem 0.5rem color-mix(in oklab, var(--gold) 90%, transparent);
+      opacity: 0;
+      pointer-events: none;
+      content: "";
+      animation: flip-seven-flare 1400ms ease-out;
     }
 
     & .hand .card {

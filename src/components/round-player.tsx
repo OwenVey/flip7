@@ -104,8 +104,8 @@ const RoundPlayer = (props: RoundPlayerProps) => {
     equals: (a, b) => a?.id === b?.id,
   });
 
-  const handCount = () =>
-    Math.max(1, numberCards().length + (bustCard() ? 1 : 0));
+  const handGaps = () =>
+    Math.max(1, numberCards().length + (bustCard() ? 1 : 0) - 1);
 
   const isDupe = (card: Card) => {
     const bust = bustCard();
@@ -307,7 +307,7 @@ const RoundPlayer = (props: RoundPlayerProps) => {
         <ul
           class="hand"
           aria-label={`${props.player.name}'s cards`}
-          style={{ "--hand-count": handCount() }}
+          style={{ "--hand-gaps": handGaps() }}
         >
           <For each={numberCards()} keyed={(card) => card.id}>
             {(card, index) => (
