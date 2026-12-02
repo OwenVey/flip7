@@ -53,6 +53,16 @@ describe(createRoomSounds, () => {
     }
   });
 
+  it("defaults both volumes to 50 without saved settings", () => {
+    const sounds = setup();
+
+    expect({
+      effects: sounds.effectsVolume(),
+      music: sounds.musicVolume(),
+    }).toStrictEqual({ effects: 50, music: 50 });
+    sounds.dispose();
+  });
+
   it("restores saved settings and ignores ones out of range", () => {
     localStorage.setItem("flip7:sound-muted", "true");
     localStorage.setItem("flip7:effects-volume", "40");
@@ -63,7 +73,7 @@ describe(createRoomSounds, () => {
       effects: sounds.effectsVolume(),
       music: sounds.musicVolume(),
       muted: sounds.muted(),
-    }).toStrictEqual({ effects: 40, music: 25, muted: true });
+    }).toStrictEqual({ effects: 40, music: 50, muted: true });
     sounds.dispose();
   });
 

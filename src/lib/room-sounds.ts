@@ -70,7 +70,7 @@ export const pickVariant = (
 
 const MUTE_KEY = "flip7:sound-muted";
 const MAX_PERCENT = 100;
-const DEFAULT_MUSIC_VOLUME = 25;
+const DEFAULT_VOLUME = 50;
 const MUSIC_GAIN = 0.35;
 
 const PERCENTS = Array.from({ length: MAX_PERCENT + 1 }, (_, percent) =>
@@ -110,12 +110,12 @@ export const createRoomSounds = (
 
   const [effectsVolume, setEffectsVolume] = savedVolume(
     "effects-volume",
-    MAX_PERCENT
+    DEFAULT_VOLUME
   );
 
   const [musicVolume, setMusicVolume] = savedVolume(
     "music-volume",
-    DEFAULT_MUSIC_VOLUME
+    DEFAULT_VOLUME
   );
 
   const [ready, setReady] = createSignal(false);
