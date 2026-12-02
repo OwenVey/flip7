@@ -166,7 +166,7 @@
 }
 
 /* One panel holds both ways in: create a room, or join one with a code. */
-.panel:is(.home-actions, .home-guide) {
+.panel:is(.home-actions, .home-guide, .home-followup) {
   width: min(100%, 32rem);
   border: 0.3125rem solid var(--rail);
   border-radius: var(--radius-xl);
@@ -184,7 +184,7 @@
   grid-template-rows: auto 1fr;
 }
 
-/* When the guide is taller, Play's dividers share the extra height, split evenly above and below each. */
+/* When the guide is taller, Play's divider takes the extra height, split evenly above and below it. */
 .panel.home-actions {
   display: flex;
   flex-direction: column;
@@ -197,6 +197,17 @@
 .home-join [data-slot="field-label"] {
   font-size: var(--text-sm);
   font-weight: 700;
+}
+
+/* Browser-only content grows below both panels without moving either one. */
+.panel.home-followup {
+  @media (--lg) {
+    grid-column: 1 / -1;
+  }
+}
+
+.home-followup:not(:has(.home-recent, .home-install)) {
+  display: none;
 }
 
 .home-recent-list {
@@ -234,12 +245,11 @@
   font-size: var(--text-sm);
 }
 
-/* The install offer sits at the foot of Play, quieter than a room. */
+/* Keep the install offer quieter than a recent room. */
 .home-install {
   display: flex;
   gap: 0.75rem;
   align-items: center;
-  margin-top: 1rem;
   padding: 0.5rem 0.5rem 0.5rem 0.875rem;
   border: 1px dashed var(--gold-deep);
   border-radius: var(--radius-lg);

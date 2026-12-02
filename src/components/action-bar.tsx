@@ -178,18 +178,20 @@ const ActionBar = (
               <Trophy />
             </span>
           </Show>
-          <HeldPile room={props.room} />
-          <Show when={prompt().card}>
-            {(card) => (
-              <ul
-                class="dealt-action-card"
-                data-choice-card=""
-                aria-hidden="true"
-              >
-                <PlayingCard card={card()} size="mini" decorative />
-              </ul>
-            )}
-          </Show>
+          <div class="action-bar-cards">
+            <HeldPile room={props.room} />
+            <Show when={prompt().card}>
+              {(card) => (
+                <ul
+                  class="dealt-action-card"
+                  data-choice-card=""
+                  aria-hidden="true"
+                >
+                  <PlayingCard card={card()} size="mini" decorative />
+                </ul>
+              )}
+            </Show>
+          </div>
           <Show when={prompt().headline}>
             {(headline) => (
               <p

@@ -268,7 +268,9 @@ describe("<Lobby />", () => {
         send={vi.fn<RoomConnection["send"]>()}
       />
     ));
-    const seat = screen.getByText("Waiting for players…");
+    const roster = screen.getByRole("list", { name: "Players" });
+    const lastSeat = roster.lastElementChild;
+    expect(lastSeat).toHaveClass("open-seat");
 
     const { artifact } = await captureScenario(() => {
       for (let size = 3; size <= 8; size += 1) {
@@ -278,7 +280,8 @@ describe("<Lobby />", () => {
     }, "lobby-bots-join");
 
     expectNoDiagnostics(artifact);
-    expect(screen.getByText("Waiting for players…")).toBe(seat);
+    expect(roster.lastElementChild).toBe(lastSeat);
+    expect(screen.getByText("Waiting for players…")).toBeInTheDocument();
   });
 
   it("keeps the final round folded after the host returns to the lobby", () => {

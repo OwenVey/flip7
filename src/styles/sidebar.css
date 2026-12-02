@@ -75,6 +75,7 @@
   font-family: var(--font-numeral);
   font-size: var(--text-lg);
   font-weight: 900;
+  font-variant-numeric: tabular-nums;
 }
 
 .leaderboard-round {
@@ -183,6 +184,7 @@
   background: var(--paper-light);
   color: color-mix(in oklab, var(--chip-color) 60%, var(--ink));
   font-family: var(--font-numeral);
+  font-variant-numeric: tabular-nums;
   font-weight: 900;
   line-height: var(--leading-none);
 }

@@ -33,10 +33,12 @@
 
       body {
         display: grid;
-        place-items: center;
+        justify-items: center;
+        align-items: start;
         margin: 0;
-        padding: env(safe-area-inset-top) env(safe-area-inset-right)
-          env(safe-area-inset-bottom) env(safe-area-inset-left);
+        padding: calc(env(safe-area-inset-top) + clamp(3rem, 28vh, 16rem))
+          env(safe-area-inset-right) env(safe-area-inset-bottom)
+          env(safe-area-inset-left);
         min-height: 100dvh;
         background-image: linear-gradient(
           var(--felt-deep),
@@ -57,7 +59,7 @@
         justify-items: center;
         gap: 1rem;
         padding: 1.5rem;
-        max-width: 22rem;
+        width: min(100%, 22rem);
       }
 
       svg {
@@ -100,7 +102,7 @@
   </head>
   <body>
     <main>
-      <svg viewBox="0 0 64 64" aria-hidden="true">
+      <svg width="96" height="96" viewBox="0 0 64 64" aria-hidden="true">
         <rect
           x="15"
           y="8"

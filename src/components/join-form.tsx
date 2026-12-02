@@ -1,11 +1,6 @@
 import Eye from "@lucide/solid/icons/eye";
 import { Button } from "@ui-sdk/solid/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@ui-sdk/solid/field";
+import { Field, FieldDescription, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { ParentProps } from "solid-js";
@@ -18,6 +13,7 @@ import type { RoomPreview } from "../game/protocol";
 import { clipText, NAME_TEXT_LIMIT } from "../game/text";
 import { paths } from "../router";
 import AvatarPicker from "./avatar-picker";
+import { FieldFeedback, PendingLabel } from "./stable-text";
 
 const Frame = (props: ParentProps<{ embedded: boolean }>) => (
   <Show
@@ -213,14 +209,18 @@ export default function JoinForm(props: JoinFormProps) {
             <FieldDescription>
               No account needed. Tap your avatar to change it.
             </FieldDescription>
-            <FieldError role="alert">{error()}</FieldError>
+            <FieldFeedback>{error()}</FieldFeedback>
           </Field>
           <Button
             type="submit"
             data-variant="solid"
             disabled={unavailable() || joinLocked()}
           >
-            {props.joining === true ? "Joining…" : "Join room"}
+            <PendingLabel
+              pending={props.joining === true}
+              idle="Join room"
+              busy="Joining…"
+            />
           </Button>
         </form>
       </Show>
@@ -235,9 +235,11 @@ export default function JoinForm(props: JoinFormProps) {
             aria-describedby="join-watch-hint"
           >
             <Eye size={16} aria-hidden="true" />
-            {props.watchPending === true
-              ? "Connecting…"
-              : "Watch without joining"}
+            <PendingLabel
+              pending={props.watchPending === true}
+              idle="Watch without joining"
+              busy="Connecting…"
+            />
           </Button>
           <p id="join-watch-hint" class="muted join-watch-hint">
             No name needed. You can take a seat any time.
