@@ -200,6 +200,24 @@ export const flyCard = async ({
   const { ghost, inner } = buildGhost(to, target, faceDown);
   layer.replaceChildren(ghost);
 
+  // WARNING: the slot can move mid-flight (a hand squeezing to fit the new card), so the copy follows it each frame.
+  let aimed = target;
+  let frame = 0;
+
+  const follow = () => {
+    const live = to.getBoundingClientRect();
+
+    if (live.width > 0) {
+      aimed = live;
+      ghost.style.left = `${live.left}px`;
+      ghost.style.top = `${live.top}px`;
+    }
+
+    frame = requestAnimationFrame(follow);
+  };
+
+  frame = requestAnimationFrame(follow);
+
   try {
     const start = centre(from);
     const end = centre(target);
@@ -258,12 +276,14 @@ export const flyCard = async ({
     }
 
     await settle(animations, duration, signal);
+    cancelAnimationFrame(frame);
     const landed = to.getBoundingClientRect();
 
-    if (!signal.aborted && landed.width > 0 && moved(target, landed)) {
-      await glideTo(ghost, target, landed, signal);
+    if (!signal.aborted && landed.width > 0 && moved(aimed, landed)) {
+      await glideTo(ghost, aimed, landed, signal);
     }
   } finally {
+    cancelAnimationFrame(frame);
     ghost.remove();
   }
 };

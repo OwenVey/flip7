@@ -876,6 +876,7 @@
 
 .hand-area {
   position: relative;
+  container: hand-area / inline-size;
   display: grid;
   isolation: isolate;
   /* Room below for the end-of-round stamp that straddles the bottom edge, kept always so seats don't jump. */
@@ -896,15 +897,33 @@
     1.5px 1.5px 0 var(--ink);
 }
 
+/* Typed so the column width can transition: cards close up and overlap smoothly as the hand fills. */
+@property --hand-column {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 .hand {
   --hand-card-width: 3.25rem;
   --hand-pad: 0.5rem;
+  /* A card and a small gap per column, or an even share of the mat once that runs out. The end padding keeps room for the last card. */
+  --hand-column: min(
+    calc(var(--hand-card-width) + 0.125rem),
+    calc(
+      (100cqi - 2 * var(--hand-pad) - var(--hand-card-width)) /
+        var(--hand-count)
+    )
+  );
   display: grid;
-  grid-auto-columns: minmax(0, calc(var(--hand-card-width) + 0.125rem));
+  grid-auto-columns: var(--hand-column);
   grid-auto-flow: column;
   align-items: center;
   justify-content: start;
-  min-height: calc(var(--hand-card-width) * 1.4 + 2 * var(--hand-pad) + 0.5rem);
+  min-height: calc(
+    var(--hand-card-width) * var(--card-height-per-width) + 2 *
+      var(--hand-pad) + 0.5rem
+  );
   margin: 0;
   /* Room at the end for the last card when the columns squeeze and cards overlap. */
   padding: var(--hand-pad) calc(var(--hand-pad) + var(--hand-card-width))
@@ -915,6 +934,11 @@
     radial-gradient(ellipse at 50% 0%, var(--felt-light), var(--felt-deep));
   box-shadow: var(--shadow-well);
   list-style: none;
+  transition: --hand-column var(--duration-slow) ease-out;
 
   --card-width: var(--hand-card-width);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 }
