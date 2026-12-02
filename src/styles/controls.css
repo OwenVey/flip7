@@ -359,24 +359,27 @@
   }
 }
 
+/* Holds the error line before there is an error, so the buttons below stay put. Phone-width fields wrap the longer messages to two lines. */
 .field-feedback {
   min-block-size: 1lh;
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
+
+  @media not (--sm) {
+    min-block-size: 2lh;
+  }
 }
 
-/* Both states contribute the same label width, keeping the button's icon fixed. */
+/* Both labels share one cell, so the button keeps the wider one's width and its icon stays put. */
 .pending-label {
   display: inline-grid;
   justify-items: start;
 
-  &::before,
   & > span {
     grid-area: 1 / 1;
   }
+}
 
-  &::before {
-    visibility: hidden;
-    content: attr(data-pending-label);
-  }
+.pending-label-reserve {
+  visibility: hidden;
 }

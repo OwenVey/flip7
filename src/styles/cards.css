@@ -48,7 +48,7 @@
   grid-template-rows: auto 1fr auto;
   width: var(--card-width);
   height: auto;
-  aspect-ratio: 5 / 7;
+  aspect-ratio: 1 / var(--card-height-per-width);
   padding: calc(var(--card-width) * 0.1385) calc(var(--card-width) * 0.1462);
   border: 1px solid color-mix(in oklab, var(--ink) 85%, transparent);
   border-radius: calc(var(--card-width) * 0.1538);
@@ -377,7 +377,7 @@
   display: grid;
   place-items: center;
   width: 1.75rem;
-  aspect-ratio: 5 / 7;
+  aspect-ratio: 1 / var(--card-height-per-width);
   border: 1px solid var(--ink);
   border-radius: 0.25rem;
   background:

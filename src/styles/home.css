@@ -184,7 +184,7 @@
   grid-template-rows: auto 1fr;
 }
 
-/* When the guide is taller, Play's dividers share the extra height, split evenly above and below each. */
+/* When the guide is taller, Play's divider takes the extra height, split evenly above and below it. */
 .panel.home-actions {
   display: flex;
   flex-direction: column;

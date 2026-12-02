@@ -3,7 +3,7 @@ import Plus from "@lucide/solid/icons/plus";
 import { Title } from "@solidjs/meta";
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { Button } from "@ui-sdk/solid/button";
-import { Field, FieldError, FieldLabel } from "@ui-sdk/solid/field";
+import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import {
   createOTPInputController,
   OTPInput,
@@ -21,6 +21,7 @@ import PageMeta, {
 } from "../components/page-meta";
 import PlayingCard from "../components/playing-card";
 import RecentRooms from "../components/recent-rooms";
+import { FieldFeedback, PendingLabel } from "../components/stable-text";
 import type { Card } from "../game/cards";
 import { CODE_ALPHABET, CODE_LENGTH, normalizeCode } from "../game/protocol";
 import { SHORTCUT_ACTIONS } from "../lib/home-shortcuts";
@@ -67,6 +68,7 @@ const CODE_CHARACTER_PATTERN = new RegExp(
 
 export default function Home() {
   const navigate = useNavigate();
+  // WARNING: the join form has no action, so before hydration Enter would reload Home and drop the code; its controls wait for `ready`.
   const [ready, setReady] = createSignal(false);
   const [code, setCode] = createSignal("");
   const [createError, setCreateError] = createSignal("");
@@ -206,11 +208,11 @@ export default function Home() {
               onClick={handleCreateRoom}
             >
               <Plus size={16} />
-              <span class="pending-label" data-pending-label="Creating room…">
-                <span>
-                  {pending() === "create" ? "Creating room…" : "Create room"}
-                </span>
-              </span>
+              <PendingLabel
+                pending={pending() === "create"}
+                idle="Create room"
+                busy="Creating room…"
+              />
             </Button>
             <p class="home-hint">You'll get a link to share with friends.</p>
             <p class="error" role="alert">
@@ -256,9 +258,7 @@ export default function Home() {
                   </Repeat>
                 </OTPInputGroup>
               </OTPInput>
-              <div class="field-feedback">
-                <FieldError role="alert">{codeError()}</FieldError>
-              </div>
+              <FieldFeedback>{codeError()}</FieldFeedback>
             </Field>
             <Button
               type="submit"
@@ -266,11 +266,11 @@ export default function Home() {
               disabled={!ready() || pending() !== null}
             >
               <ArrowRight size={16} />
-              <span class="pending-label" data-pending-label="Checking room…">
-                <span>
-                  {pending() === "join" ? "Checking room…" : "Join room"}
-                </span>
-              </span>
+              <PendingLabel
+                pending={pending() === "join"}
+                idle="Join room"
+                busy="Checking room…"
+              />
             </Button>
           </form>
         </section>

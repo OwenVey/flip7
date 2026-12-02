@@ -177,6 +177,7 @@
   border-radius: 50%;
   color: var(--ink-soft);
   font-family: var(--font-numeral);
+  font-variant-numeric: tabular-nums;
   font-weight: 900;
 
   /* The rank sits on a paper disc so it reads against the medal row behind it. */
@@ -210,6 +211,7 @@
 .game-over-score {
   font-family: var(--font-numeral);
   font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums;
   font-weight: 900;
 }
 

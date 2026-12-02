@@ -104,7 +104,7 @@ const StressPage = () => {
     <>
       <SiteNav />
       <Show when={mounted()}>
-        <div class="stress-controls" data-stress-toggle="">
+        <div class="stress-controls">
           <button
             type="button"
             data-slot="button"

@@ -91,6 +91,8 @@ export default function Lobby(props: {
 
   const missing = () => Math.max(0, MIN_PLAYERS - props.room.players.length);
 
+  const missingInHint = () => Math.max(1, missing());
+
   const startHintId = createUniqueId();
 
   // WARNING: CSS can't tell a join from a page load, so only rows added after the first render animate.
@@ -231,10 +233,8 @@ export default function Lobby(props: {
                     class="start-hint"
                     aria-hidden={moves().host.start ? "true" : undefined}
                   >
-                    <Show when={!moves().host.start}>
-                      Add a bot or invite {missing()} more{" "}
-                      {missing() === 1 ? "player" : "players"}.
-                    </Show>
+                    Add a bot or invite {missingInHint()} more{" "}
+                    {missingInHint() === 1 ? "player" : "players"}.
                   </p>
                 </div>
               </div>

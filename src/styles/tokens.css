@@ -152,6 +152,8 @@
 
   /* A card's width; a hand, pile or animation sets its own, and every part of the card scales from it. */
   --card-width: 3.75rem;
+  /* A card is 5 wide by 7 tall; sizes that hold a card multiply its width by this. */
+  --card-height-per-width: 1.4;
 
   /* ── Depth ─────────────────────────────────────────────────────────── */
 

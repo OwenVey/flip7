@@ -362,7 +362,15 @@ const RoundPlayer = (props: RoundPlayerProps) => {
             bankedLabel = element;
           }}
         >
-          {shownBaseScore()} / {props.room.settings.targetScore}
+          <span
+            class="banked-points"
+            style={{
+              "--score-digits": String(props.room.settings.targetScore).length,
+            }}
+          >
+            {shownBaseScore()}
+          </span>{" "}
+          / {props.room.settings.targetScore}
         </span>
         <MeterTrack>
           <MeterIndicator />
