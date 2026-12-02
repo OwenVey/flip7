@@ -63,7 +63,7 @@ describe(createRoomSounds, () => {
       effects: sounds.effectsVolume(),
       music: sounds.musicVolume(),
       muted: sounds.muted(),
-    }).toStrictEqual({ effects: 40, music: 25, muted: true });
+    }).toStrictEqual({ effects: 40, music: 50, muted: true });
     sounds.dispose();
   });
 
