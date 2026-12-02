@@ -920,6 +920,8 @@
   grid-auto-flow: column;
   align-items: center;
   justify-content: start;
+  /* The mat keeps the seat's width while the columns narrow; the cards spill into the end padding instead of stretching it. */
+  min-inline-size: 0;
   min-height: calc(
     var(--hand-card-width) * var(--card-height-per-width) + 2 *
       var(--hand-pad) + 0.5rem
