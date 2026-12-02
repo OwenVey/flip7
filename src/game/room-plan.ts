@@ -1,17 +1,13 @@
-import { isAvatar, pickAvatar, takenAvatars } from "./avatars";
-import type { Random } from "./cards";
 import { isRoomCommand } from "./client-message";
 import type { ClientMessage, GameCommand } from "./client-message";
 import {
   addBot,
-  addPlayer,
   backToLobby,
   chat,
   configure,
   findPlayer,
   GameError,
   hasHumans,
-  evict,
   makeHost,
   nextRound,
   playFor,
@@ -20,9 +16,7 @@ import {
   startGame,
 } from "./engine";
 import type { Eviction } from "./engine";
-import { MAX_SPECTATORS, rejectWatchInstead } from "./moves";
 import {
-  cleanName,
   listSeqsOf,
   RECEIPT_LIMIT,
   ROOM_REMOVED_CLOSE_CODE,
@@ -33,7 +27,21 @@ import {
   toStateMessage,
 } from "./protocol";
 import type { PreviewMessage, ServerMessage } from "./protocol";
-import { admittedAt, isSeat, isSpectator } from "./stored-room";
+import {
+  admissionFor,
+  countSpectators,
+  evictFromRoom,
+  JOIN_FIRST,
+  planAdmission,
+  seatedConnections,
+} from "./room-admission";
+import type {
+  AdmissionDeps,
+  AdmissionRequest,
+  OpenConnection,
+  Seats,
+} from "./room-admission";
+import { admittedAt, isSeat } from "./stored-room";
 import type { Admission, StoredRoom } from "./stored-room";
 import {
   heartbeatDeadline,
@@ -53,33 +61,6 @@ const connectionDeadline = ({
   admission
     ? heartbeatDeadline(admittedAt(admission), lastPing)
     : visitorDeadline(connectedAt, lastPing);
-
-export const JOIN_FIRST = "Join the room first.";
-
-const withoutPlayer = <T>(byPlayer: Partial<Record<string, T>>, id: string) =>
-  Object.fromEntries(
-    Object.entries(byPlayer).filter(([playerId]) => playerId !== id)
-  );
-
-export interface OpenConnection {
-  id: string;
-  admission: Admission | null;
-  /** When the Room accepted the connection, in epoch milliseconds. */
-  connectedAt: number;
-  lastPing: Date | null;
-}
-
-/** The room's view of its open connections, seated or not. */
-export interface Seats {
-  connections: () => Iterable<OpenConnection>;
-  assign: (connectionId: string, admission: Admission | null) => void;
-}
-
-export interface PlanDeps {
-  now: () => number;
-  random: Random;
-  newId: () => string;
-}
 
 /**
  * Something the Room must do, in order: reply to the sender, broadcast
@@ -150,6 +131,14 @@ const attempt = (run: () => RoomOutcome | RoomPassing, requestId?: string) => {
   }
 };
 
+const closeRemovedSeat = (connectionId: string, reason: "kicked" | "left") =>
+  ({
+    code: ROOM_REMOVED_CLOSE_CODE,
+    connectionId,
+    reason,
+    type: "close",
+  }) satisfies PlannedEffect;
+
 /**
  * The rules of a room around its game: who is seated, rejoining by token,
  * remembering each player's last move, eviction, presence and the clocks.
@@ -158,30 +147,18 @@ const attempt = (run: () => RoomOutcome | RoomPassing, requestId?: string) => {
  * connection; typing and sync change nothing to save, so they come back as
  * `RoomPassing`. The Room owns saving, committing Seats and delivery.
  */
-export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
+export const planRoom = (
+  stored: StoredRoom,
+  seats: Seats,
+  deps: AdmissionDeps
+) => {
   const { game } = stored;
 
-  const seatedConnections = (playerId: string) =>
-    [...seats.connections()].filter(
-      (connection) =>
-        isSeat(connection.admission) &&
-        connection.admission.playerId === playerId
-    );
-
-  const admissionOf = (connectionId: string) =>
-    [...seats.connections()].find(
-      (connection) => connection.id === connectionId
-    )?.admission ?? null;
-
   const seatOf = (connectionId: string) => {
-    const admission = admissionOf(connectionId);
+    const admission = admissionFor(seats, connectionId);
 
     return isSeat(admission) ? admission : null;
   };
-
-  const spectatorCount = () =>
-    [...seats.connections()].filter(({ admission }) => isSpectator(admission))
-      .length;
 
   const seatedPlayer = (connectionId: string) => {
     const playerId = seatOf(connectionId)?.playerId;
@@ -219,7 +196,7 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
       typing: { active, at: active ? now : (last?.at ?? now) },
     });
 
-    const siblings = seatedConnections(sender.playerId);
+    const siblings = seatedConnections(seats, sender.playerId);
 
     if (
       !active &&
@@ -245,14 +222,6 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
     ];
   };
 
-  const seat = (connectionId: string, playerId: string) => {
-    seats.assign(connectionId, {
-      playerId,
-      seatedAt: deps.now(),
-      typing: null,
-    });
-  };
-
   const welcome = (playerId: string) =>
     reply({
       playerId,
@@ -261,16 +230,17 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
     });
 
   const snapshot = () =>
-    toStateMessage(stored.code, game, {}, spectatorCount());
+    toStateMessage(stored.code, game, {}, countSpectators(seats));
 
-  const preview = () => toRoomPreview(stored.code, game, spectatorCount());
+  const preview = () =>
+    toRoomPreview(stored.code, game, countSpectators(seats));
 
   const broadcastMessage = () => {
     const message = toStateMessage(
       stored.code,
       game,
       stored.broadcastSeqs,
-      spectatorCount()
+      countSpectators(seats)
     );
 
     stored.broadcastSeqs = listSeqsOf(game);
@@ -324,79 +294,16 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
     stored.lastActiveAt = deps.now();
   };
 
-  // WARNING: The token is the only recovery key. A join whose token is already bound resumes that player, whatever its name, so a retry after a lost welcome never adds a second player.
-  const joinSeat = (
-    connectionId: string,
-    rawName: string,
-    token: string,
-    avatar: number | undefined
-  ) => {
-    const joined = seatOf(connectionId);
-
-    if (joined && findPlayer(game, joined.playerId)) {
-      return welcome(joined.playerId);
-    }
-
-    const known = Object.entries(stored.tokens).find(
-      ([, saved]) => saved === token
-    );
-
-    const knownPlayer = known ? findPlayer(game, known[0]) : undefined;
-
-    if (knownPlayer) {
-      knownPlayer.connected = true;
-      seat(connectionId, knownPlayer.id);
-
-      return welcome(knownPlayer.id);
-    }
-
-    const name = cleanName(rawName);
-
-    if (name === "") {
-      throw new GameError("Enter a name to join.");
-    }
-
-    const playerId = deps.newId();
-    addPlayer(
-      game,
+  const removeFromRoom = (playerId: string, eviction: Eviction) => {
+    const removed = evictFromRoom(stored, seats, {
+      eviction,
       playerId,
-      name,
-      isAvatar(avatar)
-        ? avatar
-        : pickAvatar(deps.random(), takenAvatars(game.players))
-    );
-    stored.tokens[playerId] = token;
-    seat(connectionId, playerId);
+      random: deps.random,
+    });
 
-    return welcome(playerId);
-  };
-
-  const removeFromRoom = (
-    playerId: string,
-    eviction: Eviction,
-    { keepConnectionId }: { keepConnectionId?: string } = {}
-  ) => {
-    evict(game, playerId, eviction, deps.random);
-    stored.tokens = withoutPlayer(stored.tokens, playerId);
-    stored.receipts = withoutPlayer(stored.receipts, playerId);
     const reason = eviction.how === "kicked" ? "kicked" : "left";
 
-    return seatedConnections(playerId).flatMap((connection) => {
-      if (connection.id === keepConnectionId) {
-        return [];
-      }
-
-      seats.assign(connection.id, null);
-
-      return [
-        {
-          code: ROOM_REMOVED_CLOSE_CODE,
-          connectionId: connection.id,
-          reason,
-          type: "close",
-        } satisfies PlannedEffect,
-      ];
-    });
+    return removed.map((id) => closeRemovedSeat(id, reason));
   };
 
   const act = (playerId: string, command: GameCommand) => {
@@ -482,7 +389,7 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
 
     if (
       player?.connected === true &&
-      seatedConnections(playerId).length === 0
+      seatedConnections(seats, playerId).length === 0
     ) {
       player.connected = false;
 
@@ -543,7 +450,7 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
   };
 
   const viewFor = (connectionId: string) =>
-    admissionOf(connectionId) ? snapshot() : preview();
+    admissionFor(seats, connectionId) ? snapshot() : preview();
 
   const handleChat = (connectionId: string, text: string) =>
     attempt(() => {
@@ -583,100 +490,66 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
     }, requestId);
   };
 
-  const handleJoin = (
-    connectionId: string,
-    name: string,
-    token: string,
-    avatar?: number
-  ) =>
+  const admit = (connectionId: string, request: AdmissionRequest) =>
     attempt(() => {
-      const joined = joinSeat(connectionId, name, token, avatar);
-      touch();
-
-      return finish([joined, reply(snapshot()), BROADCAST]);
-    });
-
-  const handleWatch = (connectionId: string) => {
-    const admission = admissionOf(connectionId);
-
-    if (isSeat(admission)) {
-      return rejectWatch("Leave the room before choosing Watch.");
-    }
-
-    if (admission) {
-      return passing([reply({ type: "watching" }), reply(snapshot())]);
-    }
-
-    if (game.settings.locked) {
-      return rejectWatch("This room is locked. Ask the host to unlock it.");
-    }
-
-    if (spectatorCount() >= MAX_SPECTATORS) {
-      return rejectWatch(
-        "The spectator limit has been reached. You can still join as a player if there's room."
+      const decision = planAdmission(
+        stored,
+        seats,
+        deps,
+        connectionId,
+        request
       );
-    }
 
-    seats.assign(connectionId, { watchedAt: deps.now() });
-    touch();
+      switch (decision.kind) {
+        case "joined": {
+          return finish([
+            welcome(decision.playerId),
+            reply(snapshot()),
+            BROADCAST,
+          ]);
+        }
 
-    return finish([reply({ type: "watching" }), reply(snapshot()), BROADCAST]);
-  };
+        case "alreadyWatching": {
+          return passing([reply({ type: "watching" }), reply(snapshot())]);
+        }
 
-  const handleWatchInstead = (connectionId: string) => {
-    const playerId = seatOf(connectionId)?.playerId;
+        case "startedWatching": {
+          return finish([
+            reply({ type: "watching" }),
+            reply(snapshot()),
+            BROADCAST,
+            ...decision.removedSeats.map((id) => closeRemovedSeat(id, "left")),
+          ]);
+        }
 
-    if (playerId === undefined || !findPlayer(game, playerId)) {
-      return rejectWatch(JOIN_FIRST);
-    }
+        case "stoppedWatching": {
+          return finish([BROADCAST]);
+        }
 
-    const blocked = rejectWatchInstead(game, playerId, spectatorCount());
+        case "watchError": {
+          return rejectWatch(decision.message);
+        }
 
-    if (blocked !== null) {
-      return rejectWatch(blocked);
-    }
+        case "unchanged": {
+          return passing([]);
+        }
 
-    touch();
-
-    const closes = removeFromRoom(
-      playerId,
-      { how: "leftToWatch" },
-      {
-        keepConnectionId: connectionId,
+        default: {
+          return decision satisfies never;
+        }
       }
-    );
-
-    seats.assign(connectionId, { watchedAt: deps.now() });
-
-    return finish([
-      reply({ type: "watching" }),
-      reply(snapshot()),
-      BROADCAST,
-      ...closes,
-    ]);
-  };
-
-  const handleStopWatching = (connectionId: string) => {
-    if (!isSpectator(admissionOf(connectionId))) {
-      return passing([]);
-    }
-
-    seats.assign(connectionId, null);
-    touch();
-
-    return finish([BROADCAST]);
-  };
+    });
 
   const receive = (connectionId: string, message: ClientMessage) => {
     const { type } = message;
 
-    if (type === "join") {
-      return handleJoin(
-        connectionId,
-        message.name,
-        message.token,
-        message.avatar
-      );
+    if (
+      type === "join" ||
+      type === "watch" ||
+      type === "watchInstead" ||
+      type === "stopWatching"
+    ) {
+      return admit(connectionId, message);
     }
 
     if (type === "chat") {
@@ -691,22 +564,11 @@ export const planRoom = (stored: StoredRoom, seats: Seats, deps: PlanDeps) => {
       return passing([reply(viewFor(connectionId))]);
     }
 
-    if (type === "watch") {
-      return handleWatch(connectionId);
-    }
-
-    if (type === "watchInstead") {
-      return handleWatchInstead(connectionId);
-    }
-
-    if (type === "stopWatching") {
-      return handleStopWatching(connectionId);
-    }
-
     return handleCommand(connectionId, message);
   };
 
   return {
+    admit,
     alarm: () => {
       const now = deps.now();
       const dropped = dropSilentConnections(now);

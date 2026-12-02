@@ -9,7 +9,9 @@ import {
   parseServerMessage,
   PROTOCOL_QUERY_PARAM,
   PROTOCOL_VERSION,
+  REJOIN_SUBPROTOCOL_PREFIX,
   RELOAD_REQUIRED_CLOSE_CODE,
+  ROOM_SUBPROTOCOL,
 } from "../src/game/protocol";
 import type { ServerMessage } from "../src/game/protocol";
 import type { Admission } from "../src/game/stored-room";
@@ -325,6 +327,44 @@ describe(GameRoom, () => {
     expect(guest.latestState()?.players).toMatchObject([
       { connected: false, name: "Host" },
       { connected: true, name: "Guest" },
+    ]);
+  });
+
+  it("rejoins an existing player using only the upgrade token", async () => {
+    const { ctx, message, remove, room, socket } = await harness();
+    await room().create("ABCDE");
+    const token = crypto.randomUUID();
+    const first = await socket("first");
+    await message(first, { name: "Ana", token, type: "join" });
+    const welcome = first.frames.find(({ type }) => type === "welcome");
+    await remove(first);
+
+    await room().fetch(
+      upgrade({
+        ...UPGRADE,
+        "Sec-WebSocket-Protocol": `${ROOM_SUBPROTOCOL}, ${REJOIN_SUBPROTOCOL_PREFIX}${token}`,
+      })
+    );
+    const [request] = ctx.upgrades;
+
+    if (!request) {
+      throw new Error("Expected the upgrade to reach PartyServer.");
+    }
+
+    const id = new URL(request.url).searchParams.get("_pk");
+
+    if (id === null) {
+      throw new Error("Expected a server-generated connection ID.");
+    }
+
+    const returning = new TestSocket(id);
+    ctx.connections.set(id, returning);
+    await room().onConnect(asConnection(returning), { request });
+
+    expect(welcome?.type).toBe("welcome");
+    expect(returning.frames[0]).toStrictEqual(welcome);
+    expect(returning.latestState()?.players).toMatchObject([
+      { connected: true, name: "Ana" },
     ]);
   });
 

@@ -37,7 +37,7 @@ import {
   VISITOR_EXPIRED_CLOSE_CODE,
 } from "./protocol";
 import type { StateMessage } from "./protocol";
-import { MAX_CONNECTIONS, MAX_VISITORS } from "./room-capacity";
+import { MAX_CONNECTIONS, MAX_VISITORS } from "./room-admission";
 import { REQUEST_LIMIT_WINDOW_MS } from "./room-request-limits";
 import {
   ABSENT_GRACE_MS,
@@ -1879,22 +1879,60 @@ describe("Visitors and the connection limit", () => {
     expect(player(h, ana.playerId).connected).toBeTruthy();
   });
 
-  it("closes a Spectator who stops watching when all Visitor slots are taken", async () => {
+  it("closes a Spectator when the last Visitor slot fills while stopWatching saves", async () => {
     const h = await harness();
     await h.join("host", "Ana");
     await h.connectSettled("spectator");
     await h.send("spectator", { type: "watch" });
 
-    for (let index = 0; index < MAX_VISITORS; index += 1) {
+    for (let index = 0; index < MAX_VISITORS - 1; index += 1) {
       await h.connectSettled(`visitor-${index}`);
     }
 
-    await h.send("spectator", { type: "stopWatching" });
+    const held = h.store.holdWrites();
+    const stopped = h.send("spectator", { type: "stopWatching" });
+    await held.started;
+
+    try {
+      expect(framesOf(h.connect("last-visitor"))).toMatchObject([
+        { type: "preview" },
+      ]);
+    } finally {
+      held.release();
+    }
+
+    await stopped;
 
     expect(closesOf(h.socket("spectator"))).toStrictEqual([
       ROOM_BUSY_CLOSE_CODE,
     ]);
     expect(closesOf(h.socket("visitor-0"))).toStrictEqual([]);
+    expect(closesOf(h.socket("last-visitor"))).toStrictEqual([]);
+  });
+
+  it("keeps a rejoining connection a Visitor if an earlier save revokes its token", async () => {
+    const h = await harness();
+    await h.join("host", "Ana");
+    const guest = await h.join("guest", "Ben");
+    const held = h.store.holdWrites();
+    const kicked = h.send("host", { playerId: guest.playerId, type: "kick" });
+    await held.started;
+
+    const returning = h.net.open("returning", h.now());
+
+    const rejoin = h
+      .room()
+      .connect(returning.id, PROTOCOL_VERSION, guest.token);
+
+    held.release();
+    await kicked;
+    await rejoin;
+
+    expect(framesOf(returning)).toStrictEqual([]);
+    expect(h.admission(returning.id)).toBeNull();
+    expect(
+      typesTo(await h.send(returning.id, { type: "sync" }), returning.id)
+    ).toStrictEqual(["preview"]);
   });
 
   it("turns a connection away only when every open connection is admitted", async () => {
