@@ -889,11 +889,7 @@
   --hand-card-width: 3.25rem;
   --hand-pad: 0.5rem;
   display: grid;
-  /* Seven columns, one per card in a Flip 7, so the hand never re-flows as cards arrive. */
-  grid-template-columns: repeat(
-    7,
-    minmax(0, calc(var(--hand-card-width) + 0.375rem))
-  );
+  grid-auto-columns: minmax(0, calc(var(--hand-card-width) + 0.375rem));
   grid-auto-flow: column;
   align-items: center;
   justify-content: start;
