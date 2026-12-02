@@ -104,6 +104,9 @@ const RoundPlayer = (props: RoundPlayerProps) => {
     equals: (a, b) => a?.id === b?.id,
   });
 
+  const handGaps = () =>
+    Math.max(1, numberCards().length + (bustCard() ? 1 : 0) - 1);
+
   const isDupe = (card: Card) => {
     const bust = bustCard();
 
@@ -301,7 +304,11 @@ const RoundPlayer = (props: RoundPlayerProps) => {
         </ul>
       </header>
       <div class="hand-area">
-        <ul class="hand" aria-label={`${props.player.name}'s cards`}>
+        <ul
+          class="hand"
+          aria-label={`${props.player.name}'s cards`}
+          style={{ "--hand-gaps": handGaps() }}
+        >
           <For each={numberCards()} keyed={(card) => card.id}>
             {(card, index) => (
               <PlayingCard
@@ -362,7 +369,15 @@ const RoundPlayer = (props: RoundPlayerProps) => {
             bankedLabel = element;
           }}
         >
-          {shownBaseScore()} / {props.room.settings.targetScore}
+          <span
+            class="banked-points"
+            style={{
+              "--score-digits": String(props.room.settings.targetScore).length,
+            }}
+          >
+            {shownBaseScore()}
+          </span>{" "}
+          / {props.room.settings.targetScore}
         </span>
         <MeterTrack>
           <MeterIndicator />

@@ -94,7 +94,6 @@ describe("<RoundPlayer />", () => {
 
     const seat = screen.getByRole("article", { name: "Ana, 40 points" });
     const meter = within(seat).getByRole("meter", { name: "Total score" });
-    expect(within(meter).getByText("40 / 200")).toBeVisible();
     expect(
       Array.from(
         meter.querySelectorAll(".seat-score"),
@@ -259,7 +258,7 @@ describe("<RoundPlayer />", () => {
 
     expect(meter.style.getPropertyValue("--round-start")).toBe("23.5%");
     expect(meter.style.getPropertyValue("--projected-score")).toBe("23.5%");
-    expect(within(meter).getByText("47 / 200")).toBeVisible();
+    expect(meter).toHaveTextContent("47 / 200");
     expect(within(meter).queryByText("+7")).toBeNull();
     expect(within(seat).queryByText(/points this round/u)).toBeNull();
   });

@@ -91,7 +91,7 @@ export default function Lobby(props: {
 
   const missing = () => Math.max(0, MIN_PLAYERS - props.room.players.length);
 
-  const openSeats = createMemo(() => MAX_PLAYERS - props.room.players.length);
+  const missingInHint = () => Math.max(1, missing());
 
   const startHintId = createUniqueId();
 
@@ -228,12 +228,14 @@ export default function Lobby(props: {
                     <Play size={16} aria-hidden="true" />
                     Start game
                   </Button>
-                  <Show when={!moves().host.start}>
-                    <p id={startHintId} class="start-hint">
-                      Add a bot or invite {missing()} more{" "}
-                      {missing() === 1 ? "player" : "players"}.
-                    </p>
-                  </Show>
+                  <p
+                    id={startHintId}
+                    class="start-hint"
+                    aria-hidden={moves().host.start ? "true" : undefined}
+                  >
+                    Add a bot or invite {missingInHint()} more{" "}
+                    {missingInHint() === 1 ? "player" : "players"}.
+                  </p>
                 </div>
               </div>
             </section>
@@ -288,12 +290,14 @@ export default function Lobby(props: {
                 </li>
               )}
             </For>
-            <Repeat count={openSeats()}>
+            <Repeat count={MAX_PLAYERS}>
               {(index) => (
-                <OpenSeat
-                  next={index === 0}
-                  locked={props.room.settings.locked}
-                />
+                <Show when={index >= props.room.players.length}>
+                  <OpenSeat
+                    next={index === props.room.players.length}
+                    locked={props.room.settings.locked}
+                  />
+                </Show>
               )}
             </Repeat>
           </ul>

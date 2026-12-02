@@ -210,8 +210,8 @@ main > :is(h1, p) {
   }
 }
 
-/* The table runs wider than other pages, so three or four seats fit across. The lobby matches it so the log stays put when the game starts. */
-.room-page:has(.table, .lobby-page) {
+/* The table runs wider than other pages, so three or four seats fit across. Every room screen shares that width, so nothing jumps as connecting gives way to the lobby and the lobby to the table; the narrower status and join screens center themselves inside it. */
+.room-page {
   width: min(90rem, 100%);
 }
 

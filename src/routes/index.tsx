@@ -3,7 +3,7 @@ import Plus from "@lucide/solid/icons/plus";
 import { Title } from "@solidjs/meta";
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { Button } from "@ui-sdk/solid/button";
-import { Field, FieldError, FieldLabel } from "@ui-sdk/solid/field";
+import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import {
   createOTPInputController,
   OTPInput,
@@ -21,6 +21,7 @@ import PageMeta, {
 } from "../components/page-meta";
 import PlayingCard from "../components/playing-card";
 import RecentRooms from "../components/recent-rooms";
+import { FieldFeedback, PendingLabel } from "../components/stable-text";
 import type { Card } from "../game/cards";
 import { CODE_ALPHABET, CODE_LENGTH, normalizeCode } from "../game/protocol";
 import { SHORTCUT_ACTIONS } from "../lib/home-shortcuts";
@@ -67,6 +68,8 @@ const CODE_CHARACTER_PATTERN = new RegExp(
 
 export default function Home() {
   const navigate = useNavigate();
+  // WARNING: the join form has no action, so before hydration Enter would reload Home and drop the code; its controls wait for `ready`.
+  const [ready, setReady] = createSignal(false);
   const [code, setCode] = createSignal("");
   const [createError, setCreateError] = createSignal("");
   const [codeError, setCodeError] = createSignal("");
@@ -137,6 +140,7 @@ export default function Home() {
 
   // WARNING: the home screen shortcuts open /?action=create or /?action=join; act once, then drop it so a reload doesn't repeat it.
   onSettled(() => {
+    setReady(true);
     const { action } = searchParams;
 
     if (action === undefined) {
@@ -200,16 +204,22 @@ export default function Home() {
           <div class="home-create">
             <Button
               data-variant="solid"
-              disabled={pending() !== null}
+              disabled={!ready() || pending() !== null}
               onClick={handleCreateRoom}
             >
               <Plus size={16} />
-              {pending() === "create" ? "Creating room…" : "Create room"}
+              <PendingLabel
+                pending={pending() === "create"}
+                idle="Create room"
+                busy="Creating room…"
+              />
             </Button>
             <p class="home-hint">You'll get a link to share with friends.</p>
-            <p class="error" role="alert">
-              {createError()}
-            </p>
+            <div class="field-feedback">
+              <p class="error" role="alert">
+                {createError()}
+              </p>
+            </div>
           </div>
           <p class="home-divider" aria-hidden="true">
             or join a room
@@ -232,6 +242,7 @@ export default function Home() {
               <OTPInput
                 autoComplete="off"
                 controller={codeInput}
+                disabled={!ready()}
                 inputMode="text"
                 maxLength={CODE_LENGTH}
                 onValueChange={(value) => {
@@ -249,21 +260,27 @@ export default function Home() {
                   </Repeat>
                 </OTPInputGroup>
               </OTPInput>
-              <FieldError role="alert">{codeError()}</FieldError>
+              <FieldFeedback>{codeError()}</FieldFeedback>
             </Field>
             <Button
               type="submit"
               data-variant={code().length === CODE_LENGTH ? "solid" : undefined}
-              disabled={pending() !== null}
+              disabled={!ready() || pending() !== null}
             >
               <ArrowRight size={16} />
-              {pending() === "join" ? "Checking room…" : "Join room"}
+              <PendingLabel
+                pending={pending() === "join"}
+                idle="Join room"
+                busy="Checking room…"
+              />
             </Button>
           </form>
-          <RecentRooms />
-          <InstallApp />
         </section>
         <HomeGuide />
+        <div class="panel home-followup">
+          <RecentRooms />
+          <InstallApp />
+        </div>
       </div>
     </main>
   );

@@ -588,7 +588,7 @@
     display: inline-grid;
     place-items: center;
     inline-size: 1rem;
-    aspect-ratio: 5 / 7;
+    aspect-ratio: 1 / var(--card-height-per-width);
     /* The chip is taller than a line. Without these margins it stretches its line box, and where the name falls back to bottom alignment (no baseline-source) it would sink below the text. */
     margin-block: -0.25rem;
     border: 1px solid var(--chip-color);
@@ -608,6 +608,7 @@
     background: color-mix(in oklab, var(--success) 14%, transparent);
     color: var(--success);
     font-family: var(--font-numeral);
+    font-variant-numeric: tabular-nums;
     font-weight: 900;
   }
 

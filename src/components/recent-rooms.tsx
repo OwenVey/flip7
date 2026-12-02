@@ -86,7 +86,7 @@ const createRecentRooms = () => {
   return rooms;
 };
 
-/** Rooms this browser can rejoin, listed under Play once the server confirms they still exist. */
+/** Rooms this browser can rejoin, listed on Home once the server confirms they still exist. */
 export default function RecentRooms() {
   const rooms = createRecentRooms();
   const navigate = useNavigate();
@@ -94,10 +94,8 @@ export default function RecentRooms() {
 
   return (
     <Show when={rooms().length > 0}>
-      <p class="home-divider" aria-hidden="true">
-        or jump back in
-      </p>
-      <section class="home-recent" aria-label="Your recent rooms">
+      <section class="home-recent stack" aria-label="Your recent rooms">
+        <h2>Recent rooms</h2>
         <ul class="home-recent-list">
           <For each={rooms()}>
             {(room) => (

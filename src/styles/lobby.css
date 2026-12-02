@@ -379,3 +379,8 @@ button.room-code {
   text-align: center;
   text-wrap: balance;
 }
+
+/* Once the game can start, the hint hides but keeps its lines, so the panel's height holds. */
+.start-hint[aria-hidden="true"] {
+  visibility: hidden;
+}
