@@ -215,9 +215,11 @@ export default function Home() {
               />
             </Button>
             <p class="home-hint">You'll get a link to share with friends.</p>
-            <p class="error" role="alert">
-              {createError()}
-            </p>
+            <div class="field-feedback">
+              <p class="error" role="alert">
+                {createError()}
+              </p>
+            </div>
           </div>
           <p class="home-divider" aria-hidden="true">
             or join a room

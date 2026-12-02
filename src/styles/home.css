@@ -200,6 +200,12 @@
 }
 
 /* Browser-only content grows below both panels without moving either one. */
+.panel.home-followup {
+  @media (--lg) {
+    grid-column: 1 / -1;
+  }
+}
+
 .home-followup:not(:has(.home-recent, .home-install)) {
   display: none;
 }

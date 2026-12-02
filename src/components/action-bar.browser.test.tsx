@@ -104,59 +104,88 @@ describe(ActionBar, () => {
       const headline =
         "Ben is offline. Pick who gets their Freeze, or the game will play it for them soon.";
 
-      const prompts: [BarPrompt, HeldCard[]][] = [
-        [{ controls: { kind: "none" }, headline, yours: false }, []],
-        [
-          {
+      interface PhaseCase {
+        gameOver?: boolean;
+        held?: HeldCard[];
+        prompt: BarPrompt;
+        roundResults?: boolean;
+      }
+
+      const phases: PhaseCase[] = [
+        { prompt: { controls: { kind: "none" }, headline, yours: false } },
+        {
+          prompt: {
             controls: { canStay: true, kind: "turn", roundPoints: 23 },
             headline: "Your turn",
             note: "23 points this round",
             yours: true,
           },
-          [],
-        ],
-        [
-          {
+        },
+        {
+          held: HELD,
+          prompt: {
             card: FREEZE,
             controls: { kind: "none" },
             headline,
             yours: false,
           },
-          HELD,
-        ],
-        [
-          {
+        },
+        {
+          prompt: {
             controls: { kind: "nextRound" },
             headline: "Round 3 is over",
             note: "Ana banked 41 points and leads with 163",
             yours: true,
           },
-          [],
-        ],
-        [
-          {
+          roundResults: true,
+        },
+        {
+          prompt: {
+            controls: {
+              kind: "waitForHost",
+              text: "Waiting for Bartholomew-Alexander to start the next round.",
+            },
+            headline: "Round 3 is over",
+            note: "You banked 41 points",
+            yours: false,
+          },
+          roundResults: true,
+        },
+        {
+          gameOver: true,
+          prompt: {
             controls: { canStart: true, kind: "gameOver" },
             headline: "Ana wins with 212 points",
             winner: true,
             yours: true,
           },
-          [],
-        ],
+        },
+        {
+          gameOver: true,
+          prompt: {
+            controls: {
+              kind: "waitForHost",
+              text: "Waiting for Bartholomew-Alexander to play again or head back to the lobby.",
+            },
+            headline: "Ana wins with 212 points",
+            winner: true,
+            yours: false,
+          },
+        },
       ];
 
-      const [current, setCurrent] = createSignal<[BarPrompt, HeldCard[]]>([
-        { controls: { kind: "none" }, yours: false },
-        [],
-      ]);
+      const [current, setCurrent] = createSignal<PhaseCase>({
+        prompt: { controls: { kind: "none" }, yours: false },
+      });
 
       render(() => (
         <div class="table">
           <ActionBar
-            room={{ ...room(), held: current()[1] }}
+            room={{ ...room(), held: current().held ?? [] }}
             send={vi.fn<RoomConnection["send"]>()}
-            prompt={current()[0]}
-            gameOver={false}
-            roundResults={false}
+            prompt={current().prompt}
+            gameOver={current().gameOver ?? false}
+            roundResults={current().roundResults ?? false}
           />
         </div>
       ));
@@ -164,18 +193,20 @@ describe(ActionBar, () => {
       const bar = page.getByRole("region").element();
       const scroller = bar.querySelector(".action-bar-scroll");
 
-      const heights = prompts.map((entry) => {
+      const measurements = phases.map((entry) => {
         setCurrent(entry);
         flush();
 
-        return [
-          bar.getBoundingClientRect().height,
-          (scroller?.scrollHeight ?? 0) <= (scroller?.clientHeight ?? 0),
-        ];
+        return {
+          fits: (scroller?.scrollHeight ?? 0) <= (scroller?.clientHeight ?? 0),
+          height: bar.getBoundingClientRect().height,
+        };
       });
 
-      const [first] = heights;
-      expect(heights).toStrictEqual(prompts.map(() => [first?.[0], true]));
+      const [first] = measurements;
+      expect(measurements).toStrictEqual(
+        phases.map(() => ({ fits: true, height: first?.height }))
+      );
     }
   );
 });

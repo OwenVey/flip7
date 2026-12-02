@@ -103,47 +103,45 @@ const StressPage = () => {
   return (
     <>
       <SiteNav />
-      <Show when={mounted()}>
-        <div class="stress-controls">
-          <button
-            type="button"
-            data-slot="button"
-            data-size="sm"
-            aria-expanded={open() ? "true" : "false"}
-            onClick={() => {
-              setOpen(!open());
+      <div class="stress-controls">
+        <button
+          type="button"
+          data-slot="button"
+          data-size="sm"
+          aria-expanded={open() ? "true" : "false"}
+          onClick={() => {
+            setOpen(!open());
+          }}
+        >
+          {open() ? "Hide" : "Stress data"}
+        </button>
+        <Show when={open()}>
+          <Segments
+            name="Data"
+            options={DATASETS}
+            value={dataset()}
+            onPick={(data) => {
+              setParams({ data }, { replace: true });
             }}
-          >
-            {open() ? "Hide" : "Stress data"}
-          </button>
-          <Show when={open()}>
-            <Segments
-              name="Data"
-              options={DATASETS}
-              value={dataset()}
-              onPick={(data) => {
-                setParams({ data }, { replace: true });
-              }}
-            />
-            <Segments
-              name="Phase"
-              options={PHASES}
-              value={phase()}
-              onPick={(next) => {
-                setParams({ phase: next }, { replace: true });
-              }}
-            />
-            <Segments
-              name="Viewer"
-              options={VIEWERS}
-              value={viewer()}
-              onPick={(as) => {
-                setParams({ as }, { replace: true });
-              }}
-            />
-          </Show>
-        </div>
-      </Show>
+          />
+          <Segments
+            name="Phase"
+            options={PHASES}
+            value={phase()}
+            onPick={(next) => {
+              setParams({ phase: next }, { replace: true });
+            }}
+          />
+          <Segments
+            name="Viewer"
+            options={VIEWERS}
+            value={viewer()}
+            onPick={(as) => {
+              setParams({ as }, { replace: true });
+            }}
+          />
+        </Show>
+      </div>
       <main class="room-page stress-preview">
         <Show when={view()} keyed>
           {(current) => {
