@@ -84,7 +84,13 @@
     font-weight: 800;
     line-height: var(--leading-none);
 
+    &[data-banked] {
+      min-inline-size: 8ch;
+    }
+
     &[data-projected] {
+      min-inline-size: 4ch;
+      text-align: end;
       color: var(--ink-soft);
     }
   }
@@ -160,7 +166,7 @@
       calc(0.5rem + env(safe-area-inset-bottom))
       calc(0.5rem + env(safe-area-inset-left));
     z-index: 2;
-    height: auto;
+    height: 9rem;
     max-height: 55dvh;
 
     & .action-bar-scroll {
@@ -177,29 +183,58 @@
   }
 
   .action-bar-content {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: var(--control-height-lg) minmax(0, 1fr);
+    grid-template-rows: calc(3 * var(--text-lg) * var(--leading-none)) auto;
+    align-content: start;
     gap: 0.5rem 0.75rem;
     padding: 0.625rem 0.75rem;
 
-    /* In the narrowest bar (a phone 25rem wide or less) the held pile drops its label and stacks its cards, leaving the prompt room. */
-    @container action-bar (width <= 23.75rem) {
-      & .held-pile-label {
-        display: none;
+    & > :is(.deck, .action-bar-trophy) {
+      grid-column: 1;
+      grid-row: 1;
+      justify-self: start;
+    }
+
+    & .headline {
+      grid-column: 2;
+      grid-row: 1;
+      align-self: stretch;
+      -webkit-line-clamp: 3;
+    }
+
+    /* Dealt and held cards get their own row so the headline keeps its full width. */
+    & .action-bar-cards {
+      display: none;
+      grid-column: 1 / -1;
+      grid-template-columns: var(--choice-card-width) max-content;
+      grid-template-rows: calc(var(--choice-card-width) * 7 / 5);
+      gap: 0.75rem;
+      align-items: center;
+      overflow-x: auto;
+      padding: 0.125rem 0.25rem;
+
+      &:has(.held-pile, .dealt-action-card) {
+        display: grid;
       }
 
-      & .held-pile-cards > .card + .card {
-        margin-inline-start: calc(var(--card-width) * -0.55);
+      & .dealt-action-card {
+        grid-column: 1;
+        grid-row: 1;
+        margin-block: 0;
+      }
+
+      & .held-pile {
+        grid-column: 2;
+        grid-row: 1;
       }
     }
 
-    /* The message shares the deck's row; only the buttons take a row of their own. */
-    & .headline {
-      flex: 1 1 0;
+    & .headline[data-winner-headline] {
+      -webkit-line-clamp: 2;
     }
 
     & .headline[data-round-results] {
-      -webkit-line-clamp: 3;
-
       & .muted {
         display: block;
       }
@@ -209,12 +244,13 @@
       }
     }
 
-    & > p.muted {
-      flex: 1 1 100%;
+    & > p.muted,
+    & .action-buttons {
+      grid-column: 1 / -1;
+      grid-row: 2;
     }
 
     & .action-buttons {
-      flex: 1 1 100%;
       max-width: none;
     }
 
@@ -841,7 +877,10 @@
   --hand-card-width: 3.25rem;
   --hand-pad: 0.5rem;
   display: grid;
-  grid-auto-columns: minmax(0, calc(var(--hand-card-width) + 0.375rem));
+  grid-template-columns: repeat(
+    7,
+    minmax(0, calc(var(--hand-card-width) + 0.375rem))
+  );
   grid-auto-flow: column;
   align-items: center;
   justify-content: start;

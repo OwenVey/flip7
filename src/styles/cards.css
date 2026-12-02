@@ -356,10 +356,11 @@
 }
 
 .deck-count {
+  font-variant-numeric: tabular-nums;
   position: absolute;
   inset-block-end: -0.125rem;
   inset-inline-end: 0.25rem;
-  min-width: 1.375rem;
+  min-width: 1.75rem;
   padding: 0 0.25rem;
   border: 1.5px solid var(--ink);
   border-radius: var(--radius-full);

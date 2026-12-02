@@ -75,6 +75,7 @@
   font-family: var(--font-numeral);
   font-size: var(--text-lg);
   font-weight: 900;
+  font-variant-numeric: tabular-nums;
 }
 
 .leaderboard-round {
@@ -91,8 +92,8 @@
     display: flex;
     gap: 0.25rem;
     align-items: center;
-    inline-size: fit-content;
-    margin-inline-start: auto;
+    justify-content: end;
+    inline-size: 100%;
   }
 
   &[data-round-state="banked"] {

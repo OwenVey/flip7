@@ -67,6 +67,7 @@ const CODE_CHARACTER_PATTERN = new RegExp(
 
 export default function Home() {
   const navigate = useNavigate();
+  const [ready, setReady] = createSignal(false);
   const [code, setCode] = createSignal("");
   const [createError, setCreateError] = createSignal("");
   const [codeError, setCodeError] = createSignal("");
@@ -137,6 +138,7 @@ export default function Home() {
 
   // WARNING: the home screen shortcuts open /?action=create or /?action=join; act once, then drop it so a reload doesn't repeat it.
   onSettled(() => {
+    setReady(true);
     const { action } = searchParams;
 
     if (action === undefined) {
@@ -200,11 +202,15 @@ export default function Home() {
           <div class="home-create">
             <Button
               data-variant="solid"
-              disabled={pending() !== null}
+              disabled={!ready() || pending() !== null}
               onClick={handleCreateRoom}
             >
               <Plus size={16} />
-              {pending() === "create" ? "Creating room…" : "Create room"}
+              <span class="pending-label" data-pending-label="Creating room…">
+                <span>
+                  {pending() === "create" ? "Creating room…" : "Create room"}
+                </span>
+              </span>
             </Button>
             <p class="home-hint">You'll get a link to share with friends.</p>
             <p class="error" role="alert">
@@ -232,6 +238,7 @@ export default function Home() {
               <OTPInput
                 autoComplete="off"
                 controller={codeInput}
+                disabled={!ready()}
                 inputMode="text"
                 maxLength={CODE_LENGTH}
                 onValueChange={(value) => {
@@ -249,21 +256,29 @@ export default function Home() {
                   </Repeat>
                 </OTPInputGroup>
               </OTPInput>
-              <FieldError role="alert">{codeError()}</FieldError>
+              <div class="field-feedback">
+                <FieldError role="alert">{codeError()}</FieldError>
+              </div>
             </Field>
             <Button
               type="submit"
               data-variant={code().length === CODE_LENGTH ? "solid" : undefined}
-              disabled={pending() !== null}
+              disabled={!ready() || pending() !== null}
             >
               <ArrowRight size={16} />
-              {pending() === "join" ? "Checking room…" : "Join room"}
+              <span class="pending-label" data-pending-label="Checking room…">
+                <span>
+                  {pending() === "join" ? "Checking room…" : "Join room"}
+                </span>
+              </span>
             </Button>
           </form>
-          <RecentRooms />
-          <InstallApp />
         </section>
         <HomeGuide />
+        <div class="panel home-followup">
+          <RecentRooms />
+          <InstallApp />
+        </div>
       </div>
     </main>
   );

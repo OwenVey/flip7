@@ -213,7 +213,9 @@ export default function JoinForm(props: JoinFormProps) {
             <FieldDescription>
               No account needed. Tap your avatar to change it.
             </FieldDescription>
-            <FieldError role="alert">{error()}</FieldError>
+            <div class="field-feedback">
+              <FieldError role="alert">{error()}</FieldError>
+            </div>
           </Field>
           <Button
             type="submit"
@@ -235,9 +237,16 @@ export default function JoinForm(props: JoinFormProps) {
             aria-describedby="join-watch-hint"
           >
             <Eye size={16} aria-hidden="true" />
-            {props.watchPending === true
-              ? "Connecting…"
-              : "Watch without joining"}
+            <span
+              class="pending-label"
+              data-pending-label="Watch without joining"
+            >
+              <span>
+                {props.watchPending === true
+                  ? "Connecting…"
+                  : "Watch without joining"}
+              </span>
+            </span>
           </Button>
           <p id="join-watch-hint" class="muted join-watch-hint">
             No name needed. You can take a seat any time.

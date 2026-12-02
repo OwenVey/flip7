@@ -358,3 +358,25 @@
     }
   }
 }
+
+.field-feedback {
+  min-block-size: 1lh;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+/* Both states contribute the same label width, keeping the button's icon fixed. */
+.pending-label {
+  display: inline-grid;
+  justify-items: start;
+
+  &::before,
+  & > span {
+    grid-area: 1 / 1;
+  }
+
+  &::before {
+    visibility: hidden;
+    content: attr(data-pending-label);
+  }
+}

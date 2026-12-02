@@ -1,15 +1,18 @@
-[data-stress-toggle] {
-  position: fixed;
-  inset-inline: 0.5rem;
-  inset-block-end: 0.5rem;
-  z-index: 2147483647;
+/* Keep the page shell's sizing independent of the fixture currently rendered. */
+body:has(> .stress-preview) {
   display: flex;
+  flex-direction: column;
+}
+
+.stress-controls {
+  display: flex;
+  flex: none;
   flex-wrap: wrap;
+  gap: 0.5rem;
   align-items: center;
   justify-content: center;
-  width: fit-content;
-  margin-inline: auto;
-  gap: 0.5rem;
+  margin: 0.5rem 1rem 0;
+  padding: 0.5rem;
 
   fieldset {
     display: flex;

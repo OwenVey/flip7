@@ -91,8 +91,6 @@ export default function Lobby(props: {
 
   const missing = () => Math.max(0, MIN_PLAYERS - props.room.players.length);
 
-  const openSeats = createMemo(() => MAX_PLAYERS - props.room.players.length);
-
   const startHintId = createUniqueId();
 
   // WARNING: CSS can't tell a join from a page load, so only rows added after the first render animate.
@@ -228,12 +226,16 @@ export default function Lobby(props: {
                     <Play size={16} aria-hidden="true" />
                     Start game
                   </Button>
-                  <Show when={!moves().host.start}>
-                    <p id={startHintId} class="start-hint">
+                  <p
+                    id={startHintId}
+                    class="start-hint"
+                    aria-hidden={moves().host.start ? "true" : undefined}
+                  >
+                    <Show when={!moves().host.start}>
                       Add a bot or invite {missing()} more{" "}
                       {missing() === 1 ? "player" : "players"}.
-                    </p>
-                  </Show>
+                    </Show>
+                  </p>
                 </div>
               </div>
             </section>
@@ -288,12 +290,14 @@ export default function Lobby(props: {
                 </li>
               )}
             </For>
-            <Repeat count={openSeats()}>
+            <Repeat count={MAX_PLAYERS}>
               {(index) => (
-                <OpenSeat
-                  next={index === 0}
-                  locked={props.room.settings.locked}
-                />
+                <Show when={index >= props.room.players.length}>
+                  <OpenSeat
+                    next={index === props.room.players.length}
+                    locked={props.room.settings.locked}
+                  />
+                </Show>
               )}
             </Repeat>
           </ul>

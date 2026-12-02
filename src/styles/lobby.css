@@ -372,6 +372,7 @@ button.room-code {
 
 /* Says what Start game is waiting for, as a quiet footnote under the button. */
 .start-hint {
+  min-block-size: 1lh;
   margin: 0;
   color: var(--ink-soft);
   font-size: var(--text-sm);
