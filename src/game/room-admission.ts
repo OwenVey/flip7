@@ -46,12 +46,22 @@ export interface AdmissionDeps {
   newId: () => string;
 }
 
+type AdmissionMessage = Extract<
+  ClientMessage,
+  { type: "join" | "watch" | "watchInstead" | "stopWatching" }
+>;
+
 export type AdmissionRequest =
-  | Extract<
-      ClientMessage,
-      { type: "join" | "watch" | "watchInstead" | "stopWatching" }
-    >
+  | AdmissionMessage
   | { type: "rejoin"; token: string };
+
+export const isAdmissionMessage = (
+  message: ClientMessage
+): message is AdmissionMessage =>
+  message.type === "join" ||
+  message.type === "watch" ||
+  message.type === "watchInstead" ||
+  message.type === "stopWatching";
 
 type AdmissionDecision =
   | { kind: "joined"; playerId: string }
@@ -59,7 +69,15 @@ type AdmissionDecision =
   | { kind: "startedWatching"; removedSeats: string[] }
   | { kind: "stoppedWatching" }
   | { kind: "watchError"; message: string }
+  | { kind: "preview" }
   | { kind: "unchanged" };
+
+interface AdmissionContext {
+  stored: StoredRoom;
+  seats: Seats;
+  deps: AdmissionDeps;
+  connectionId: string;
+}
 
 export const admissionFor = (seats: Seats, id: string) =>
   [...seats.connections()].find((connection) => connection.id === id)
@@ -118,10 +136,7 @@ export const evictFromRoom = (
 };
 
 const join = (
-  stored: StoredRoom,
-  seats: Seats,
-  deps: AdmissionDeps,
-  connectionId: string,
+  { connectionId, deps, seats, stored }: AdmissionContext,
   request: Extract<AdmissionRequest, { type: "join" | "rejoin" }>
 ) => {
   const { game } = stored;
@@ -149,7 +164,7 @@ const join = (
     playerId = known.id;
   } else {
     if (request.type === "rejoin") {
-      return { kind: "unchanged" } satisfies AdmissionDecision;
+      return { kind: "preview" } satisfies AdmissionDecision;
     }
 
     const name = cleanName(request.name);
@@ -180,12 +195,7 @@ const join = (
   return { kind: "joined", playerId } satisfies AdmissionDecision;
 };
 
-const watch = (
-  stored: StoredRoom,
-  seats: Seats,
-  now: () => number,
-  connectionId: string
-) => {
+const watch = ({ connectionId, deps, seats, stored }: AdmissionContext) => {
   const current = admissionFor(seats, connectionId);
 
   if (isSeat(current)) {
@@ -214,8 +224,9 @@ const watch = (
     } satisfies AdmissionDecision;
   }
 
-  seats.assign(connectionId, { watchedAt: now() });
-  stored.lastActiveAt = now();
+  const now = deps.now();
+  seats.assign(connectionId, { watchedAt: now });
+  stored.lastActiveAt = now;
 
   return {
     kind: "startedWatching",
@@ -223,12 +234,12 @@ const watch = (
   } satisfies AdmissionDecision;
 };
 
-const watchInstead = (
-  stored: StoredRoom,
-  seats: Seats,
-  deps: AdmissionDeps,
-  connectionId: string
-) => {
+const watchInstead = ({
+  connectionId,
+  deps,
+  seats,
+  stored,
+}: AdmissionContext) => {
   const current = admissionFor(seats, connectionId);
 
   if (!isSeat(current) || !findPlayer(stored.game, current.playerId)) {
@@ -272,18 +283,20 @@ export const planAdmission = (
   connectionId: string,
   request: AdmissionRequest
 ) => {
+  const context: AdmissionContext = { connectionId, deps, seats, stored };
+
   switch (request.type) {
     case "join":
     case "rejoin": {
-      return join(stored, seats, deps, connectionId, request);
+      return join(context, request);
     }
 
     case "watch": {
-      return watch(stored, seats, deps.now, connectionId);
+      return watch(context);
     }
 
     case "watchInstead": {
-      return watchInstead(stored, seats, deps, connectionId);
+      return watchInstead(context);
     }
 
     case "stopWatching": {
@@ -305,6 +318,13 @@ export const planAdmission = (
 
 type CurrentRoom = StoredRoom | "unsupported" | null;
 
+const rejectProtocol = (room: CurrentRoom, protocolVersion: number | null) =>
+  room !== null &&
+  room !== "unsupported" &&
+  protocolVersion !== PROTOCOL_VERSION
+    ? { code: RELOAD_REQUIRED_CLOSE_CODE, reason: "Reload required" }
+    : null;
+
 const rejectBeforeCapacity = (
   room: CurrentRoom,
   protocolVersion: number | null
@@ -317,11 +337,7 @@ const rejectBeforeCapacity = (
     return { code: ROOM_MISSING_CLOSE_CODE, reason: "Room closed" };
   }
 
-  if (protocolVersion !== PROTOCOL_VERSION) {
-    return { code: RELOAD_REQUIRED_CLOSE_CODE, reason: "Reload required" };
-  }
-
-  return null;
+  return rejectProtocol(room, protocolVersion);
 };
 
 /** Admission decisions that read the current Room and open connections outside the plan. */
@@ -373,6 +389,8 @@ export const createRoomAdmission = (
 
   return {
     checkConnection,
+    rejectProtocol: (protocolVersion: number | null) =>
+      rejectProtocol(currentRoom(), protocolVersion),
     releaseRejoin: (id: string) => {
       rejoining.delete(id);
     },

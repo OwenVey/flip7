@@ -31,6 +31,7 @@ import {
   admissionFor,
   countSpectators,
   evictFromRoom,
+  isAdmissionMessage,
   JOIN_FIRST,
   planAdmission,
   seatedConnections,
@@ -95,6 +96,15 @@ export interface RoomPassing {
   effects: RoomEffect[];
   save: false;
 }
+
+export const closingConnections = (
+  effects: readonly (PlannedEffect | RoomEffect)[]
+) =>
+  new Set(
+    effects.flatMap((effect) =>
+      effect.type === "close" ? [effect.connectionId] : []
+    )
+  );
 
 const reply = (message: ServerMessage) =>
   ({ message, type: "reply" }) satisfies PlannedEffect;
@@ -268,11 +278,7 @@ export const planRoom = (
       } satisfies RoomEffect;
     });
 
-    const closing = new Set(
-      planned.flatMap((effect) =>
-        effect.type === "close" ? [effect.connectionId] : []
-      )
-    );
+    const closing = closingConnections(planned);
 
     const deadlines = [...seats.connections()].flatMap((connection) =>
       closing.has(connection.id) ? [] : [connectionDeadline(connection)]
@@ -530,6 +536,10 @@ export const planRoom = (
           return rejectWatch(decision.message);
         }
 
+        case "preview": {
+          return passing([reply(viewFor(connectionId))]);
+        }
+
         case "unchanged": {
           return passing([]);
         }
@@ -541,16 +551,11 @@ export const planRoom = (
     });
 
   const receive = (connectionId: string, message: ClientMessage) => {
-    const { type } = message;
-
-    if (
-      type === "join" ||
-      type === "watch" ||
-      type === "watchInstead" ||
-      type === "stopWatching"
-    ) {
+    if (isAdmissionMessage(message)) {
       return admit(connectionId, message);
     }
+
+    const { type } = message;
 
     if (type === "chat") {
       return handleChat(connectionId, message.text);

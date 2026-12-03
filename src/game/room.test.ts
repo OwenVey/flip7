@@ -1910,7 +1910,7 @@ describe("Visitors and the connection limit", () => {
     expect(closesOf(h.socket("last-visitor"))).toStrictEqual([]);
   });
 
-  it("keeps a rejoining connection a Visitor if an earlier save revokes its token", async () => {
+  it("keeps a rejoining connection a Visitor and sends a preview if an earlier save revokes its token", async () => {
     const h = await harness();
     await h.join("host", "Ana");
     const guest = await h.join("guest", "Ben");
@@ -1928,11 +1928,29 @@ describe("Visitors and the connection limit", () => {
     await kicked;
     await rejoin;
 
-    expect(framesOf(returning)).toStrictEqual([]);
+    expect(framesOf(returning)).toMatchObject([{ type: "preview" }]);
     expect(h.admission(returning.id)).toBeNull();
-    expect(
-      typesTo(await h.send(returning.id, { type: "sync" }), returning.id)
-    ).toStrictEqual(["preview"]);
+  });
+
+  it("flushes departures if a rejoining socket drops while its Seat is being saved", async () => {
+    const h = await harness();
+    const ana = await h.join("ana-tab", "Ana");
+    await h.closed("ana-tab");
+
+    const held = h.store.holdWrites();
+    const returning = h.net.open("ana-return", h.now());
+    const rejoin = h.room().connect(returning.id, PROTOCOL_VERSION, ana.token);
+    await held.started;
+
+    try {
+      returning.open = false;
+    } finally {
+      held.release();
+    }
+
+    await rejoin;
+
+    expect(player(h, ana.playerId).connected).toBeFalsy();
   });
 
   it("turns a connection away only when every open connection is admitted", async () => {

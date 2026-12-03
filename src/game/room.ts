@@ -2,16 +2,11 @@ import { parseClientMessage } from "./client-message";
 import type { ClientMessage } from "./client-message";
 import { findPlayer } from "./engine";
 import { carryLogSizes } from "./game-log";
-import {
-  PROTOCOL_VERSION,
-  RELOAD_REQUIRED_CLOSE_CODE,
-  ROOM_MISSING_CLOSE_CODE,
-  ROOM_UPDATING_CLOSE_CODE,
-} from "./protocol";
+import { ROOM_MISSING_CLOSE_CODE, ROOM_UPDATING_CLOSE_CODE } from "./protocol";
 import type { PreviewMessage, ServerMessage } from "./protocol";
 import { createRoomAdmission, JOIN_FIRST } from "./room-admission";
 import type { AdmissionDeps, OpenConnection, Seats } from "./room-admission";
-import { planRoom } from "./room-plan";
+import { closingConnections, planRoom } from "./room-plan";
 import type { RoomOutcome, RoomPassing } from "./room-plan";
 import { createRoomRequestLimits } from "./room-request-limits";
 import { isSeat, newStoredRoom } from "./stored-room";
@@ -330,13 +325,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       }
     }
 
-    const closing = new Set(
-      result.effects.flatMap((effect) =>
-        effect.type === "close" ? [effect.connectionId] : []
-      )
-    );
-
-    commitSeats(changes, closing);
+    commitSeats(changes, closingConnections(result.effects));
     deliver(result, seats, sender);
 
     if (result.save && result.expired) {
@@ -548,6 +537,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
             admissionPolicy.releaseRejoin(id);
           }
 
+          await tryFlush();
           await scheduleVisitor(id);
         });
 
@@ -578,8 +568,10 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       }),
 
     enforceProtocol: (id: string, protocolVersion: number | null) => {
-      if (stored && protocolVersion !== PROTOCOL_VERSION) {
-        close(id, RELOAD_REQUIRED_CLOSE_CODE, "Reload required");
+      const rejection = admissionPolicy.rejectProtocol(protocolVersion);
+
+      if (rejection) {
+        close(id, rejection.code, rejection.reason);
       }
     },
 
