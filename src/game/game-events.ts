@@ -137,6 +137,10 @@ export const GameEventSchema = v.variant("type", [
 /** A player as the log names them, with their name at the time. */
 export type LogPlayer = v.InferOutput<typeof LogPlayerSchema>;
 
+/** A player as the log names them now. */
+export const named = ({ id, name }: LogPlayer) =>
+  ({ id, name }) satisfies LogPlayer;
+
 /** A player's recorded score, at round end or when they win the game. */
 export type LoggedScore = v.InferOutput<typeof LoggedScoreSchema>;
 
@@ -166,16 +170,16 @@ const moverPlayer = (by: Mover | LogPlayer | null) => {
 
 /** The players an event is about: whoever moved or played a card first, then whom it happened to. */
 export const eventPlayers = (event: GameEvent) => {
-  const named = [
+  const players = [
     "by" in event ? moverPlayer(event.by) : null,
     "player" in event ? event.player : null,
     "target" in event ? event.target : null,
     "dealer" in event ? event.dealer : null,
   ].filter((player) => player !== null);
 
-  return named.filter(
+  return players.filter(
     (player, index) =>
-      named.findIndex((other) => other.id === player.id) === index
+      players.findIndex((other) => other.id === player.id) === index
   );
 };
 

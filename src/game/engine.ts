@@ -4,33 +4,19 @@ import {
   discardActionCards,
   evictFromActionCards,
   initialActionCards,
-  offerActionCardChoice,
-  startFlipThree,
+  dealCard,
 } from "./action-card-resolution";
-import type { ActionCardState, FlipDraw } from "./action-card-resolution";
+import type { ActionCardState } from "./action-card-resolution";
 import { decideBotMove } from "./bot";
-import {
-  buildDeck,
-  FLIP_SEVEN_COUNT,
-  isActionCard,
-  calculateRoundScore,
-  shuffle,
-  countUniqueNumberCards,
-} from "./cards";
-import type { ActionCard, Card, NumberCard, Random, RoundScore } from "./cards";
+import { buildDeck, calculateRoundScore, shuffle } from "./cards";
+import type { Card, Random, RoundScore } from "./cards";
 import type { ReactionEmoji } from "./chat-reactions";
-import type {
-  ActionDisposition,
-  ActionResult,
-  DealEvent,
-  DrawResult,
-  UnsequencedDealEvent,
-} from "./deal-events";
+import type { DealEvent } from "./deal-events";
 import { GameError } from "./game-error";
+import { named } from "./game-events";
 import type {
   GameEvent,
   LoggedScore,
-  LogPlayer,
   Mover,
   OfflineMover,
 } from "./game-events";
@@ -68,10 +54,11 @@ export type { ActionCardChoice, HeldCard } from "./action-card-resolution";
 
 export { GameError } from "./game-error";
 
+export { named } from "./game-events";
+
 export type { Player, RoundStatus } from "./player";
 
-/** How many Deal events each Room keeps for Deal playback. */
-export const DEAL_HISTORY_LIMIT = 40;
+export { DEAL_HISTORY_LIMIT } from "./deal-events";
 
 export const PHASES = ["lobby", "playing", "roundOver", "gameOver"] as const;
 
@@ -115,14 +102,18 @@ export interface GameState extends RoundState, GameLogState {
   moveSeq: number;
 }
 
+const initialRoundProgress = () => ({
+  atOpeningSlot: false,
+  flipThreeTargetIds: [],
+  openingSlots: [],
+  outOfCards: false,
+  turnId: null,
+});
+
 const initialRound = () =>
   ({
     ...initialActionCards(),
-    atOpeningSlot: false,
-    flipThreeTargetIds: [],
-    openingSlots: [],
-    outOfCards: false,
-    turnId: null,
+    ...initialRoundProgress(),
   }) satisfies RoundState;
 
 export const createGame = () => {
@@ -150,10 +141,6 @@ export const createGame = () => {
 
   return state;
 };
-
-/** A player as the log names them now. */
-export const named = ({ id, name }: LogPlayer) =>
-  ({ id, name }) satisfies LogPlayer;
 
 export const findPlayer = (state: GameState, id: string) =>
   state.players.find((player) => player.id === id);
@@ -188,9 +175,6 @@ const isActive = (state: GameState, id: string) =>
 const activePlayers = (state: GameState) =>
   state.players.filter((player) => player.status === "active");
 
-const hasSecondChance = (player: Player) =>
-  player.hand.some((card) => card.kind === "secondChance");
-
 const clearTable = (cards: Card[], player: Player) => {
   cards.push(...player.hand);
 
@@ -210,212 +194,6 @@ const clearRoundTable = (state: GameState, status: RoundStatus) => {
     clearTable(state.discard, player);
     player.status = status;
   }
-};
-
-const removeCard = (player: Player, card: Card) => {
-  player.hand = player.hand.filter((held) => held.id !== card.id);
-};
-
-const recordDeal = (state: GameState, event: UnsequencedDealEvent) => {
-  state.dealSeq += 1;
-  state.dealHistory = [
-    ...state.dealHistory,
-    { ...event, seq: state.dealSeq },
-  ].slice(-DEAL_HISTORY_LIMIT);
-};
-
-const recordAction = (state: GameState, disposition: ActionDisposition) => {
-  recordDeal(state, { ...disposition, type: "action" });
-};
-
-const draw = (state: GameState, random: Random) => {
-  if (state.deck.length === 0 && state.discard.length > 0) {
-    state.deck = shuffle(state.discard, random);
-    state.discard = [];
-    recordDeal(state, { deckCount: state.deck.length, type: "reshuffle" });
-    recordGameEvent(state, { type: "deckReshuffled" });
-  }
-
-  const card = state.deck.pop();
-
-  if (card) {
-    state.drawSeq += 1;
-  } else if (!state.outOfCards) {
-    state.outOfCards = true;
-    recordDeal(state, { type: "outOfCards" });
-    recordGameEvent(state, { type: "outOfCards" });
-  }
-
-  return card;
-};
-
-const placeNumberCard = (
-  state: GameState,
-  player: Player,
-  card: NumberCard
-) => {
-  const duplicate = player.hand.some(
-    (held) => held.kind === "number" && held.value === card.value
-  );
-
-  if (!duplicate) {
-    player.hand.push(card);
-
-    if (countUniqueNumberCards(player.hand) >= FLIP_SEVEN_COUNT) {
-      player.status = "flipSeven";
-      recordGameEvent(state, { player: named(player), type: "flipSeven" });
-
-      return { kind: "flipSeven" } satisfies DrawResult;
-    }
-
-    return { kind: "kept" } satisfies DrawResult;
-  }
-
-  const chance = player.hand.find((held) => held.kind === "secondChance");
-
-  if (chance) {
-    removeCard(player, chance);
-    state.discard.push(chance, card);
-    recordGameEvent(state, {
-      card: card.value,
-      player: named(player),
-      type: "secondChanceUsed",
-    });
-
-    return { kind: "saved", secondChanceId: chance.id } satisfies DrawResult;
-  }
-
-  player.status = "busted";
-  player.bustCard = card;
-  recordGameEvent(state, {
-    card: card.value,
-    player: named(player),
-    type: "busted",
-  });
-
-  return { kind: "bust" } satisfies DrawResult;
-};
-
-const applyAction = (
-  state: GameState,
-  owner: LogPlayer | null,
-  card: ActionCard,
-  targetId: string
-) => {
-  const target = getPlayer(state, targetId);
-  const by = owner && named(owner);
-  const parties = { byId: by?.id ?? null, playerId: targetId };
-
-  if (card.kind === "freeze") {
-    target.hand.push(card);
-    target.status = "frozen";
-    recordGameEvent(state, {
-      by,
-      points: calculateRoundScore(target.hand).total,
-      target: named(target),
-      type: "frozen",
-    });
-
-    return { ...parties, kind: "freeze" } satisfies ActionResult;
-  }
-
-  if (card.kind === "flipThree") {
-    startFlipThree(state, target.id, card);
-    recordGameEvent(state, {
-      by,
-      target: named(target),
-      type: "flipThreeStarted",
-    });
-
-    return { ...parties, kind: "flipThree" } satisfies ActionResult;
-  }
-
-  target.hand.push(card);
-  recordGameEvent(state, {
-    by,
-    target: named(target),
-    type: "secondChanceGiven",
-  });
-
-  return { ...parties, kind: "gift" } satisfies ActionResult;
-};
-
-const startAction = (state: GameState, owner: Player, card: ActionCard) => {
-  if (card.kind === "secondChance" && !hasSecondChance(owner)) {
-    owner.hand.push(card);
-    recordGameEvent(state, { player: named(owner), type: "secondChanceKept" });
-
-    return { kind: "kept" } satisfies DrawResult;
-  }
-
-  const options: string[] = [];
-
-  for (const player of activePlayers(state)) {
-    if (
-      card.kind !== "secondChance" ||
-      (player.id !== owner.id && !hasSecondChance(player))
-    ) {
-      options.push(player.id);
-    }
-  }
-
-  if (card.kind === "secondChance" && options.length === 0) {
-    recordGameEvent(state, {
-      player: named(owner),
-      type: "secondChanceDiscarded",
-    });
-  }
-
-  const targetId = offerActionCardChoice(state, owner.id, card, options);
-
-  if (targetId !== null) {
-    return applyAction(state, owner, card, targetId);
-  }
-
-  return options.length === 0
-    ? ({ kind: "discard", playerId: owner.id } satisfies DrawResult)
-    : ({ kind: "choice" } satisfies DrawResult);
-};
-
-const placeDealtCard = (state: GameState, player: Player, card: Card) => {
-  if (card.kind === "number") {
-    return placeNumberCard(state, player, card);
-  }
-
-  if (!isActionCard(card)) {
-    player.hand.push(card);
-
-    return { kind: "kept" } satisfies DrawResult;
-  }
-
-  return startAction(state, player, card);
-};
-
-const resolveDealtCard = (
-  state: GameState,
-  player: Player,
-  card: Card,
-  source?: FlipDraw | "hit"
-) => {
-  const flip = source === "hit" ? undefined : source;
-
-  const result: DrawResult =
-    flip?.held === true
-      ? { kind: "held" }
-      : placeDealtCard(state, player, card);
-
-  if (flip && !state.flipThreeTargetIds.includes(player.id)) {
-    state.flipThreeTargetIds = [...state.flipThreeTargetIds, player.id];
-  }
-
-  recordDeal(state, {
-    card,
-    flip: flip?.progress ?? null,
-    ...(source === "hit" && { hit: true }),
-    playerId: player.id,
-    result,
-    type: "draw",
-  });
 };
 
 const nextActiveAfter = (state: GameState, index: number) => {
@@ -438,10 +216,8 @@ const roundIsOver = (state: GameState) =>
   activePlayers(state).length === 0;
 
 const closeRound = (state: GameState) => {
-  discardActionCards(state, (disposition) => {
-    recordAction(state, disposition);
-  });
-  Object.assign(state, initialRound());
+  discardActionCards(state);
+  Object.assign(state, initialRoundProgress());
 };
 
 const finishRound = (state: GameState) => {
@@ -521,31 +297,12 @@ const stepDeal = (state: GameState, random: Random) => {
     return true;
   }
 
-  const card = draw(state, random);
-
-  if (card) {
-    resolveDealtCard(state, player, card);
-  }
+  dealCard(state, player, random);
 
   return true;
 };
 
 const advance = (state: GameState, random: Random) => {
-  const effects = {
-    apply: (owner: LogPlayer | null, card: ActionCard, targetId: string) =>
-      applyAction(state, owner, card, targetId),
-    draw: () => draw(state, random),
-    flip: (playerId: string, card: Card, flip: FlipDraw) => {
-      resolveDealtCard(state, getPlayer(state, playerId), card, flip);
-    },
-    resolve: (disposition: ActionDisposition) => {
-      recordAction(state, disposition);
-    },
-    say: (event: GameEvent) => {
-      recordGameEvent(state, event);
-    },
-  };
-
   while (state.phase === "playing" && !state.choice) {
     if (roundIsOver(state)) {
       finishRound(state);
@@ -553,7 +310,7 @@ const advance = (state: GameState, random: Random) => {
       return;
     }
 
-    if (advanceActionCards(state, effects)) {
+    if (advanceActionCards(state, random)) {
       continue;
     }
 
@@ -831,11 +588,7 @@ export const hit = (state: GameState, playerId: string, random: Random) => {
   const player = getPlayer(state, playerId);
   moveOn(state);
   endTurn(state, player);
-  const card = draw(state, random);
-
-  if (card) {
-    resolveDealtCard(state, player, card, "hit");
-  }
+  dealCard(state, player, random, { hit: true });
 
   advance(state, random);
 };
@@ -873,23 +626,7 @@ export const choose = (
   assertMove(state, playerId, { targetId, type: "choose" });
   moveOn(state);
 
-  const card = chooseActionCard(state, targetId, {
-    resolve: (disposition) => {
-      recordAction(state, disposition);
-    },
-    say: (event) => {
-      recordGameEvent(state, event);
-    },
-  });
-
-  if (card) {
-    recordAction(state, {
-      card,
-      result: applyAction(state, getPlayer(state, playerId), card, targetId),
-      source: "choice",
-    });
-  }
-
+  chooseActionCard(state, targetId);
   advance(state, random);
 };
 
@@ -922,9 +659,7 @@ const removePlayer = (state: GameState, playerId: string, random: Random) => {
   state.dealerIndex = shiftIndex(state.dealerIndex, index, count);
   state.turnAnchor = shiftIndex(state.turnAnchor, index, count);
   state.openingSlots = state.openingSlots.filter((id) => id !== playerId);
-  evictFromActionCards(state, playerId, (disposition) => {
-    recordAction(state, disposition);
-  });
+  evictFromActionCards(state, playerId);
 
   if (state.turnId === playerId) {
     state.turnId = null;
