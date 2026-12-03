@@ -233,13 +233,17 @@ const placeDealtCard = (state: GameState, player: Player, card: Card) =>
     ? startAction(state, player, card)
     : placeNumberOrModifier(state, player, card);
 
+interface RevealContext {
+  hit?: boolean;
+  sequence?: FlipThreeSequence;
+}
+
 const revealCard = (
   state: GameState,
   player: Player,
   card: Card,
-  source?: "hit" | FlipThreeSequence
+  { hit = false, sequence }: RevealContext = {}
 ) => {
-  const sequence = source === "hit" ? undefined : source;
   let flip: DrawEvent["flip"] = null;
   let result: DrawResult;
 
@@ -265,23 +269,27 @@ const revealCard = (
   recordDeal(state, {
     card,
     flip,
-    ...(source === "hit" && { hit: true }),
+    ...(hit && { hit: true }),
     playerId: player.id,
     result,
     type: "draw",
   });
 };
 
+/**
+ * Draws and resolves one card for an opening deal or a Hit, sharing
+ * `revealCard` with Flip Three forced draws.
+ */
 export const dealCard = (
   state: GameState,
   player: Player,
   random: Random,
-  source?: "hit"
+  { hit = false }: { hit?: boolean } = {}
 ) => {
   const card = drawCard(state, random);
 
   if (card) {
-    revealCard(state, player, card, source);
+    revealCard(state, player, card, { hit });
   }
 };
 
@@ -399,7 +407,7 @@ const stepFlipThree = (state: GameState, random: Random) => {
     return true;
   }
 
-  revealCard(state, target, card, sequence);
+  revealCard(state, target, card, { sequence });
 
   return true;
 };

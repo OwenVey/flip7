@@ -803,20 +803,46 @@ describe("held action cards through eviction", () => {
       held: [{ card: queuedFreeze, ownerId: "c" }],
     });
 
+    const beforeEviction = state.dealSeq;
     evict(state, "c", { by: "a", how: "kicked" }, random);
 
     expect(state.discard).not.toContainEqual(queuedFreeze);
     expect(toRoomView("ABCDE", state)).toMatchObject({
       choice: { card: nextChoice, chooserId: "d", options: ["a", "b", "d"] },
+      dealSeq: beforeEviction,
       held: [{ card: queuedFreeze, ownerId: "c" }],
     });
 
     choose(state, "d", "a", random);
 
-    expect(state.discard).toContainEqual(queuedFreeze);
-    expect(toRoomView("ABCDE", state)).toMatchObject({
-      choice: null,
-      held: [],
+    expect(
+      state.dealHistory.filter(({ seq }) => seq > beforeEviction)
+    ).toMatchObject([
+      {
+        card: nextChoice,
+        result: { kind: "assigned", playerId: "a" },
+        source: "held",
+        type: "action",
+      },
+      {
+        card: queuedFreeze,
+        result: { kind: "discard", playerId: "c" },
+        source: "held",
+        type: "action",
+      },
+      {
+        card: nextChoice,
+        result: { byId: "d", kind: "freeze", playerId: "a" },
+        source: "held",
+        type: "action",
+      },
+    ]);
+    expect({
+      freezeDiscarded: state.discard.includes(queuedFreeze),
+      room: toRoomView("ABCDE", state),
+    }).toMatchObject({
+      freezeDiscarded: true,
+      room: { choice: null, held: [] },
     });
   });
 });

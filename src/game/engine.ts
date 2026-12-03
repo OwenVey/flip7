@@ -588,7 +588,7 @@ export const hit = (state: GameState, playerId: string, random: Random) => {
   const player = getPlayer(state, playerId);
   moveOn(state);
   endTurn(state, player);
-  dealCard(state, player, random, "hit");
+  dealCard(state, player, random, { hit: true });
 
   advance(state, random);
 };
