@@ -1,6 +1,7 @@
 import { isActionCard } from "../game/cards";
 import type { Card } from "../game/cards";
-import type { DealEvent, DrawEvent, HeldCard, Player } from "../game/engine";
+import type { ActionResult, DealEvent, DrawEvent } from "../game/deal-events";
+import type { HeldCard, Player } from "../game/engine";
 import { roundStarted, sameGame } from "../game/protocol";
 import type { RoomView } from "../game/protocol";
 
@@ -19,6 +20,10 @@ export type DealSpot =
 export const leavesTable = (spot: DealSpot) =>
   spot.kind === "discard" || spot.kind === "played";
 
+export type StepEffect =
+  | { kind: "freeze"; byId: string | null }
+  | { kind: "gift" };
+
 export interface DealStep {
   card: Card;
   /** Where the card starts: the deck, the action card prompt, or a held pile. */
@@ -30,30 +35,14 @@ export interface DealStep {
   /** The Second Chance that cancels this card, discarded along with it. */
   partnerId: number | null;
   hit?: true;
+  /** The player taking the forced draw, even when its card goes elsewhere. */
+  drawerId?: string;
+  /** Size of the shuffled deck immediately before this draw. */
+  reshuffle?: number;
+  effect?: StepEffect;
 }
 
-interface Table {
-  hands: Map<string, Card[]>;
-  held: HeldCard[];
-}
-
-const locate = (room: RoomView, cardId: number) => {
-  if (room.choice?.card.id === cardId) {
-    return { kind: "choice" } satisfies DealSpot;
-  }
-
-  for (const player of room.players) {
-    if (player.hand.some((card) => card.id === cardId)) {
-      return { kind: "hand", playerId: player.id } satisfies DealSpot;
-    }
-  }
-
-  const held = room.held.find((entry) => entry.card.id === cardId);
-
-  return held ? ({ kind: "held", playerId: held.ownerId } as const) : null;
-};
-
-const newDealEvents = (previous: RoomView, current: RoomView) => {
+export const newDealEvents = (previous: RoomView, current: RoomView) => {
   const since = previous.dealSeq;
   const events = current.dealHistory.filter((event) => event.seq > since);
 
@@ -63,251 +52,220 @@ const newDealEvents = (previous: RoomView, current: RoomView) => {
     : null;
 };
 
-const handOf = (table: Table, playerId: string) => {
-  const hand = table.hands.get(playerId) ?? [];
-  table.hands.set(playerId, hand);
+const actionSpot = (result: ActionResult) => {
+  const { playerId } = result;
 
-  return hand;
-};
-
-const takeSecondChance = (table: Table, playerId: string) => {
-  const hand = handOf(table, playerId);
-  const index = hand.findIndex((card) => card.kind === "secondChance");
-
-  if (index === -1) {
-    return null;
+  if (result.kind === "discard") {
+    return { kind: "discard", playerId } satisfies DealSpot;
   }
 
-  const [chance] = hand.splice(index, 1);
-
-  return chance?.id ?? null;
-};
-
-const record = (table: Table, steps: DealStep[], step: DealStep) => {
-  steps.push(step);
-
-  if (step.from === "held") {
-    table.held = table.held.filter((entry) => entry.card.id !== step.card.id);
+  if (result.kind === "flipThree") {
+    return { kind: "played", playerId } satisfies DealSpot;
   }
 
-  if (step.to.kind === "hand") {
-    handOf(table, step.to.playerId).push(step.card);
-  }
-
-  if (step.to.kind === "held" && isActionCard(step.card)) {
-    table.held.push({ card: step.card, ownerId: step.to.playerId });
-  }
+  return { kind: "hand", playerId } satisfies DealSpot;
 };
 
-const startsFlipThree = (upcoming: DrawEvent[], playerId: string) => {
-  const flip = upcoming.find((draw) => draw.flip !== null);
-
-  return flip?.flip?.index === 1 && flip.playerId === playerId;
-};
-
-const leavingSpot = (card: Card, playerId: string, upcoming: DrawEvent[]) =>
-  card.kind === "flipThree" && startsFlipThree(upcoming, playerId)
-    ? ({ kind: "played", playerId } satisfies DealSpot)
-    : ({ kind: "discard", playerId } satisfies DealSpot);
-
-const playedActionSpot = (
-  current: RoomView,
-  draw: DrawEvent,
-  later: DrawEvent[]
-) => {
-  const spot = locate(current, draw.card.id);
-
-  if (spot) {
-    return spot;
+const actionEffect = (result: ActionResult) => {
+  if (result.kind === "freeze") {
+    return { byId: result.byId, kind: "freeze" } satisfies StepEffect;
   }
 
-  const usedLater = later.some(
-    (event) => event.outcome === "saved" && event.playerId === draw.playerId
-  );
+  if (result.kind === "gift") {
+    return { kind: "gift" } satisfies StepEffect;
+  }
 
-  return draw.card.kind === "secondChance" && usedLater
-    ? ({ kind: "hand", playerId: draw.playerId } satisfies DealSpot)
-    : leavingSpot(draw.card, draw.playerId, later);
+  return null;
 };
 
-const drawStep = (
-  table: Table,
-  current: RoomView,
-  draw: DrawEvent,
-  later: DrawEvent[]
-) => {
+const actionDetails = (result: ActionResult) => {
+  const effect = actionEffect(result);
+
+  return effect ? { effect } : {};
+};
+
+const drawStep = (draw: DrawEvent, reshuffle: number | undefined) => {
+  const { card, flip, hit, playerId, result } = draw;
+
   const step: DealStep = {
-    card: draw.card,
-    flip: draw.flip,
-    ...(draw.hit && { hit: true }),
+    card,
+    flip,
     from: "deck",
     partnerId: null,
-    to: { kind: "hand", playerId: draw.playerId },
+    to: { kind: "hand", playerId },
+    ...(hit && { hit }),
+    ...(flip && { drawerId: playerId }),
+    ...(reshuffle !== undefined && { reshuffle }),
   };
 
-  if (draw.outcome === "bust") {
-    step.to = { kind: "bust", playerId: draw.playerId };
-  } else if (draw.outcome === "held") {
-    step.to = { kind: "held", playerId: draw.playerId };
-  } else if (draw.outcome === "saved") {
-    step.to = { kind: "discard", playerId: draw.playerId };
-    step.partnerId = takeSecondChance(table, draw.playerId);
-  } else if (draw.outcome === "action") {
-    step.to = playedActionSpot(current, draw, later);
+  if ("playerId" in result) {
+    return { ...step, ...actionDetails(result), to: actionSpot(result) };
+  }
+
+  if (result.kind === "choice") {
+    return { ...step, to: { kind: "choice" } } satisfies DealStep;
+  }
+
+  if (result.kind === "bust" || result.kind === "held") {
+    return { ...step, to: { kind: result.kind, playerId } } satisfies DealStep;
+  }
+
+  if (result.kind === "saved") {
+    return {
+      ...step,
+      partnerId: result.secondChanceId,
+      to: { kind: "discard", playerId },
+    } satisfies DealStep;
   }
 
   return step;
 };
 
-const releaseHeld = (
-  table: Table,
-  steps: DealStep[],
-  current: RoomView,
-  upcoming: DealEvent[]
+const actionStep = (
+  event: Extract<DealEvent, { type: "action" }>,
+  from: "choice" | "held",
+  priorDraw: DealStep | undefined
 ) => {
-  if (table.held.length === 0) {
-    return;
-  }
+  const { card, result } = event;
+  const step = priorDraw ?? { card, flip: null, from, partnerId: null };
 
-  const [next] = upcoming;
-
-  const nextByCard = new Map(
-    upcoming.toReversed().map(({ card, type }) => [card.id, type])
-  );
-
-  for (const entry of table.held) {
-    if (nextByCard.get(entry.card.id) === "heldAction") {
-      continue;
-    }
-
-    const spot = locate(current, entry.card.id);
-    const stays = spot?.kind === "held" && spot.playerId === entry.ownerId;
-
-    const stillFlipping =
-      next?.type === "draw" &&
-      next.flip !== null &&
-      next.playerId === entry.ownerId;
-
-    if (!stays && !stillFlipping) {
-      record(table, steps, {
-        card: entry.card,
-        flip: null,
-        from: "held",
-        partnerId: null,
-        to: spot ?? { kind: "discard", playerId: entry.ownerId },
-      });
-    }
-  }
-};
-
-const heldActionStep = (
-  event: Extract<DealEvent, { type: "heldAction" }>,
-  choiceId: number | undefined
-) => {
-  let kind: "discard" | "hand" | "played" = "discard";
-
-  if (event.outcome === "played") {
-    kind = event.card.kind === "freeze" ? "hand" : "played";
+  if (result.kind === "assigned") {
+    return {
+      ...step,
+      to: { kind: "held", playerId: result.playerId },
+    } satisfies DealStep;
   }
 
   return {
-    card: event.card,
-    flip: null,
-    from: event.card.id === choiceId ? "choice" : "held",
-    partnerId: null,
-    to: { kind, playerId: event.targetId },
+    ...step,
+    ...actionDetails(result),
+    to: actionSpot(result),
   } satisfies DealStep;
 };
 
-const resolvedChoice = (
-  table: Table,
-  steps: DealStep[],
-  previous: RoomView,
-  current: RoomView,
-  draws: DrawEvent[]
-) => {
-  const card = previous.choice?.card;
+const immediatelyResolves = (
+  events: DealEvent[],
+  index: number,
+  cardId: number
+) =>
+  events
+    .slice(index + 1)
+    .some(
+      (event) =>
+        event.type === "action" &&
+        event.card.id === cardId &&
+        event.result.kind !== "assigned"
+    );
 
-  if (!card || current.choice?.card.id === card.id) {
+const showChoice = (
+  choice: RoomView["choice"],
+  previousChoiceId: number | undefined,
+  pendingDraw: DealStep | undefined,
+  steps: DealStep[]
+) => {
+  if (!choice || choice.card.id === previousChoiceId) {
     return;
   }
 
-  const target = draws.find((draw) => draw.flip !== null)?.playerId;
-
-  const spot =
-    locate(current, card.id) ??
-    (card.kind === "flipThree" && target !== undefined
-      ? leavingSpot(card, target, draws)
-      : null);
-
-  if (spot && spot.kind !== "choice") {
-    record(table, steps, {
-      card,
-      flip: null,
-      from: "choice",
-      partnerId: null,
-      to: spot,
-    });
-  }
+  steps.push(
+    pendingDraw?.card.id === choice.card.id
+      ? pendingDraw
+      : {
+          card: choice.card,
+          flip: null,
+          from: "held",
+          partnerId: null,
+          to: { kind: "choice" },
+        }
+  );
 };
 
-/**
- * Lists the cards that move between two room states, in the order they were
- * drawn: from the deck, out of the action card prompt, or off a held pile.
- * Returns no steps when the update can't be replayed card by card.
- */
-export const planDeal = (previous: RoomView, current: RoomView) => {
-  const events = newDealEvents(previous, current);
+const initialHeldOwners = (previous: RoomView, newRound: boolean) =>
+  new Map(
+    newRound
+      ? []
+      : previous.held.map((entry) => [entry.card.id, entry.ownerId] as const)
+  );
 
+const skipAssigned = (
+  events: DealEvent[],
+  index: number,
+  cardId: number,
+  targetId: string,
+  fromChoice: boolean,
+  heldOwner: Map<number, string>
+) => {
+  const previousOwner = heldOwner.get(cardId);
+  heldOwner.set(cardId, targetId);
+
+  return (
+    immediatelyResolves(events, index, cardId) ||
+    (!fromChoice && previousOwner === targetId)
+  );
+};
+
+/** Projects complete Deal history onto card flights between confirmed Room views. */
+export const planDeal = (
+  previous: RoomView,
+  current: RoomView,
+  events = newDealEvents(previous, current)
+) => {
   if (current.phase === "lobby" || events === null) {
     return [];
   }
 
-  const newRound = roundStarted(previous, current);
-
-  const table: Table = {
-    hands: new Map(
-      newRound
-        ? []
-        : previous.players.map((player) => [player.id, [...player.hand]])
-    ),
-    held: newRound ? [] : [...previous.held],
-  };
-
   const steps: DealStep[] = [];
-  const draws = events.filter((event) => event.type === "draw");
+  const newRound = roundStarted(previous, current);
+  const heldOwner = initialHeldOwners(previous, newRound);
+
   let choiceId = newRound ? undefined : previous.choice?.card.id;
-
-  const nextForChoice = events.find((event) => event.card.id === choiceId);
-
-  if (!newRound && nextForChoice?.type !== "heldAction") {
-    resolvedChoice(table, steps, previous, current, draws);
-    choiceId = undefined;
-  }
-
-  let drawsSeen = 0;
+  let pendingDraw: DealStep | undefined;
+  let reshuffle: number | undefined;
 
   for (const [index, event] of events.entries()) {
-    releaseHeld(table, steps, current, events.slice(index));
+    if (event.type === "reshuffle") {
+      reshuffle = event.deckCount;
+    } else if (event.type === "draw") {
+      const step = drawStep(event, reshuffle);
+      reshuffle = undefined;
 
-    if (event.type === "heldAction") {
-      const step = heldActionStep(event, choiceId);
-      record(table, steps, step);
-
-      if (step.from === "choice") {
-        choiceId = undefined;
+      if (event.result.kind === "held") {
+        heldOwner.set(event.card.id, event.playerId);
       }
-    } else {
-      drawsSeen += 1;
-      record(
-        table,
-        steps,
-        drawStep(table, current, event, draws.slice(drawsSeen))
+
+      if (event.result.kind === "choice") {
+        pendingDraw = step;
+      } else {
+        steps.push(step);
+      }
+    } else if (event.type === "action") {
+      const { card, result } = event;
+      const fromChoice = choiceId === card.id;
+
+      if (
+        result.kind === "assigned" &&
+        skipAssigned(
+          events,
+          index,
+          card.id,
+          result.playerId,
+          fromChoice,
+          heldOwner
+        )
+      ) {
+        continue;
+      }
+
+      const drawn = pendingDraw?.card.id === card.id ? pendingDraw : undefined;
+      steps.push(
+        actionStep(event, fromChoice ? "choice" : event.source, drawn)
       );
+      pendingDraw = drawn ? undefined : pendingDraw;
+      choiceId = fromChoice ? undefined : choiceId;
     }
   }
 
-  releaseHeld(table, steps, current, []);
+  showChoice(current.choice, choiceId, pendingDraw, steps);
 
   return steps.length > MAX_DEALT_CARDS ? [] : steps;
 };
@@ -396,9 +354,7 @@ const settledStatus = (step: DealStep) => {
     return "busted";
   }
 
-  return step.to.kind === "hand" && step.card.kind === "freeze"
-    ? "frozen"
-    : null;
+  return step.effect?.kind === "freeze" ? "frozen" : null;
 };
 
 const settleStep = (seats: Map<string, Seat>, step: DealStep) => {
@@ -424,12 +380,24 @@ export const dealFrame = (
   current: RoomView,
   steps: DealStep[],
   shown: number,
-  options?: { landed?: boolean }
+  options?: { landed?: boolean; completed?: boolean; reshuffled?: number }
 ) => {
   const newRound = roundStarted(previous, current);
   const before = new Map(previous.players.map((seat) => [seat.id, seat]));
   const remaining = steps.slice(shown);
   const waiting = new Set(remaining.map(stepPlayerId));
+
+  const nextShuffle = remaining.findIndex(
+    (step) => step.reshuffle !== undefined
+  );
+
+  const deckCount =
+    options?.reshuffled ??
+    (nextShuffle === -1
+      ? current.deckCount +
+        remaining.filter((step) => step.from === "deck").length
+      : remaining.slice(0, nextShuffle).filter((step) => step.from === "deck")
+          .length);
 
   const seatFor = (player: Player) => {
     const earlier = before.get(player.id);
@@ -468,10 +436,12 @@ export const dealFrame = (
     held: newRound ? [] : [...previous.held],
   };
 
-  for (const [index, step] of steps.slice(0, shown).entries()) {
+  const shownSteps = steps.slice(0, shown);
+
+  for (const [index, step] of shownSteps.entries()) {
     arrive(seats, frame, step, current);
 
-    if (index < shown - 1) {
+    if (index < shown - 1 || options?.completed === true) {
       complete(seats, frame, step);
       settleStep(seats, step);
     } else if (options?.landed === true) {
@@ -482,9 +452,12 @@ export const dealFrame = (
   const view: RoomView = {
     ...(newRound ? current : previous),
     choice: frame.choice,
-    deckCount:
-      current.deckCount +
-      remaining.filter((step) => step.from === "deck").length,
+    deckCount,
+    discardCount:
+      options?.reshuffled !== undefined ||
+      shownSteps.some((step) => step.reshuffle !== undefined)
+        ? 0
+        : (newRound ? current : previous).discardCount,
     held: frame.held,
     phase: newRound ? "playing" : previous.phase,
     players: [...seats.values()].map(({ player, hand, bustCard }) => ({

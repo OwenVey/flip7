@@ -59,13 +59,13 @@ describe("a round", () => {
       state.dealHistory
         .filter((event) => event.type === "draw")
         .slice(-4)
-        .map(({ flip, outcome, playerId }) => ({
+        .map(({ flip, result, playerId }) => ({
           flip: flip?.index ?? null,
-          outcome,
+          outcome: result.kind,
           playerId,
         }))
     ).toStrictEqual([
-      { flip: null, outcome: "action", playerId: "a" },
+      { flip: null, outcome: "choice", playerId: "a" },
       { flip: 1, outcome: "kept", playerId: "b" },
       { flip: 2, outcome: "held", playerId: "b" },
       { flip: 3, outcome: "bust", playerId: "b" },

@@ -220,19 +220,34 @@ describe(parseServerMessage, () => {
     expect(parseServerMessage(JSON.stringify(message))).toStrictEqual(message);
   });
 
-  it("rejects a held action resolution without a target", () => {
+  it.each([
+    {
+      card: { id: 80, kind: "freeze" },
+      result: { byId: "a", kind: "freeze" },
+      seq: 1,
+      source: "held",
+      type: "action",
+    },
+    {
+      card: { id: 80, kind: "freeze" },
+      result: { byId: "", kind: "freeze", playerId: "b" },
+      seq: 1,
+      source: "held",
+      type: "action",
+    },
+    {
+      card: { id: 80, kind: "freeze" },
+      result: { kind: "assigned", playerId: "" },
+      seq: 1,
+      source: "held",
+      type: "action",
+    },
+  ])("rejects a malformed DealEvent %j", (entry) => {
     const message = state();
 
     const dealHistory = {
       after: null,
-      entries: [
-        {
-          card: { id: 80, kind: "freeze" },
-          outcome: "played",
-          seq: 1,
-          type: "heldAction",
-        },
-      ],
+      entries: [entry],
       first: 1,
       seq: 1,
     };

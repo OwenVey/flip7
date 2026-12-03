@@ -12,6 +12,7 @@ import {
 } from "../test/room-harness";
 import type { Harness, Traffic } from "../test/room-harness";
 import type { Card } from "./cards";
+import type { DealEvent } from "./deal-events";
 import {
   chat,
   DEAL_HISTORY_LIMIT,
@@ -19,7 +20,6 @@ import {
   nextRound,
   startGame,
 } from "./engine";
-import type { DealEvent } from "./engine";
 import { CHAT_MAX_LENGTH, isChat } from "./game-log";
 import type { LogEntry } from "./game-log";
 import { MAX_SPECTATORS, STALE_MOVE } from "./moves";
@@ -1529,7 +1529,7 @@ const drawn = (seq: number, id: number) =>
   ({
     card: num(id, 4),
     flip: null,
-    outcome: "kept",
+    result: { kind: "kept" },
     playerId: "id-1",
     seq,
     type: "draw",

@@ -81,10 +81,12 @@ const gameOverCue = (
 const tableCue = (
   previous: RoomView,
   current: RoomView,
-  events: readonly GameEvent[]
+  events: readonly GameEvent[],
+  dealCues: ReadonlySet<GameCue>
 ) => {
-  const gameCue = GAME_CUE_PRIORITY.find((cue) =>
-    events.some((event) => eventCue(event) === cue)
+  const gameCue = GAME_CUE_PRIORITY.find(
+    (cue) =>
+      dealCues.has(cue) || events.some((event) => eventCue(event) === cue)
   );
 
   if (gameCue) {
@@ -106,13 +108,18 @@ const tableCue = (
   return null;
 };
 
+/**
+ * Reads room-level feedback from Chat & Log (excluding deal events, which come
+ * from authoritative Deal history via `dealCues`) alongside the finale cue.
+ */
 export const readRoomFeedback = (
   previous: RoomView,
   current: RoomView,
-  playerId: string | null
+  playerId: string | null,
+  dealCues: ReadonlySet<GameCue> = new Set()
 ) => {
   const lastId = previous.log.at(-1)?.id ?? 0;
-  const events: GameEvent[] = [];
+  const nonDealEvents: GameEvent[] = [];
   let chat: "message" | null = null;
 
   for (const entry of current.log) {
@@ -121,7 +128,11 @@ export const readRoomFeedback = (
     }
 
     if (!isChat(entry)) {
-      events.push(entry.event);
+      const cue = eventCue(entry.event);
+
+      if (cue === "bank" || cue === "join" || cue === "leave") {
+        nonDealEvents.push(entry.event);
+      }
     } else if (entry.from.id !== playerId) {
       chat = "message";
     }
@@ -131,8 +142,11 @@ export const readRoomFeedback = (
 
   return {
     chat,
-    events,
     finale,
-    table: finale === null ? tableCue(previous, current, events) : null,
+    nonDealEvents,
+    table:
+      finale === null
+        ? tableCue(previous, current, nonDealEvents, dealCues)
+        : null,
   };
 };

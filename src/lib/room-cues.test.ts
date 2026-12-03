@@ -54,8 +54,8 @@ describe(readRoomFeedback, () => {
   it("does not replay cues when the same room state is broadcast again", () => {
     expect(readRoomFeedback(before, { ...before }, "me")).toStrictEqual({
       chat: null,
-      events: [],
       finale: null,
+      nonDealEvents: [],
       table: null,
     });
   });
@@ -80,12 +80,15 @@ describe(readRoomFeedback, () => {
       ],
     };
 
-    expect(readRoomFeedback(before, bust, "me").table).toBe("bust");
+    expect(readRoomFeedback(before, bust, "me", new Set(["bust"])).table).toBe(
+      "bust"
+    );
     expect(
       readRoomFeedback(
         before,
         { ...bust, phase: "gameOver", winnerIds: ["me"] },
-        "me"
+        "me",
+        new Set(["bust"])
       )
     ).toMatchObject({ finale: "win", table: null });
   });
@@ -104,7 +107,7 @@ describe(readRoomFeedback, () => {
       type: "actionAssigned",
     },
   ] satisfies GameEvent[])(
-    "uses the normal reveal sound for $type",
+    "keeps delayed $type from replaying a deal cue",
     (event) => {
       const after: RoomView = {
         ...before,
@@ -114,7 +117,7 @@ describe(readRoomFeedback, () => {
         ],
       };
 
-      expect(readRoomFeedback(before, after, "me").table).toBe("reveal");
+      expect(readRoomFeedback(before, after, "me").table).toBeNull();
     }
   );
 

@@ -432,6 +432,27 @@ describe("4. Flip Three", () => {
     hit(state, "a", random);
     choose(state, "a", "a", random);
 
+    expect(state.dealHistory.slice(-3)).toMatchObject([
+      {
+        card: chance,
+        flip: { index: 1 },
+        result: { kind: "kept" },
+        type: "draw",
+      },
+      {
+        card: duplicate,
+        flip: { index: 2 },
+        result: { kind: "saved", secondChanceId: chance.id },
+        type: "draw",
+      },
+      {
+        card: four,
+        flip: { index: 3 },
+        result: { kind: "kept" },
+        type: "draw",
+      },
+    ]);
+
     expect(snapshot(state)).toMatchObject({
       deck: [next.id],
       discard: [chance.id, duplicate.id, trigger.id],
@@ -712,7 +733,26 @@ describe("4. Flip Three", () => {
       options: ["a", "b", "c", "d"],
     });
 
+    const before = state.dealSeq;
     choose(state, "b", "c", random);
+
+    expect(state.dealHistory.filter(({ seq }) => seq > before)).toMatchObject([
+      {
+        card: late,
+        result: { kind: "assigned", playerId: "c" },
+        type: "action",
+      },
+      {
+        card: queuedFreeze,
+        result: { byId: "d", kind: "freeze", playerId: "c" },
+        type: "action",
+      },
+      {
+        card: late,
+        result: { kind: "discard", playerId: "c" },
+        type: "action",
+      },
+    ]);
 
     expect(snapshot(state)).toMatchObject({
       choice: null,

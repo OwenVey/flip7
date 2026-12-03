@@ -877,6 +877,40 @@ describe("Deal playback history through the room client", () => {
     expect(net.syncs).toStrictEqual([]);
   });
 
+  it("publishes complete Deal history while Chat & Log catches up", async () => {
+    const net = await network();
+    const ana = await net.join("Ana");
+    const ben = await net.join("Ben");
+    await moveTableOn(net);
+    const before = ana.client.state.room;
+
+    ben.client.chat("missed broadcast");
+    await net.flushToServer();
+    deliverQueued(ana, (message) => message.type !== "state");
+    await net.flush();
+
+    const next = sendNextMove(net);
+    await net.flushToServer();
+    deliverQueued(ana);
+    expect(dealHistoryOf(ana)).toStrictEqual(serverDealHistory(net));
+    expect(ana.client.state.room?.drawSeq).toBeGreaterThan(
+      before?.drawSeq ?? 0
+    );
+    expect(ana.client.state.room?.log).toStrictEqual(before?.log);
+
+    await net.flush();
+    await expect(next).resolves.toBeTruthy();
+    expect({
+      history: dealHistoryOf(ana),
+      log: logIds(ana),
+      syncs: net.syncs,
+    }).toStrictEqual({
+      history: serverDealHistory(net),
+      log: serverLogIds(net),
+      syncs: [ana.link?.id],
+    });
+  });
+
   it("keeps showing the room it has while draws it missed are on the way", async () => {
     const { ana, shown } = await missABroadcastWithDraws();
 
