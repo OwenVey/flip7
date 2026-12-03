@@ -26,7 +26,7 @@ export const storedRoomV1 = () => ({
       {
         card: { id: 1, kind: "number", value: 4 },
         flip: null,
-        outcome: "kept",
+        result: { kind: "kept" },
         playerId: FIXTURE_ANA_ID,
         seq: 1,
         type: "draw",
@@ -34,7 +34,7 @@ export const storedRoomV1 = () => ({
       {
         card: { id: 2, kind: "number", value: 7 },
         flip: null,
-        outcome: "kept",
+        result: { kind: "kept" },
         playerId: FIXTURE_BEN_ID,
         seq: 2,
         type: "draw",
@@ -42,7 +42,7 @@ export const storedRoomV1 = () => ({
       {
         card: { id: 3, kind: "number", value: 3 },
         flip: null,
-        outcome: "kept",
+        result: { kind: "kept" },
         playerId: FIXTURE_BOT_ID,
         seq: 3,
         type: "draw",

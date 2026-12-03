@@ -182,6 +182,31 @@ describe(planDeal, () => {
     ).toHaveLength(3);
   });
 
+  it("relocates a held action card when catching up mid-assignment", () => {
+    const state = setup(["a", "b", "c"], [num(5), num(3), num(8)]);
+    const heldFreeze = freeze();
+    const heldFlip = flipThree();
+    rig(state, [flipThree(), num(1), heldFreeze, heldFlip, num(11)]);
+    hit(state, "a", random);
+    const before = view(state);
+    choose(state, "a", "c", random);
+    choose(state, "c", "b", random);
+    const after = view(state);
+    const steps = planDeal(before, after);
+
+    expect(steps).toContainEqual(
+      expect.objectContaining({
+        card: heldFreeze,
+        from: "held",
+        to: { kind: "held", playerId: "b" },
+      })
+    );
+    const frame = dealFrame(before, after, steps, steps.length);
+
+    expect(frame.held).toStrictEqual([{ card: heldFreeze, ownerId: "b" }]);
+    expect(frame.choice?.card).toStrictEqual(heldFlip);
+  });
+
   it("shows the result at once when the deal history is incomplete", () => {
     const state = setup(["a", "b"], [num(5), num(3)]);
     const before = view(state);

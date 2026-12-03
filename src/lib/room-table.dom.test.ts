@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   addPlayer,
+  chat,
   choose,
   createGame,
   DEAL_HISTORY_LIMIT,
@@ -1029,7 +1030,7 @@ describe(createRoomTable, () => {
       myMove: false,
     });
     expect(table.flights).toStrictEqual([]);
-    expect(table.cues).toStrictEqual([]);
+    expect(table.cues).toStrictEqual(["flipThree"]);
   });
 
   it("cancels an airborne card and starts a new Room without old cues", async () => {
@@ -1364,6 +1365,52 @@ describe(createRoomTable, () => {
     expect(table.cues).toStrictEqual(["shuffle", "reveal", "turn"]);
   });
 
+  it("shuffles between forced draws when the first leaves the deck empty", async () => {
+    const game = gameAtFirstTurn();
+    const trigger = { id: 1020, kind: "flipThree" } as const;
+    game.deck = [trigger];
+    hit(game, "a", random);
+
+    const first = { id: 1021, kind: "number", value: 1 } as const;
+    game.deck = [first];
+    game.discard = [
+      { id: 1022, kind: "number", value: 2 },
+      { id: 1023, kind: "number", value: 4 },
+    ];
+    const table = playback(true, "a", { reshuffleMs: 480 });
+    await table.show(view(game), false);
+
+    choose(game, "a", "a", random);
+    await table.show(view(game));
+    await vi.advanceTimersByTimeAsync(980);
+
+    expect({
+      cues: table.cues,
+      deck: table.shown.room?.deckCount,
+      discard: table.shown.room?.discardCount,
+      hand: table.shown.room?.players[0]?.hand,
+      lands: table.lands,
+      moment: table.shown.moment,
+    }).toMatchObject({
+      cues: ["flipThree", "reveal", "shuffle"],
+      deck: 2,
+      discard: 0,
+      hand: [{ id: 1001 }, first],
+      lands: [trigger.id, first.id],
+      moment: { kind: "reshuffle" },
+    });
+
+    await vi.runAllTimersAsync();
+    expect(table.cues).toStrictEqual([
+      "flipThree",
+      "reveal",
+      "shuffle",
+      "reveal",
+      "reveal",
+    ]);
+    expect(table.reshuffles).toBe(1);
+  });
+
   it("plays flipThree when Flip Three activates and pauses before the first flip", async () => {
     const game = gameAtFirstTurn();
     const flipThree = { id: 1005, kind: "flipThree" } as const;
@@ -1436,7 +1483,7 @@ describe(createRoomTable, () => {
     expect(table.flights).toHaveLength(2);
   });
 
-  it("settles a mid-batch Freeze, then discards a queued Flip Three without holding it", async () => {
+  it("settles a mid-batch Freeze and discards a queued Flip Three while Chat & Log catches up", async () => {
     const game = gameAtFirstTurn();
     addPlayer(game, "c", "Cat", 1);
     game.phase = "roundOver";
@@ -1461,24 +1508,38 @@ describe(createRoomTable, () => {
     choose(game, "a", "c", random);
     choose(game, "c", "b", random);
 
-    const table = playback(true, "a");
-    await table.show(view(game));
+    const table = playback(true, "b");
+    const browser = browserCopy();
+    const before = browser.receive(toStateMessage("ABCDE", game));
+    await table.show(before);
+
+    chat(game, "b", "missed broadcast");
+    const missed = listSeqsOf(game);
 
     choose(game, "c", "b", random);
-    await table.show(view(game));
+
+    const update = browser.receive(toStateMessage("ABCDE", game, missed), [
+      "log",
+    ]);
+
+    await table.show(update);
 
     await vi.advanceTimersByTimeAsync(320);
     expect({
       benStatus: table.shown.room?.players[1]?.status,
       cues: table.cues,
       flights: table.flights,
+      haptics: table.haptics,
       lands: table.lands,
+      log: update.log,
       moment: table.shown.moment,
     }).toStrictEqual({
       benStatus: "frozen",
       cues: ["reveal", "freeze"],
       flights: [{ cardId: heldFreeze.id, duration: 280 }],
+      haptics: ["freeze"],
       lands: [heldFreeze.id],
+      log: before.log,
       moment: { byId: "c", kind: "freeze", playerId: "b" },
     });
 
@@ -1492,6 +1553,21 @@ describe(createRoomTable, () => {
     expect({ cues: table.cues, lands: table.lands }).toStrictEqual({
       cues: ["reveal", "freeze", "reveal"],
       lands: [heldFreeze.id, heldFlip.id],
+    });
+
+    const recovered = browser.receive(toStateMessage("ABCDE", game));
+    await table.show(recovered);
+    await vi.runAllTimersAsync();
+    expect({
+      cues: table.cues,
+      haptics: table.haptics,
+      lands: table.lands,
+      log: table.shown.room?.log,
+    }).toStrictEqual({
+      cues: ["reveal", "freeze", "reveal"],
+      haptics: ["freeze"],
+      lands: [heldFreeze.id, heldFlip.id],
+      log: recovered.log,
     });
   });
 
@@ -1617,7 +1693,7 @@ const browserCopy = () => {
   let lists = NO_LISTS;
 
   return {
-    receive: (message: StateMessage) => {
+    receive: (message: StateMessage, gaps: string[] = []) => {
       const overTheWire = parseServerMessage(JSON.stringify(message));
 
       if (overTheWire?.type !== "state") {
@@ -1627,7 +1703,7 @@ const browserCopy = () => {
       const received = receiveState(lists, overTheWire);
       ({ lists } = received);
 
-      expect(received.gaps).toStrictEqual([]);
+      expect(received.gaps).toStrictEqual(gaps);
 
       return received.room;
     },

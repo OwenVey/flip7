@@ -380,6 +380,29 @@ export const createDealPlayback = (
         return;
       }
 
+      if (beat.step.reshuffle !== undefined) {
+        show(
+          {
+            dealing: true,
+            moment: { kind: "reshuffle" },
+            room: dealFrame(
+              transition.previous,
+              transition.current,
+              steps,
+              index,
+              { completed: true, reshuffled: beat.step.reshuffle }
+            ),
+            step: null,
+          },
+          ["shuffle"]
+        );
+        await motion.reshuffle(signal);
+
+        if (signal.aborted) {
+          return;
+        }
+      }
+
       const leadIn = beat.leadIn !== null && !behind();
 
       if (leadIn) {
@@ -435,20 +458,7 @@ export const createDealPlayback = (
       show({ room: dealFrame(previous, current, steps, 0) });
     }
 
-    if (beats.reshuffle) {
-      show({ dealing: true, moment: { kind: "reshuffle" }, step: null }, [
-        "shuffle",
-      ]);
-      await motion.reshuffle(signal);
-
-      if (signal.aborted) {
-        return;
-      }
-    }
-
-    if (steps.length > 0) {
-      await playCards(transition);
-    }
+    await playCards(transition);
   };
 
   const holdOtherChoice = async ({
@@ -491,7 +501,7 @@ export const createDealPlayback = (
 
         const steps = beats.cards.map(({ step }) => step);
 
-        if (animate && (steps.length > 0 || beats.reshuffle)) {
+        if (animate && steps.length > 0) {
           await playTransition({
             beats,
             current,

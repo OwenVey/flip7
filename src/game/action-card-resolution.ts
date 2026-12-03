@@ -1,5 +1,6 @@
 import { isHeldActionCard } from "./cards";
 import type { ActionCard, Card, HeldActionCard } from "./cards";
+import type { ActionDisposition, ActionResult } from "./deal-events";
 import type { GameEvent, LogPlayer } from "./game-events";
 import type { RoundStatus } from "./player";
 
@@ -28,12 +29,6 @@ interface QueuedAction {
   ownerId: string;
   card: HeldActionCard;
   targetId: string;
-}
-
-export interface HeldActionResolution {
-  card: HeldActionCard;
-  targetId: string;
-  outcome: "played" | "discarded";
 }
 
 /**
@@ -66,12 +61,18 @@ interface ResolutionState extends ActionCardState {
 /** Records a game event in the log. */
 type Say = (event: GameEvent) => void;
 
+type Resolve = (disposition: ActionDisposition) => void;
+
 interface ResolutionEffects {
   /** `owner` is null when the player who played the card has left. */
-  apply: (owner: LogPlayer | null, card: ActionCard, targetId: string) => void;
+  apply: (
+    owner: LogPlayer | null,
+    card: ActionCard,
+    targetId: string
+  ) => ActionResult;
   draw: () => Card | undefined;
   flip: (playerId: string, card: Card, flip: FlipDraw) => void;
-  resolveHeld: (resolution: HeldActionResolution) => void;
+  resolve: Resolve;
   say: Say;
 }
 
@@ -81,14 +82,30 @@ const findPlayer = (state: ResolutionState, playerId: string) =>
 const logPlayer = (player: LogPlayer | undefined) =>
   player === undefined ? null : { id: player.id, name: player.name };
 
+const discardAction = (
+  state: ResolutionState,
+  resolve: Resolve,
+  card: ActionCard,
+  playerId: string,
+  source: ActionDisposition["source"]
+) => {
+  state.discard.push(card);
+  resolve({ card, result: { kind: "discard", playerId }, source });
+};
+
 const discardAssignment = (
   state: ResolutionState,
-  assignment: DeferredAssignment
+  assignment: DeferredAssignment,
+  resolve: Resolve
 ) => {
-  state.discard.push(
-    ...assignment.cards,
-    ...assignment.assigned.map(({ card }) => card)
-  );
+  for (const card of assignment.cards) {
+    discardAction(state, resolve, card, assignment.chooserId, "held");
+  }
+
+  for (const { card, targetId } of assignment.assigned) {
+    discardAction(state, resolve, card, targetId, "held");
+  }
+
   state.assignment = null;
 };
 
@@ -100,17 +117,32 @@ export const initialActionCards = () =>
     flipSequences: [],
   }) satisfies ActionCardState;
 
-export const discardActionCards = (state: ResolutionState) => {
+export const discardActionCards = (
+  state: ResolutionState,
+  resolve: Resolve
+) => {
   for (const sequence of state.flipSequences) {
-    state.discard.push(sequence.card, ...sequence.deferred);
+    state.discard.push(sequence.card);
+
+    for (const card of sequence.deferred) {
+      discardAction(state, resolve, card, sequence.targetId, "held");
+    }
   }
 
-  state.discard.push(...state.actionQueue.map(({ card }) => card));
+  for (const { card, targetId } of state.actionQueue) {
+    discardAction(state, resolve, card, targetId, "held");
+  }
 
   if (state.assignment) {
-    discardAssignment(state, state.assignment);
+    discardAssignment(state, state.assignment, resolve);
   } else if (state.choice) {
-    state.discard.push(state.choice.card);
+    discardAction(
+      state,
+      resolve,
+      state.choice.card,
+      state.choice.chooserId,
+      "choice"
+    );
   }
 
   Object.assign(state, initialActionCards());
@@ -155,7 +187,7 @@ export const offerActionCardChoice = (
 const finishFlipThree = (
   state: ResolutionState,
   sequence: FlipThreeSequence,
-  say: Say
+  { resolve, say }: ResolutionEffects
 ) => {
   if (sequence.deferred.length === 0) {
     return;
@@ -164,7 +196,10 @@ const finishFlipThree = (
   const target = findPlayer(state, sequence.targetId);
 
   if (target?.status !== "active") {
-    state.discard.push(...sequence.deferred);
+    for (const card of sequence.deferred) {
+      discardAction(state, resolve, card, sequence.targetId, "held");
+    }
+
     say({
       cards: sequence.deferred.map((card) => card.kind),
       type: "heldActionsDiscarded",
@@ -184,7 +219,7 @@ const assignDeferred = (
   state: ResolutionState,
   assignment: DeferredAssignment,
   targetId: string,
-  say: Say
+  { resolve, say }: Pick<ResolutionEffects, "resolve" | "say">
 ) => {
   const card = assignment.cards.shift();
   const chooser = findPlayer(state, assignment.chooserId);
@@ -195,6 +230,11 @@ const assignDeferred = (
   }
 
   assignment.assigned.push({ card, ownerId: assignment.chooserId, targetId });
+  resolve({
+    card,
+    result: { kind: "assigned", playerId: targetId },
+    source: "held",
+  });
   say({
     by: logPlayer(chooser),
     card: card.kind,
@@ -203,7 +243,7 @@ const assignDeferred = (
   });
 };
 
-const stepAssignment = (state: ResolutionState, say: Say) => {
+const stepAssignment = (state: ResolutionState, effects: ResolutionEffects) => {
   const { assignment } = state;
 
   if (!assignment) {
@@ -226,9 +266,9 @@ const stepAssignment = (state: ResolutionState, say: Say) => {
   const [only] = options;
 
   if (options.length === 0) {
-    discardAssignment(state, assignment);
+    discardAssignment(state, assignment, effects.resolve);
   } else if (options.length === 1 && only !== undefined) {
-    assignDeferred(state, assignment, only, say);
+    assignDeferred(state, assignment, only, effects);
   } else {
     state.choice = { card, chooserId: assignment.chooserId, options };
   }
@@ -249,7 +289,7 @@ const stepFlipThree = (state: ResolutionState, effects: ResolutionEffects) => {
     state.flipSequences.pop();
     state.discard.push(sequence.card);
 
-    finishFlipThree(state, sequence, effects.say);
+    finishFlipThree(state, sequence, effects);
 
     return true;
   }
@@ -293,14 +333,9 @@ const stepActionQueue = (
   const owner = findPlayer(state, queued.ownerId);
 
   const target = findPlayer(state, queued.targetId);
-  effects.resolveHeld({
-    card: queued.card,
-    outcome: target?.status === "active" ? "played" : "discarded",
-    targetId: queued.targetId,
-  });
 
   if (target?.status !== "active") {
-    state.discard.push(queued.card);
+    discardAction(state, effects.resolve, queued.card, queued.targetId, "held");
     effects.say({
       card: queued.card.kind,
       target: logPlayer(target),
@@ -310,7 +345,11 @@ const stepActionQueue = (
     return true;
   }
 
-  effects.apply(logPlayer(owner), queued.card, target.id);
+  effects.resolve({
+    card: queued.card,
+    result: effects.apply(logPlayer(owner), queued.card, target.id),
+    source: "held",
+  });
 
   return true;
 };
@@ -318,7 +357,7 @@ const stepActionQueue = (
 export const chooseActionCard = (
   state: ResolutionState,
   targetId: string,
-  say: Say
+  effects: Pick<ResolutionEffects, "resolve" | "say">
 ) => {
   const { assignment, choice } = state;
   state.choice = null;
@@ -328,7 +367,7 @@ export const chooseActionCard = (
   }
 
   if (assignment?.cards[0]?.id === choice.card.id) {
-    assignDeferred(state, assignment, targetId, say);
+    assignDeferred(state, assignment, targetId, effects);
 
     return null;
   }
@@ -341,28 +380,29 @@ export const advanceActionCards = (
   effects: ResolutionEffects
 ) =>
   stepFlipThree(state, effects) ||
-  stepAssignment(state, effects.say) ||
+  stepAssignment(state, effects) ||
   stepActionQueue(state, effects);
 
 export const evictFromActionCards = (
   state: ResolutionState,
-  playerId: string
+  playerId: string,
+  resolve: Resolve
 ) => {
   const { assignment, choice } = state;
 
   if (assignment?.chooserId === playerId) {
-    discardAssignment(state, assignment);
+    discardAssignment(state, assignment, resolve);
     state.choice = null;
   } else if (assignment) {
     state.choice = null;
   } else if (choice?.chooserId === playerId) {
-    state.discard.push(choice.card);
+    discardAction(state, resolve, choice.card, choice.chooserId, "choice");
     state.choice = null;
   } else if (choice) {
     choice.options = choice.options.filter((id) => id !== playerId);
 
     if (choice.options.length === 0) {
-      state.discard.push(choice.card);
+      discardAction(state, resolve, choice.card, choice.chooserId, "choice");
       state.choice = null;
     }
   }

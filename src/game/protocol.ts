@@ -5,8 +5,9 @@ import { ADDITIVE_MODIFIER_VALUES } from "./cards";
 import type { Card, HeldActionCard } from "./cards";
 import { ReactionEmojiSchema, toReactionsView } from "./chat-reactions";
 import type { MessageReactions } from "./chat-reactions";
-import { DEAL_HISTORY_LIMIT, DRAW_OUTCOMES, PHASES } from "./engine";
-import type { DealEvent, GameState } from "./engine";
+import type { DealEvent } from "./deal-events";
+import { DEAL_HISTORY_LIMIT, PHASES } from "./engine";
+import type { GameState } from "./engine";
 import {
   HeldActionKindSchema,
   logPlayerFields,
@@ -53,7 +54,7 @@ export const TYPING_RELAY_MS = 2000;
 
 /** How long a typing start remains active without another one. */
 export const TYPING_SHOWN_MS = 5000;
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 export const ROOM_SUBPROTOCOL = "flip7-room";
 export const REJOIN_SUBPROTOCOL_PREFIX = "flip7-rejoin.";
 
@@ -219,27 +220,60 @@ export const CardSchema: v.GenericSchema<unknown, Card> = v.union([
   }),
 ]);
 
+const actionResults = [
+  v.object({
+    byId: NullableIdSchema,
+    kind: v.picklist(["freeze", "flipThree", "gift"]),
+    playerId: IdSchema,
+  }),
+  v.object({ kind: v.literal("discard"), playerId: IdSchema }),
+] as const;
+
+const dealSequence = { seq: nonNegativeInteger };
+
 export const DealEventSchema: v.GenericSchema<unknown, DealEvent> = v.variant(
   "type",
   [
     v.object({
+      ...dealSequence,
       card: CardSchema,
       flip: v.nullable(
         v.object({ index: nonNegativeInteger, total: nonNegativeInteger })
       ),
       hit: v.optional(v.literal(true)),
-      outcome: v.picklist(DRAW_OUTCOMES),
-      playerId: v.string(),
-      seq: nonNegativeInteger,
+      playerId: IdSchema,
+      result: v.variant("kind", [
+        ...actionResults,
+        v.object({
+          kind: v.picklist(["kept", "bust", "held", "choice", "flipSeven"]),
+        }),
+        v.object({
+          kind: v.literal("saved"),
+          secondChanceId: nonNegativeInteger,
+        }),
+      ]),
       type: v.literal("draw"),
     }),
     v.object({
-      card: HeldActionCardSchema,
-      outcome: v.picklist(["played", "discarded"]),
-      seq: nonNegativeInteger,
-      targetId: v.string(),
-      type: v.literal("heldAction"),
+      ...dealSequence,
+      card: ActionCardSchema,
+      result: v.variant("kind", actionResults),
+      source: v.picklist(["held", "choice"]),
+      type: v.literal("action"),
     }),
+    v.object({
+      ...dealSequence,
+      card: HeldActionCardSchema,
+      result: v.object({ kind: v.literal("assigned"), playerId: IdSchema }),
+      source: v.literal("held"),
+      type: v.literal("action"),
+    }),
+    v.object({
+      ...dealSequence,
+      deckCount: nonNegativeInteger,
+      type: v.literal("reshuffle"),
+    }),
+    v.object({ ...dealSequence, type: v.literal("outOfCards") }),
   ]
 );
 
