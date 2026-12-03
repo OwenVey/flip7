@@ -695,6 +695,7 @@ describe("held action cards through eviction", () => {
     const { heldFlipThree, heldFreeze, state } = pendingAssignment();
     const before = toRoomView("ABCDE", state);
     const mark = state.discard.length;
+    const beforeEviction = state.dealSeq;
 
     evict(state, "b", { how: "left" }, random);
 
@@ -707,9 +708,29 @@ describe("held action cards through eviction", () => {
       held: [],
       phase: "playing",
     });
-    expect(state.discard.slice(mark)).toContainEqual(heldFreeze);
-    expect(state.discard.slice(mark)).toContainEqual(heldFlipThree);
-    expect(player(state, "c").status).toBe("active");
+    expect({
+      discarded: state.discard.slice(mark),
+      targetStatus: player(state, "c").status,
+    }).toStrictEqual({
+      discarded: [heldFlipThree, heldFreeze],
+      targetStatus: "active",
+    });
+    expect(
+      state.dealHistory.filter(({ seq }) => seq > beforeEviction)
+    ).toMatchObject([
+      {
+        card: heldFlipThree,
+        result: { kind: "discard", playerId: "b" },
+        source: "held",
+        type: "action",
+      },
+      {
+        card: heldFreeze,
+        result: { kind: "discard", playerId: "c" },
+        source: "held",
+        type: "action",
+      },
+    ]);
   });
 
   it("retains a target's held card until the assignment reaches its discard slot", () => {
@@ -717,20 +738,40 @@ describe("held action cards through eviction", () => {
     const spareDraws = [num(2), num(6), num(7)];
     rig(state, spareDraws);
 
+    const beforeEviction = state.dealSeq;
     evict(state, "c", { how: "left" }, random);
 
     expect(toRoomView("ABCDE", state)).toMatchObject({
       choice: { card: heldFlipThree, chooserId: "b", options: ["a", "b", "d"] },
+      dealSeq: beforeEviction,
       held: [{ card: heldFreeze, ownerId: "c" }],
     });
     expect(state.discard).not.toContainEqual(heldFreeze);
 
     choose(state, "b", "a", random);
 
-    expect(state.discard).toContainEqual(heldFreeze);
-    expect(toRoomView("ABCDE", state)).toMatchObject({
-      choice: null,
-      held: [],
+    expect(
+      state.dealHistory.filter(({ seq }) => seq > beforeEviction).slice(0, 2)
+    ).toMatchObject([
+      {
+        card: heldFlipThree,
+        result: { kind: "assigned", playerId: "a" },
+        source: "held",
+        type: "action",
+      },
+      {
+        card: heldFreeze,
+        result: { kind: "discard", playerId: "c" },
+        source: "held",
+        type: "action",
+      },
+    ]);
+    expect({
+      freezeDiscarded: state.discard.includes(heldFreeze),
+      room: toRoomView("ABCDE", state),
+    }).toMatchObject({
+      freezeDiscarded: true,
+      room: { choice: null, held: [] },
     });
     expect(state.log).toContainEqual(
       expect.objectContaining({

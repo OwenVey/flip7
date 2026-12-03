@@ -479,7 +479,29 @@ describe("4. Flip Three", () => {
       deck: [next.id, three.id, two.id],
     });
 
+    const beforeGift = state.dealSeq;
+    expect(state.dealHistory.at(-1)).toMatchObject({
+      card: extra,
+      flip: { index: 1, total: 3 },
+      playerId: "a",
+      result: { kind: "choice" },
+      type: "draw",
+    });
+
     choose(state, "a", "c", random);
+
+    expect(
+      state.dealHistory.filter(({ seq }) => seq > beforeGift)
+    ).toMatchObject([
+      {
+        card: extra,
+        result: { byId: "a", kind: "gift", playerId: "c" },
+        source: "choice",
+        type: "action",
+      },
+      { card: two, flip: { index: 2, total: 3 }, type: "draw" },
+      { card: three, flip: { index: 3, total: 3 }, type: "draw" },
+    ]);
 
     expect(snapshot(state)).toMatchObject({
       deck: [next.id],

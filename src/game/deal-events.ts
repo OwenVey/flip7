@@ -37,3 +37,17 @@ export type UnsequencedDealEvent =
   | { type: "outOfCards" };
 
 export type DealEvent = UnsequencedDealEvent & { seq: number };
+
+/** How many Deal events each Room keeps for Deal playback. */
+export const DEAL_HISTORY_LIMIT = 40;
+
+export const recordDeal = (
+  state: { dealSeq: number; dealHistory: DealEvent[] },
+  event: UnsequencedDealEvent
+) => {
+  state.dealSeq += 1;
+  state.dealHistory = [
+    ...state.dealHistory,
+    { ...event, seq: state.dealSeq },
+  ].slice(-DEAL_HISTORY_LIMIT);
+};

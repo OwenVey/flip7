@@ -1,8 +1,19 @@
-import { isHeldActionCard } from "./cards";
-import type { ActionCard, Card, HeldActionCard } from "./cards";
-import type { ActionDisposition, ActionResult } from "./deal-events";
-import type { GameEvent, LogPlayer } from "./game-events";
-import type { RoundStatus } from "./player";
+import { calculateRoundScore, isActionCard, isHeldActionCard } from "./cards";
+import type { ActionCard, Card, HeldActionCard, Random } from "./cards";
+import { recordDeal } from "./deal-events";
+import type {
+  ActionDisposition,
+  ActionResult,
+  DrawEvent,
+  DrawResult,
+} from "./deal-events";
+import type { GameState } from "./engine";
+import { GameError } from "./game-error";
+import { named } from "./game-events";
+import type { LogPlayer } from "./game-events";
+import { recordGameEvent } from "./game-log";
+import type { Player } from "./player";
+import { drawCard, placeNumberOrModifier } from "./round-cards";
 
 export const FLIP_THREE_COUNT = 3;
 
@@ -48,62 +59,36 @@ export interface ActionCardState {
   flipSequences: FlipThreeSequence[];
 }
 
-export interface FlipDraw {
-  held: boolean;
-  progress: { index: number; total: number };
-}
+const recordAction = (state: GameState, disposition: ActionDisposition) => {
+  recordDeal(state, { ...disposition, type: "action" });
+};
 
-interface ResolutionState extends ActionCardState {
-  discard: Card[];
-  players: readonly (LogPlayer & { status: RoundStatus })[];
-}
-
-/** Records a game event in the log. */
-type Say = (event: GameEvent) => void;
-
-type Resolve = (disposition: ActionDisposition) => void;
-
-interface ResolutionEffects {
-  /** `owner` is null when the player who played the card has left. */
-  apply: (
-    owner: LogPlayer | null,
-    card: ActionCard,
-    targetId: string
-  ) => ActionResult;
-  draw: () => Card | undefined;
-  flip: (playerId: string, card: Card, flip: FlipDraw) => void;
-  resolve: Resolve;
-  say: Say;
-}
-
-const findPlayer = (state: ResolutionState, playerId: string) =>
+const findPlayer = (state: GameState, playerId: string) =>
   state.players.find((player) => player.id === playerId);
 
 const logPlayer = (player: LogPlayer | undefined) =>
-  player === undefined ? null : { id: player.id, name: player.name };
+  player === undefined ? null : named(player);
 
 const discardAction = (
-  state: ResolutionState,
-  resolve: Resolve,
+  state: GameState,
   card: ActionCard,
   playerId: string,
   source: ActionDisposition["source"]
 ) => {
   state.discard.push(card);
-  resolve({ card, result: { kind: "discard", playerId }, source });
+  recordAction(state, { card, result: { kind: "discard", playerId }, source });
 };
 
 const discardAssignment = (
-  state: ResolutionState,
-  assignment: DeferredAssignment,
-  resolve: Resolve
+  state: GameState,
+  assignment: DeferredAssignment
 ) => {
   for (const card of assignment.cards) {
-    discardAction(state, resolve, card, assignment.chooserId, "held");
+    discardAction(state, card, assignment.chooserId, "held");
   }
 
   for (const { card, targetId } of assignment.assigned) {
-    discardAction(state, resolve, card, targetId, "held");
+    discardAction(state, card, targetId, "held");
   }
 
   state.assignment = null;
@@ -117,38 +102,29 @@ export const initialActionCards = () =>
     flipSequences: [],
   }) satisfies ActionCardState;
 
-export const discardActionCards = (
-  state: ResolutionState,
-  resolve: Resolve
-) => {
+export const discardActionCards = (state: GameState) => {
   for (const sequence of state.flipSequences) {
     state.discard.push(sequence.card);
 
     for (const card of sequence.deferred) {
-      discardAction(state, resolve, card, sequence.targetId, "held");
+      discardAction(state, card, sequence.targetId, "held");
     }
   }
 
   for (const { card, targetId } of state.actionQueue) {
-    discardAction(state, resolve, card, targetId, "held");
+    discardAction(state, card, targetId, "held");
   }
 
   if (state.assignment) {
-    discardAssignment(state, state.assignment, resolve);
+    discardAssignment(state, state.assignment);
   } else if (state.choice) {
-    discardAction(
-      state,
-      resolve,
-      state.choice.card,
-      state.choice.chooserId,
-      "choice"
-    );
+    discardAction(state, state.choice.card, state.choice.chooserId, "choice");
   }
 
   Object.assign(state, initialActionCards());
 };
 
-export const startFlipThree = (
+const startFlipThree = (
   state: ActionCardState,
   targetId: string,
   card: ActionCard
@@ -161,34 +137,155 @@ export const startFlipThree = (
   });
 };
 
-export const offerActionCardChoice = (
-  state: ResolutionState,
-  chooserId: string,
+const applyAction = (
+  state: GameState,
+  owner: LogPlayer | null,
   card: ActionCard,
-  options: string[]
+  target: Player
 ) => {
-  if (options.length === 0) {
-    state.discard.push(card);
+  const by = owner && named(owner);
+  const parties = { byId: by?.id ?? null, playerId: target.id };
 
-    return null;
+  if (card.kind === "freeze") {
+    target.hand.push(card);
+    target.status = "frozen";
+    recordGameEvent(state, {
+      by,
+      points: calculateRoundScore(target.hand).total,
+      target: named(target),
+      type: "frozen",
+    });
+
+    return { ...parties, kind: "freeze" } satisfies ActionResult;
   }
 
-  const [only] = options;
+  if (card.kind === "flipThree") {
+    startFlipThree(state, target.id, card);
+    recordGameEvent(state, {
+      by,
+      target: named(target),
+      type: "flipThreeStarted",
+    });
 
-  if (options.length === 1 && only !== undefined) {
-    return only;
+    return { ...parties, kind: "flipThree" } satisfies ActionResult;
   }
 
-  state.choice = { card, chooserId, options };
+  target.hand.push(card);
+  recordGameEvent(state, {
+    by,
+    target: named(target),
+    type: "secondChanceGiven",
+  });
 
-  return null;
+  return { ...parties, kind: "gift" } satisfies ActionResult;
 };
 
-const finishFlipThree = (
-  state: ResolutionState,
-  sequence: FlipThreeSequence,
-  { resolve, say }: ResolutionEffects
+const hasSecondChance = (player: Player) =>
+  player.hand.some((card) => card.kind === "secondChance");
+
+const actionTargets = (state: GameState, ownerId: string, card: ActionCard) =>
+  state.players.filter(
+    (player) =>
+      player.status === "active" &&
+      (card.kind !== "secondChance" ||
+        (player.id !== ownerId && !hasSecondChance(player)))
+  );
+
+const startAction = (state: GameState, owner: Player, card: ActionCard) => {
+  if (card.kind === "secondChance" && !hasSecondChance(owner)) {
+    owner.hand.push(card);
+    recordGameEvent(state, { player: named(owner), type: "secondChanceKept" });
+
+    return { kind: "kept" } satisfies DrawResult;
+  }
+
+  const targets = actionTargets(state, owner.id, card);
+  const [first] = targets;
+
+  if (!first) {
+    if (card.kind === "secondChance") {
+      recordGameEvent(state, {
+        player: named(owner),
+        type: "secondChanceDiscarded",
+      });
+    }
+
+    state.discard.push(card);
+
+    return { kind: "discard", playerId: owner.id } satisfies DrawResult;
+  }
+
+  if (targets.length === 1) {
+    return applyAction(state, owner, card, first);
+  }
+
+  state.choice = {
+    card,
+    chooserId: owner.id,
+    options: targets.map(({ id }) => id),
+  };
+
+  return { kind: "choice" } satisfies DrawResult;
+};
+
+const placeDealtCard = (state: GameState, player: Player, card: Card) =>
+  isActionCard(card)
+    ? startAction(state, player, card)
+    : placeNumberOrModifier(state, player, card);
+
+const revealCard = (
+  state: GameState,
+  player: Player,
+  card: Card,
+  source?: "hit" | FlipThreeSequence
 ) => {
+  const sequence = source === "hit" ? undefined : source;
+  let flip: DrawEvent["flip"] = null;
+  let result: DrawResult;
+
+  if (sequence) {
+    sequence.remaining -= 1;
+    flip = {
+      index: FLIP_THREE_COUNT - sequence.remaining,
+      total: FLIP_THREE_COUNT,
+    };
+  }
+
+  if (sequence && isHeldActionCard(card)) {
+    sequence.deferred.push(card);
+    result = { kind: "held" };
+  } else {
+    result = placeDealtCard(state, player, card);
+  }
+
+  if (sequence && !state.flipThreeTargetIds.includes(player.id)) {
+    state.flipThreeTargetIds = [...state.flipThreeTargetIds, player.id];
+  }
+
+  recordDeal(state, {
+    card,
+    flip,
+    ...(source === "hit" && { hit: true }),
+    playerId: player.id,
+    result,
+    type: "draw",
+  });
+};
+
+export const dealCard = (
+  state: GameState,
+  player: Player,
+  random: Random,
+  source?: "hit"
+) => {
+  const card = drawCard(state, random);
+
+  if (card) {
+    revealCard(state, player, card, source);
+  }
+};
+
+const finishFlipThree = (state: GameState, sequence: FlipThreeSequence) => {
   if (sequence.deferred.length === 0) {
     return;
   }
@@ -197,10 +294,10 @@ const finishFlipThree = (
 
   if (target?.status !== "active") {
     for (const card of sequence.deferred) {
-      discardAction(state, resolve, card, sequence.targetId, "held");
+      discardAction(state, card, sequence.targetId, "held");
     }
 
-    say({
+    recordGameEvent(state, {
       cards: sequence.deferred.map((card) => card.kind),
       type: "heldActionsDiscarded",
     });
@@ -216,10 +313,9 @@ const finishFlipThree = (
 };
 
 const assignDeferred = (
-  state: ResolutionState,
+  state: GameState,
   assignment: DeferredAssignment,
-  targetId: string,
-  { resolve, say }: Pick<ResolutionEffects, "resolve" | "say">
+  targetId: string
 ) => {
   const card = assignment.cards.shift();
   const chooser = findPlayer(state, assignment.chooserId);
@@ -230,12 +326,12 @@ const assignDeferred = (
   }
 
   assignment.assigned.push({ card, ownerId: assignment.chooserId, targetId });
-  resolve({
+  recordAction(state, {
     card,
     result: { kind: "assigned", playerId: targetId },
     source: "held",
   });
-  say({
+  recordGameEvent(state, {
     by: logPlayer(chooser),
     card: card.kind,
     target: logPlayer(target),
@@ -243,7 +339,7 @@ const assignDeferred = (
   });
 };
 
-const stepAssignment = (state: ResolutionState, effects: ResolutionEffects) => {
+const stepAssignment = (state: GameState) => {
   const { assignment } = state;
 
   if (!assignment) {
@@ -259,24 +355,25 @@ const stepAssignment = (state: ResolutionState, effects: ResolutionEffects) => {
     return true;
   }
 
-  const options = state.players.flatMap((player) =>
-    player.status === "active" ? [player.id] : []
-  );
+  const targets = actionTargets(state, assignment.chooserId, card);
+  const [first] = targets;
 
-  const [only] = options;
-
-  if (options.length === 0) {
-    discardAssignment(state, assignment, effects.resolve);
-  } else if (options.length === 1 && only !== undefined) {
-    assignDeferred(state, assignment, only, effects);
+  if (!first) {
+    discardAssignment(state, assignment);
+  } else if (targets.length === 1) {
+    assignDeferred(state, assignment, first.id);
   } else {
-    state.choice = { card, chooserId: assignment.chooserId, options };
+    state.choice = {
+      card,
+      chooserId: assignment.chooserId,
+      options: targets.map(({ id }) => id),
+    };
   }
 
   return true;
 };
 
-const stepFlipThree = (state: ResolutionState, effects: ResolutionEffects) => {
+const stepFlipThree = (state: GameState, random: Random) => {
   const sequence = state.flipSequences.at(-1);
 
   if (!sequence) {
@@ -289,12 +386,12 @@ const stepFlipThree = (state: ResolutionState, effects: ResolutionEffects) => {
     state.flipSequences.pop();
     state.discard.push(sequence.card);
 
-    finishFlipThree(state, sequence, effects);
+    finishFlipThree(state, sequence);
 
     return true;
   }
 
-  const card = effects.draw();
+  const card = drawCard(state, random);
 
   if (!card) {
     sequence.remaining = 0;
@@ -302,28 +399,12 @@ const stepFlipThree = (state: ResolutionState, effects: ResolutionEffects) => {
     return true;
   }
 
-  sequence.remaining -= 1;
-  const held = isHeldActionCard(card);
-
-  if (held) {
-    sequence.deferred.push(card);
-  }
-
-  effects.flip(target.id, card, {
-    held,
-    progress: {
-      index: FLIP_THREE_COUNT - sequence.remaining,
-      total: FLIP_THREE_COUNT,
-    },
-  });
+  revealCard(state, target, card, sequence);
 
   return true;
 };
 
-const stepActionQueue = (
-  state: ResolutionState,
-  effects: ResolutionEffects
-) => {
+const stepActionQueue = (state: GameState) => {
   const queued = state.actionQueue.shift();
 
   if (!queued) {
@@ -335,8 +416,8 @@ const stepActionQueue = (
   const target = findPlayer(state, queued.targetId);
 
   if (target?.status !== "active") {
-    discardAction(state, effects.resolve, queued.card, queued.targetId, "held");
-    effects.say({
+    discardAction(state, queued.card, queued.targetId, "held");
+    recordGameEvent(state, {
       card: queued.card.kind,
       target: logPlayer(target),
       type: "actionDiscarded",
@@ -345,64 +426,68 @@ const stepActionQueue = (
     return true;
   }
 
-  effects.resolve({
+  recordAction(state, {
     card: queued.card,
-    result: effects.apply(logPlayer(owner), queued.card, target.id),
+    result: applyAction(state, logPlayer(owner), queued.card, target),
     source: "held",
   });
 
   return true;
 };
 
-export const chooseActionCard = (
-  state: ResolutionState,
-  targetId: string,
-  effects: Pick<ResolutionEffects, "resolve" | "say">
-) => {
+export const chooseActionCard = (state: GameState, targetId: string) => {
   const { assignment, choice } = state;
   state.choice = null;
 
   if (!choice) {
-    return null;
+    return;
   }
 
   if (assignment?.cards[0]?.id === choice.card.id) {
-    assignDeferred(state, assignment, targetId, effects);
+    assignDeferred(state, assignment, targetId);
 
-    return null;
+    return;
   }
 
-  return choice.card;
+  const target = findPlayer(state, targetId);
+
+  if (!target) {
+    throw new GameError("That player isn't in this room.");
+  }
+
+  recordAction(state, {
+    card: choice.card,
+    result: applyAction(
+      state,
+      logPlayer(findPlayer(state, choice.chooserId)),
+      choice.card,
+      target
+    ),
+    source: "choice",
+  });
 };
 
-export const advanceActionCards = (
-  state: ResolutionState,
-  effects: ResolutionEffects
-) =>
-  stepFlipThree(state, effects) ||
-  stepAssignment(state, effects) ||
-  stepActionQueue(state, effects);
+export const advanceActionCards = (state: GameState, random: Random) =>
+  stepFlipThree(state, random) ||
+  stepAssignment(state) ||
+  stepActionQueue(state);
 
-export const evictFromActionCards = (
-  state: ResolutionState,
-  playerId: string,
-  resolve: Resolve
-) => {
+export const evictFromActionCards = (state: GameState, playerId: string) => {
   const { assignment, choice } = state;
 
   if (assignment?.chooserId === playerId) {
-    discardAssignment(state, assignment, resolve);
+    discardAssignment(state, assignment);
     state.choice = null;
   } else if (assignment) {
     state.choice = null;
   } else if (choice?.chooserId === playerId) {
-    discardAction(state, resolve, choice.card, choice.chooserId, "choice");
+    discardAction(state, choice.card, choice.chooserId, "choice");
     state.choice = null;
   } else if (choice) {
     choice.options = choice.options.filter((id) => id !== playerId);
 
     if (choice.options.length === 0) {
-      discardAction(state, resolve, choice.card, choice.chooserId, "choice");
+      discardAction(state, choice.card, choice.chooserId, "choice");
       state.choice = null;
     }
   }
