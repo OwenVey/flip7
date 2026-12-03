@@ -2,23 +2,12 @@ import { parseClientMessage } from "./client-message";
 import type { ClientMessage } from "./client-message";
 import { findPlayer } from "./engine";
 import { carryLogSizes } from "./game-log";
-import {
-  PROTOCOL_VERSION,
-  RELOAD_REQUIRED_CLOSE_CODE,
-  ROOM_BUSY_CLOSE_CODE,
-  ROOM_MISSING_CLOSE_CODE,
-  ROOM_UPDATING_CLOSE_CODE,
-} from "./protocol";
+import { ROOM_MISSING_CLOSE_CODE, ROOM_UPDATING_CLOSE_CODE } from "./protocol";
 import type { PreviewMessage, ServerMessage } from "./protocol";
-import { MAX_VISITORS, roomForConnection } from "./room-capacity";
-import { JOIN_FIRST, planRoom } from "./room-plan";
-import type {
-  OpenConnection,
-  PlanDeps,
-  RoomOutcome,
-  RoomPassing,
-  Seats,
-} from "./room-plan";
+import { createRoomAdmission, JOIN_FIRST } from "./room-admission";
+import type { AdmissionDeps, OpenConnection, Seats } from "./room-admission";
+import { closingConnections, planRoom } from "./room-plan";
+import type { RoomOutcome, RoomPassing } from "./room-plan";
 import { createRoomRequestLimits } from "./room-request-limits";
 import { isSeat, newStoredRoom } from "./stored-room";
 import type { Admission, StoredRoom } from "./stored-room";
@@ -62,7 +51,7 @@ export interface RoomConnections {
   close: (id: string, code: number, reason: string) => void;
 }
 
-export interface RoomDeps extends PlanDeps {
+export interface RoomDeps extends AdmissionDeps {
   /** Records a failure the Room recovered from. */
   report: (event: string, detail: string) => void;
 }
@@ -84,7 +73,6 @@ interface RoomPorts {
 
 const CONNECTION_FAILED = 1011;
 const TOO_MANY_REQUESTS = 1013;
-const ROOM_BUSY = { code: ROOM_BUSY_CLOSE_CODE, reason: "Room busy" } as const;
 
 const NOTICES = {
   chat: "You're sending messages too quickly. Try again in a moment.",
@@ -150,7 +138,6 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   let unsupported = false;
   let savedAlarmAt: number | null = null;
   const departures: Admission[] = [];
-  const rejoining = new Set<string>();
   const limits = createRoomRequestLimits();
   const serialize = createOperationQueue();
 
@@ -166,6 +153,12 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     return open;
   };
 
+  const admissionPolicy = createRoomAdmission(
+    () => (unsupported ? "unsupported" : stored),
+    listOpen,
+    (id) => connections.sender(id)
+  );
+
   const depart = (admission: Admission | null) => {
     if (admission && stored) {
       departures.push(admission);
@@ -173,7 +166,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   };
 
   const retire = (id: string) => {
-    rejoining.delete(id);
+    admissionPolicy.releaseRejoin(id);
     limits.disconnect(id);
     depart(connections.retire(id));
   };
@@ -213,27 +206,27 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     changes: ReadonlyMap<string, Admission | null>,
     closing: ReadonlySet<string>
   ) => {
-    for (const [id, admission] of changes) {
+    for (const [id, next] of changes) {
       try {
-        if (
-          admission === null &&
-          !closing.has(id) &&
-          connections.sender(id)?.admission &&
-          listOpen().filter((connection) => connection.admission === null)
-            .length >= MAX_VISITORS
-        ) {
-          close(id, ROOM_BUSY.code, ROOM_BUSY.reason);
+        const rejection = admissionPolicy.rejectSeatChange(
+          id,
+          next,
+          closing.has(id)
+        );
+
+        if (rejection) {
+          close(id, rejection.code, rejection.reason);
 
           continue;
         }
 
-        if (connections.admit(id, admission) === "gone") {
-          depart(admission);
+        if (connections.admit(id, next) === "gone") {
+          depart(next);
         }
       } catch (error) {
         deps.report("admission_failed", String(error));
         close(id, CONNECTION_FAILED, "Connection failed");
-        depart(admission);
+        depart(next);
       }
     }
   };
@@ -332,13 +325,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       }
     }
 
-    const closing = new Set(
-      result.effects.flatMap((effect) =>
-        effect.type === "close" ? [effect.connectionId] : []
-      )
-    );
-
-    commitSeats(changes, closing);
+    commitSeats(changes, closingConnections(result.effects));
     deliver(result, seats, sender);
 
     if (result.save && result.expired) {
@@ -464,32 +451,11 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
     }
   };
 
-  const refuse = (protocolVersion: number | null) => {
-    if (unsupported) {
-      return { code: ROOM_UPDATING_CLOSE_CODE, reason: "Room updating" };
-    }
+  const rejectConnect = (protocolVersion: number | null) => {
+    const decision = admissionPolicy.checkConnection(protocolVersion);
 
-    if (!stored) {
-      return { code: ROOM_MISSING_CLOSE_CODE, reason: "Room closed" };
-    }
-
-    if (protocolVersion !== PROTOCOL_VERSION) {
-      return { code: RELOAD_REQUIRED_CLOSE_CODE, reason: "Reload required" };
-    }
-
-    return null;
+    return decision.kind === "rejected" ? decision.rejection : null;
   };
-
-  const rejectConnect = (protocolVersion: number | null) =>
-    refuse(protocolVersion) ??
-    (roomForConnection(listOpen(), rejoining).kind === "full"
-      ? ROOM_BUSY
-      : null);
-
-  const hasToken = (token: string | null): token is string =>
-    token !== null &&
-    stored !== null &&
-    Object.values(stored.tokens).includes(token);
 
   const alarmCovers = (deadline: number) =>
     savedAlarmAt !== null &&
@@ -542,44 +508,36 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       protocolVersion: number | null,
       token: string | null = null
     ) => {
-      const rejection = refuse(protocolVersion);
+      const decision = admissionPolicy.checkConnection(protocolVersion, id);
 
-      if (rejection) {
-        close(id, rejection.code, rejection.reason);
-
-        return;
-      }
-
-      const others = listOpen().filter((connection) => connection.id !== id);
-      const capacity = roomForConnection(others, rejoining);
-
-      if (capacity.kind === "full") {
-        close(id, ROOM_BUSY.code, ROOM_BUSY.reason);
+      if (decision.kind === "rejected") {
+        const { code, reason } = decision.rejection;
+        close(id, code, reason);
 
         return;
       }
 
-      if (capacity.closeVisitorId !== null) {
-        close(capacity.closeVisitorId, ROOM_BUSY.code, ROOM_BUSY.reason);
+      if (decision.closeVisitor) {
+        const visitor = decision.closeVisitor;
+        close(visitor.id, visitor.code, visitor.reason);
       }
 
-      if (hasToken(token)) {
-        rejoining.add(id);
+      if (admissionPolicy.reserveRejoin(id, token)) {
         await serialize(async () => {
           try {
-            if (connections.sender(id) && hasToken(token)) {
-              await apply(
-                (room) => room.receive(id, { name: "", token, type: "join" }),
-                { sender: id }
-              );
+            if (connections.sender(id)) {
+              await apply((room) => room.admit(id, { token, type: "rejoin" }), {
+                sender: id,
+              });
             }
           } catch (error) {
             deps.report("rejoin_failed", String(error));
             close(id, CONNECTION_FAILED, "Could not rejoin Room");
           } finally {
-            rejoining.delete(id);
+            admissionPolicy.releaseRejoin(id);
           }
 
+          await tryFlush();
           await scheduleVisitor(id);
         });
 
@@ -610,8 +568,10 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
       }),
 
     enforceProtocol: (id: string, protocolVersion: number | null) => {
-      if (stored && protocolVersion !== PROTOCOL_VERSION) {
-        close(id, RELOAD_REQUIRED_CLOSE_CODE, "Reload required");
+      const rejection = admissionPolicy.rejectProtocol(protocolVersion);
+
+      if (rejection) {
+        close(id, rejection.code, rejection.reason);
       }
     },
 

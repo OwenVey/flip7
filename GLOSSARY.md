@@ -14,6 +14,8 @@ A multiplayer push-your-luck card game played in shared rooms, where players joi
 
 **Visitor**: A connection to a room that hasn't joined or started watching, such as a browser on the join screen. It sees only the join preview, doesn't keep the room open, and is closed after five minutes; the browser reconnects. A room holds a limited number of Visitors and connections, and makes space by closing its longest-waiting Visitor. A validated token rejoin keeps its slot while the Seat is saved. _Avoid_: guest, lurker
 
+**Room admission**: The rules for entering a **Room** as a **Visitor** and changing between **Visitor**, **Seat**, and **Spectator**. A **Seat** or **Spectator** gets the live table. A **Visitor** gets the join preview.
+
 **Host**: The player who can start games, move the table on, remove players, move for offline players and hand hosting to another online player. If the host stays offline while someone else is online, hosting passes to a connected player on its own.
 
 **Bot**: A player the room plays itself. Always present, never host, never stalls. The host adds bots in the lobby. _Avoid_: AI, CPU, computer player

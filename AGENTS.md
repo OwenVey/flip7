@@ -8,7 +8,7 @@ Use the [README](README.md) for setup, game rules, and deployment. Before explor
 | --- | --- |
 | Deck, scoring, round progression, and action cards | `src/game/cards.ts`, `src/game/engine.ts`, `src/game/action-card-resolution.ts` |
 | Move permissions and whose move is next | `src/game/moves.ts` |
-| Room identity, seats, presence, eviction, and clocks | `src/game/room.ts` (each Room step: plan, save, commit Seats, deliver, departures and request limits, behind the storage and connections ports), `src/game/room-plan.ts` (what one step changes and sends), `src/game/stored-room.ts`, `src/game/timers.ts`. Room tests drive `createRoom` with the memory adapters in `src/test/room-adapters.ts` |
+| Room identity, seats, presence, eviction, and clocks | `src/game/room.ts` (each Room step: plan, save, commit Seats, deliver, departures and request limits, behind the storage and connections ports), `src/game/room-admission.ts` (preflight, capacity, rejoin reservations, token resolution, and Seat/Spectator transitions), `src/game/room-plan.ts` (what one step changes and sends), `src/game/stored-room.ts`, `src/game/timers.ts`. Room tests drive `createRoom` with the memory adapters in `src/test/room-adapters.ts` |
 | WebSocket messages and command validation | `src/game/protocol.ts`, `src/game/client-message.ts` |
 | Cloudflare routing, WebSocket transport, and persistence | `worker/index.ts`, `worker/room.ts` (maps PartyServer callbacks onto the Room and adapts sockets to its connections port), `worker/room-store.ts` (Durable Object storage adapter), `cloudflare.config.ts` |
 | Room creation and existence checks | `src/lib/room-functions.ts` |
