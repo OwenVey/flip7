@@ -4,7 +4,6 @@ import ipaddr from "ipaddr.js";
 import { CODE_ALPHABET, CODE_LENGTH } from "../game/protocol";
 import {
   ROOM_CREATE_FAILED_MESSAGE,
-  ROOM_CREATE_RATE_LIMIT,
   ROOM_CREATE_RATE_LIMITED_MESSAGE,
   ROOM_CREATE_RATE_LIMITED_STATUS,
 } from "./room-creation-contract";
@@ -21,6 +20,7 @@ export interface RoomCreationDeps {
   createRoom: (code: string) => Promise<boolean>;
   generateCode?: () => string;
   rateLimiter: Pick<RateLimit, "limit">;
+  retryAfter: string;
 }
 
 const randomCode = () => {
@@ -71,7 +71,7 @@ export const createRoomWithLimiter = async (
 
   if (!success) {
     throw respond(new Error(ROOM_CREATE_RATE_LIMITED_MESSAGE), {
-      headers: { "Retry-After": String(ROOM_CREATE_RATE_LIMIT.period) },
+      headers: { "Retry-After": deps.retryAfter },
       status: ROOM_CREATE_RATE_LIMITED_STATUS,
     });
   }

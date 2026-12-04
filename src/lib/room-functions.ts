@@ -6,12 +6,12 @@ import { env } from "cloudflare:workers";
 import { normalizeCode } from "../game/protocol";
 import { createRoomWithLimiter } from "./room-creation";
 
-// oxlint-disable-next-line react-doctor/server-auth-actions -- Room creation is public by design.
 export const createRoom = async () =>
   await createRoomWithLimiter(getRequestEvent()?.request, {
     createRoom: async (code) =>
       await env.GAME_ROOM.getByName(code).create(code),
     rateLimiter: env.ROOM_CREATE_RATE_LIMITER,
+    retryAfter: env.ROOM_CREATE_RETRY_AFTER,
   });
 
 export const roomExists = async (rawCode: string) => {

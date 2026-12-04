@@ -32,6 +32,7 @@ const VolumeControl = (props: {
 }) => (
   <Field>
     <Slider
+      thumbAlignment="edge"
       class="volume-control"
       value={props.value}
       onValueChange={props.onValueChange}

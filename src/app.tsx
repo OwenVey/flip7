@@ -6,8 +6,9 @@ import { listenForInstallPrompt } from "./lib/install-prompt";
 import { PwaUpdates } from "./lib/pwa-updates";
 import { paths, Router } from "./router";
 
-import "@ui-sdk/core/web.css";
+import "@ui-sdk/core/layer.css";
 import "./app.css";
+import "@ui-sdk/core/web.css";
 import "./styles/index.css";
 
 export default function App() {

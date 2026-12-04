@@ -28,7 +28,6 @@
 }
 
 .audio-settings {
-  --volume-track-inset: 0.625rem;
   --volume-stripe-base: var(--gold);
   --volume-stripe-accent: var(--flip-three);
   --volume-stripe-edge: var(--ink);
@@ -49,7 +48,6 @@
 
   & [data-slot="slider-control"] {
     height: 1.75rem;
-    padding-inline: var(--volume-track-inset);
     cursor: pointer;
 
     @media (pointer: coarse) {
@@ -121,7 +119,7 @@
   grid-template-areas:
     ". label ."
     "icon control value";
-  grid-template-columns: 1.25rem minmax(0, 1fr) 3rem;
+  grid-template-columns: 1.625rem minmax(0, 1fr) 3rem;
   align-items: center;
   font-size: var(--text-sm);
 
@@ -134,7 +132,6 @@
     justify-self: start;
     /* Keep the label above the overlapping slider hit area. */
     z-index: 1;
-    padding-inline-start: var(--volume-track-inset);
     font-size: inherit;
     font-weight: 600;
     white-space: nowrap;
