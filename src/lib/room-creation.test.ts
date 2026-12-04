@@ -63,6 +63,7 @@ const fakeDeps = ({ allowed = Infinity, collisions = 0 } = {}) => {
         return await Promise.resolve({ success: calls.keys.length <= allowed });
       },
     },
+    retryAfter: "10",
   };
 
   return { calls, deps };
@@ -170,7 +171,7 @@ describe(createRoomWithLimiter, () => {
       errorHeader: denied.headers.get(ERROR_HEADER),
       retryAfter: denied.headers.get("Retry-After"),
       status: denied.status,
-    }).toStrictEqual({ errorHeader: "true", retryAfter: "60", status: 429 });
+    }).toStrictEqual({ errorHeader: "true", retryAfter: "10", status: 429 });
     await expect(decodeResponse(denied)).resolves.toHaveProperty(
       "message",
       ROOM_CREATE_RATE_LIMITED_MESSAGE

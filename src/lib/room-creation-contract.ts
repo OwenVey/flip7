@@ -1,5 +1,3 @@
-export const ROOM_CREATE_RATE_LIMIT = { limit: 20, period: 60 } as const;
-
 export const ROOM_CREATE_RATE_LIMITED_STATUS = 429;
 
 export const ROOM_CREATE_RATE_LIMITED_MESSAGE =

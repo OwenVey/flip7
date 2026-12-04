@@ -1,7 +1,8 @@
 import { bindings, defineConfig, defineWorker, exports } from "cf/config";
 
-import { ROOM_CREATE_RATE_LIMIT } from "./src/lib/room-creation-contract.ts";
 import * as entrypoint from "./worker" with { type: "cf-worker" };
+
+const ROOM_CREATE_RATE_LIMIT = { limit: 20, period: 60 } as const;
 
 const gameWorker = defineWorker({
   assets: {
@@ -32,6 +33,9 @@ export default defineConfig({
         namespace: "1001",
         simple: ROOM_CREATE_RATE_LIMIT,
       }),
+      ROOM_CREATE_RETRY_AFTER: bindings.text(
+        String(ROOM_CREATE_RATE_LIMIT.period)
+      ),
     },
   },
 });
