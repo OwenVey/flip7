@@ -41,7 +41,8 @@ const transform = async (file: string) => {
   const result = await hook.handler.call(
     context,
     await readFile(file, "utf-8"),
-    file
+    file,
+    { attributes: {}, moduleType: "css", rawId: file }
   );
 
   if (result === null || result === undefined) {
