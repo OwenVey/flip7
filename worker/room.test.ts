@@ -1,5 +1,4 @@
 // oxlint-disable eslint/max-classes-per-file -- The classes model the PartyServer and socket APIs.
-// oxlint-disable landmines-structure/colocated-tests -- GameRoom owns the wiring from PartyServer onto the Room.
 // oxlint-disable landmines-testing/no-test-doubles, anti-slop/no-module-mocking -- Stand in for PartyServer and Durable Object storage at the platform boundary.
 // oxlint-disable anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- The harness supplies the platform methods GameRoom uses.
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";

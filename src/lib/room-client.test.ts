@@ -1,5 +1,3 @@
-/* oxlint-disable eslint/no-await-in-loop -- Moves reach the room one at a time, in order. */
-
 import {
   afterEach,
   beforeEach,

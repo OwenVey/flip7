@@ -7,12 +7,9 @@
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
-    "test": "vp test --project=!browser --project=!workers",
-    "test:agent": "vp test --reporter=agent --project=!browser --project=!workers",
-    "test:browser": "vp test --project=browser",
+    "test": "vp test",
     "test:e2e": "vp build && playwright test",
-    "test:workers": "vp test --project=workers",
-    "typecheck": "cf workers types && tsc --noEmit && tsc --noEmit -p worker/tsconfig.json && tsc --noEmit -p worker/test/tsconfig.json",
+    "typecheck": "cf workers types && tsc --noEmit && tsc --noEmit -p worker/tsconfig.json",
     "deploy": "vp build && cf deploy --prebuilt",
     "check": "vp check",
     "knip": "knip",
@@ -36,9 +33,7 @@
     "valibot": "^1.6.0"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.1",
     "@cloudflare/vite-plugin": "^2.0.0-rc.9",
-    "@cloudflare/vitest-plugin": "1.10.3",
     "@fontsource-variable/big-shoulders-display": "^5.3.1",
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource/bungee": "^5.3.1",
@@ -46,26 +41,20 @@
     "@playwright/test": "1.65.2",
     "@solidjs/diagnostics": "^2.0.5",
     "@solidjs/start-devtools": "^1.0.1",
-    "@solidjs/testing-library": "^1.0.0-rc.2",
     "@solidjs/vite-plugin": "^3.0.1",
-    "@testing-library/jest-dom": "^8.0.0",
     "@types/node": "^26.6.11",
-    "@vitest/browser-playwright": "catalog:",
     "cf": "1.0.0-rc.7",
     "eslint-plugin-solid": "^0.20.1",
     "fast-check": "4.11.0",
     "filesystem-routing": "0.5.0",
     "fontless": "^1.4.0",
-    "jsdom": "^31.0.1",
     "knip": "^6.52.0",
     "oxlint-plugin-react-doctor": "^0.9.23",
-    "playwright": "1.65.2",
     "subset-font": "^2.10.0",
     "typescript": "^7.0.2",
     "ultracite": "8.3.2",
     "vite": "catalog:",
-    "vite-plus": "catalog:",
-    "vitest": "catalog:"
+    "vite-plus": "catalog:"
   },
   "packageManager": "pnpm@12.26.0"
 }
