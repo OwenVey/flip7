@@ -12,7 +12,7 @@ app.config.timestamp_*.js
 
 # dependencies
 /node_modules
-/test-artifacts/
+/test-results/
 
 # IDEs and editors
 /.idea

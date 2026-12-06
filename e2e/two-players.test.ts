@@ -14,7 +14,7 @@ interface TwoPlayerGame {
 
 type NextStep = { kind: "next-round" } | { kind: "move"; mover: Player };
 
-const MAX_MOVES = 12;
+const MAX_ROUNDS = 12;
 
 const clientAddress = () => {
   const [high = 0, low = 0] = crypto.getRandomValues(new Uint8Array(2));
@@ -251,7 +251,7 @@ test("a Move made by one player reaches both players", async ({ game }) => {
   const { guest, host } = game;
   const players = [host, guest];
 
-  for (let move = 0; move < MAX_MOVES; move += 1) {
+  for (let round = 0; round < MAX_ROUNDS; round += 1) {
     const step = await waitForNextStep(host, players);
 
     if (step.kind === "next-round") {
@@ -280,9 +280,11 @@ test("a Move made by one player reaches both players", async ({ game }) => {
     await ((await hit.isVisible())
       ? hitAndWait(hit, players)
       : chooseTarget(mover, other));
+
+    return;
   }
 
-  throw new Error(`No player could Stay within ${MAX_MOVES} moves.`);
+  throw new Error(`No player was offered a Move within ${MAX_ROUNDS} rounds.`);
 });
 
 test("a player who reopens the Room rejoins by token", async ({ game }) => {

@@ -25,5 +25,5 @@
     "types": ["vite/client", "node"]
   },
   "include": ["**/*", ".cloudflare/types/index.d.ts"],
-  "exclude": ["cloudflare.config.ts", "dist", "node_modules"]
+  "exclude": ["cloudflare.config.ts", "dist", "node_modules", "worker"]
 }

@@ -2,11 +2,10 @@ import { defineConfig } from "@playwright/test";
 
 const PORT = 4173;
 const BASE_URL = `http://localhost:${PORT}`;
-const IS_CI = Boolean(process.env.CI);
+const IS_CI = Boolean(process.env.CI) && process.env.CI !== "false";
 
 export default defineConfig({
   forbidOnly: IS_CI,
-  outputDir: "test-artifacts/e2e",
   reporter: IS_CI ? [["github"], ["list"]] : "list",
   testDir: "e2e",
   use: {
