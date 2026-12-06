@@ -10,7 +10,7 @@
     "test": "vp test",
     "test:e2e": "vp build && playwright test",
     "typecheck": "void prepare && tsc --noEmit && tsc --noEmit -p worker/tsconfig.json",
-    "deploy": "void deploy",
+    "deploy": "void deploy --platform cloudflare",
     "check": "vp check",
     "knip": "knip",
     "prepare": "vp config --no-agent"

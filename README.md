@@ -97,14 +97,13 @@ The app uses Solid 2.0, ui-sdk, and Vite. Cloudflare Workers serves the app and 
 
 ## Deploy to Cloudflare
 
-With access to a Cloudflare account, authenticate with the project's `cf` CLI, then build and deploy.
+The app builds and deploys with [Void](https://void.cloud/guide/) straight to a Cloudflare account. The first deploy asks you to sign in.
 
 ```sh
-pnpm exec cf auth login
 pnpm deploy
 ```
 
-[cloudflare.config.ts](cloudflare.config.ts) defines the Worker and its `GAME_ROOM` binding. The deployment script builds to `.cloudflare/output/v1` and deploys that prebuilt output.
+[void.config.ts](void.config.ts) holds the Worker settings, security headers and the `ROOM_CREATE_RATE_LIMITER` binding. Void infers the `GAME_ROOM` Durable Object from [durable-objects/game-room.ts](durable-objects/game-room.ts) and records its bindings and migrations in [void.lock.json](void.lock.json). Commit the lock after any deploy that changes it, and never reorder or delete a migration that has been deployed. A deploy that adds, renames or removes a Durable Object class needs `pnpm deploy --atomic`.
 
 ## Contributing
 

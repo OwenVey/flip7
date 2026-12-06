@@ -24,6 +24,6 @@
     "skipLibCheck": true,
     "types": ["vite/client", "node", "void/env"]
   },
-  "include": ["**/*", ".void/routes.d.ts"],
+  "include": ["**/*", ".void/routes.d.ts", ".void/bindings.d.ts"],
   "exclude": ["dist", "node_modules", "worker"]
 }

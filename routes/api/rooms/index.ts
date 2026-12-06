@@ -1,29 +1,21 @@
 import { defineHandler } from "void";
 
 import GameRoom from "../../../durable-objects/game-room";
-import RoomCreateRateLimiter, {
-  ROOM_CREATE_RATE_LIMIT,
-} from "../../../durable-objects/room-create-rate-limiter";
 import {
   createRoomWithLimiter,
   RoomCreateRateLimitedError,
 } from "../../../src/lib/room-creation";
-import { ROOM_CREATE_FAILED_MESSAGE } from "../../../src/lib/room-creation-contract";
-
-const PERIOD_MS = ROOM_CREATE_RATE_LIMIT.period * 1000;
+import {
+  ROOM_CREATE_FAILED_MESSAGE,
+  ROOM_CREATE_RATE_LIMIT,
+} from "../../../src/lib/room-creation-contract";
 
 export const POST = defineHandler(async (c) => {
   try {
     const code = await createRoomWithLimiter(c.req.raw, {
       createRoom: async (candidate) =>
         await GameRoom.get(candidate).create(candidate),
-      rateLimiter: {
-        limit: async ({ key }) =>
-          await RoomCreateRateLimiter.get(key).limit(
-            ROOM_CREATE_RATE_LIMIT.limit,
-            PERIOD_MS
-          ),
-      },
+      rateLimiter: c.env.ROOM_CREATE_RATE_LIMITER,
       retryAfter: String(ROOM_CREATE_RATE_LIMIT.period),
     });
 

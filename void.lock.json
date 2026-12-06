@@ -6,6 +6,16 @@
       "enabled": true
     },
     "preview_urls": true,
+    "ratelimits": [
+      {
+        "name": "ROOM_CREATE_RATE_LIMITER",
+        "namespace_id": "1001",
+        "simple": {
+          "limit": 20,
+          "period": 60
+        }
+      }
+    ],
     "workers_dev": false
   },
   "resolved": {
@@ -20,10 +30,6 @@
         {
           "name": "GAME_ROOM",
           "class_name": "GameRoomDurableObject"
-        },
-        {
-          "name": "ROOM_CREATE_RATE_LIMITER",
-          "class_name": "RoomCreateRateLimiterDurableObject"
         }
       ]
     },
@@ -33,14 +39,18 @@
         "new_sqlite_classes": [
           "GameRoomDurableObject"
         ]
-      },
+      }
+    ],
+    "ratelimits": [
       {
-        "tag": "void-durable-room-create-rate-limiter-v1",
-        "new_sqlite_classes": [
-          "RoomCreateRateLimiterDurableObject"
-        ]
+        "name": "ROOM_CREATE_RATE_LIMITER",
+        "namespace_id": "1001",
+        "simple": {
+          "limit": 20,
+          "period": 60
+        }
       }
     ]
   },
-  "text": "{\n  \"name\": \"flip7\",\n  \"observability\": {\n    \"enabled\": true\n  },\n  \"preview_urls\": true,\n  \"workers_dev\": false,\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"GAME_ROOM\",\n        \"class_name\": \"GameRoomDurableObject\"\n      },\n      {\n        \"name\": \"ROOM_CREATE_RATE_LIMITER\",\n        \"class_name\": \"RoomCreateRateLimiterDurableObject\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-game-room-v1\",\n      \"new_sqlite_classes\": [\n        \"GameRoomDurableObject\"\n      ]\n    },\n    {\n      \"tag\": \"void-durable-room-create-rate-limiter-v1\",\n      \"new_sqlite_classes\": [\n        \"RoomCreateRateLimiterDurableObject\"\n      ]\n    }\n  ]\n}\n"
+  "text": "{\n  \"name\": \"flip7\",\n  \"observability\": {\n    \"enabled\": true\n  },\n  \"preview_urls\": true,\n  \"workers_dev\": false,\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"GAME_ROOM\",\n        \"class_name\": \"GameRoomDurableObject\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-game-room-v1\",\n      \"new_sqlite_classes\": [\n        \"GameRoomDurableObject\"\n      ]\n    }\n  ],\n  \"ratelimits\": [\n    {\n      \"name\": \"ROOM_CREATE_RATE_LIMITER\",\n      \"namespace_id\": \"1001\",\n      \"simple\": {\n        \"limit\": 20,\n        \"period\": 60\n      }\n    }\n  ]\n}\n"
 }

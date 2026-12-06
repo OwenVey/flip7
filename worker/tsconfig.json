@@ -16,6 +16,11 @@
     "skipLibCheck": true,
     "types": ["node", "void/env"]
   },
-  "include": ["./**/*.ts", "../src/game/**/*.ts", "../.void/routes.d.ts"],
+  "include": [
+    "./**/*.ts",
+    "../src/game/**/*.ts",
+    "../.void/routes.d.ts",
+    "../.void/bindings.d.ts"
+  ],
   "exclude": ["../src/game/**/*.test.ts"]
 }
