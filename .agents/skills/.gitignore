@@ -1,9 +1,9 @@
 # pnpm
 /agent-loops
-/pnpm-@ui-sdk+core-ui-sdk
-/pnpm-ultracite-ultracite
 /reactivity-diagnostics
 /server-components
 /solid-2.0
 /solid-2.0-cheatsheet
+/ui-sdk
+/ultracite
 # pnpm end

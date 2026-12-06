@@ -169,7 +169,7 @@ Keep it short — this is one of the few animations that costs layout on every f
 
 ## Stagger a group entrance
 
-For a list or grid the user sees occasionally — not for a list they scroll past all day. For group entrances, follow `../choreograph/SKILL.md` (one entrance per container, non-uniform delays).
+Use a stagger for an occasional list or grid entrance. Play it once per container and vary the delays between items.
 
 ```css
 .item {
