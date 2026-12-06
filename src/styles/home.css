@@ -192,6 +192,13 @@
   & > .home-divider {
     margin-block: auto;
   }
+
+  /* Phones stack the panels, so nothing evens Play's height: an empty error line takes no room, and an error pushes the rest down. */
+  @media not (--lg) {
+    & .field-feedback:is(:empty, :has(> :empty:only-child)) {
+      min-block-size: 0;
+    }
+  }
 }
 
 .home-join [data-slot="field-label"] {
