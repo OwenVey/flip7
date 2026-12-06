@@ -1,4 +1,3 @@
-import { respond } from "@solidjs/web";
 import ipaddr from "ipaddr.js";
 
 import { CODE_ALPHABET, CODE_LENGTH } from "../game/protocol";
@@ -16,11 +15,27 @@ const IPV6_PREFIX_LENGTH = 64;
 
 const UNKNOWN_KEY = "room-create:unknown";
 
+export interface RoomCreateRateLimiter {
+  limit: (options: { key: string }) => Promise<{ success: boolean }>;
+}
+
 export interface RoomCreationDeps {
   createRoom: (code: string) => Promise<boolean>;
   generateCode?: () => string;
-  rateLimiter: Pick<RateLimit, "limit">;
+  rateLimiter: RoomCreateRateLimiter;
   retryAfter: string;
+}
+
+export class RoomCreateRateLimitedError extends Error {
+  readonly status = ROOM_CREATE_RATE_LIMITED_STATUS;
+
+  readonly retryAfter: string;
+
+  constructor(retryAfter: string) {
+    super(ROOM_CREATE_RATE_LIMITED_MESSAGE);
+    this.name = "RoomCreateRateLimitedError";
+    this.retryAfter = retryAfter;
+  }
 }
 
 const randomCode = () => {
@@ -70,10 +85,7 @@ export const createRoomWithLimiter = async (
   });
 
   if (!success) {
-    throw respond(new Error(ROOM_CREATE_RATE_LIMITED_MESSAGE), {
-      headers: { "Retry-After": deps.retryAfter },
-      status: ROOM_CREATE_RATE_LIMITED_STATUS,
-    });
+    throw new RoomCreateRateLimitedError(deps.retryAfter);
   }
 
   const generateCode = deps.generateCode ?? randomCode;

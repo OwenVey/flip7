@@ -153,7 +153,11 @@ const harness = async () => {
 
   const wake = async () => {
     // SAFETY: The context provides the methods GameRoom uses, and the test Server ignores Env.
-    const woken = new GameRoom(ctx as unknown as DurableObjectState, {} as Env);
+    const woken = new GameRoom(
+      ctx as unknown as DurableObjectState,
+      {} as Cloudflare.Env
+    );
+
     await initialized;
 
     return woken;

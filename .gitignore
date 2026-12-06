@@ -30,3 +30,7 @@ Thumbs.db
 
 # Cloudflare
 .cloudflare
+
+# Void
+.void/
+.void-wrangler.jsonc

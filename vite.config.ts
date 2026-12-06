@@ -1,4 +1,3 @@
-import { cloudflare } from "@cloudflare/vite-plugin";
 import solid from "@solidjs/vite-plugin";
 import { fileRoutes } from "filesystem-routing/vite";
 import { fontless } from "fontless";
@@ -9,8 +8,15 @@ import landmines from "ultracite/oxlint/landmines";
 import solidLint from "ultracite/oxlint/solid";
 import vitestLint from "ultracite/oxlint/vitest";
 import { defineConfig, lazyPlugins } from "vite-plus";
+import { voidPlugin } from "void";
 
-const ignoredByTools = ["/.agents/", "/.claude/skills/", "file-routes.d.ts"];
+const ignoredByTools = [
+  "/.agents/",
+  "/.claude/skills/",
+  "/.void/",
+  "file-routes.d.ts",
+  "void.lock.json",
+];
 
 export default defineConfig({
   // WARNING: the Cloudflare app plugin breaks Vitest; Node tests need no app plugins.
@@ -18,11 +24,9 @@ export default defineConfig({
     process.env.VITEST === "true"
       ? []
       : [
-          cloudflare({ viteEnvironment: { name: "ssr" } }),
+          ...voidPlugin(),
           solid({
-            start: { document: "src/document.tsx" },
             ssr: true,
-            serverFunctions: true,
           }),
           fileRoutes({ types: true, codeSplitting: false }),
           fontless({ provider: "npm", defaults: { preload: true } }),
@@ -50,5 +54,7 @@ export default defineConfig({
     ],
   },
   staged: { "*": "vp check --fix" },
-  test: { include: ["{src,worker}/**/*.test.ts"] },
+  test: {
+    include: ["{durable-objects,routes,src,worker}/**/*.test.ts"],
+  },
 });

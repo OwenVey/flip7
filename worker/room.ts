@@ -65,7 +65,7 @@ const initializedState = (state: SocketState | null) =>
  * The Room's Durable Object. It maps PartyServer callbacks onto the Room and
  * gives the Room its storage and sockets; the Room decides everything else.
  */
-export class GameRoom extends Server<Env> {
+export class GameRoom extends Server {
   static override options = { hibernate: true };
 
   private readonly store = createRoomStore(this.ctx.storage);
@@ -85,7 +85,7 @@ export class GameRoom extends Server<Env> {
     store: this.store,
   });
 
-  constructor(ctx: DurableObjectState, env: Env) {
+  constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(
       new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG)
