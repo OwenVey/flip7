@@ -19,4 +19,5 @@ export default defineConfig({
     reuseExistingServer: !IS_CI,
     url: BASE_URL,
   },
+  workers: IS_CI ? 1 : undefined,
 });
