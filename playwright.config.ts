@@ -11,7 +11,6 @@ export default defineConfig({
   testDir: "e2e",
   use: {
     baseURL: BASE_URL,
-    channel: IS_CI ? "chrome" : undefined,
     trace: "retain-on-failure",
   },
   webServer: {
