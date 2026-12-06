@@ -27,27 +27,18 @@ import Table from "../../components/table";
 import { createSheetTable } from "../../components/table-common";
 import { normalizeCode } from "../../game/protocol";
 import { DEFAULT_SETTINGS } from "../../game/settings";
-import { holdUpdatesInRoom, useForceReload } from "../../lib/pwa-updates";
 import { createRoomChatLog } from "../../lib/room-chat-log";
 import { createRoomConnection } from "../../lib/room-connection";
 import { createRoomHaptics } from "../../lib/room-haptics";
 import { createRoomSounds } from "../../lib/room-sounds";
 import { createRoomTable, createRoomTablePage } from "../../lib/room-table";
 import { createTableSheets } from "../../lib/table-sheets";
-import { createWakeLock } from "../../lib/wake-lock";
 import { paths } from "../../router";
 
 const Room = (props: { code: string }) => {
   const sounds = createRoomSounds();
 
-  const forceReload = useForceReload();
-
-  const connection = createRoomConnection(
-    untrack(() => props.code),
-    forceReload
-  );
-
-  holdUpdatesInRoom(connection.staysInRoom);
+  const connection = createRoomConnection(untrack(() => props.code));
 
   const haptics = createRoomHaptics(
     () =>
@@ -67,13 +58,6 @@ const Room = (props: { code: string }) => {
   });
 
   const { view: table } = roomTable;
-
-  createWakeLock(() => {
-    const phase = connection.room()?.phase;
-    const atTable = connection.playerId() !== null || connection.watching();
-
-    return atTable && (phase === "playing" || phase === "roundOver");
-  });
 
   const toast = createToaster();
 
@@ -201,7 +185,9 @@ const Room = (props: { code: string }) => {
               title="Flip 7 updated"
               code={props.code}
               card="deck"
-              onReload={forceReload}
+              onReload={() => {
+                window.location.reload();
+              }}
             >
               Flip 7 updated. Reload to rejoin.
             </RoomNotice>

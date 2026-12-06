@@ -3,6 +3,7 @@ import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import solid from "@solidjs/vite-plugin";
 import { fileRoutes } from "filesystem-routing/vite";
 import { fontless } from "fontless";
+import type { FontlessOptions } from "fontless";
 import ultraciteFmt from "ultracite/oxfmt";
 import antiSlop from "ultracite/oxlint/anti-slop";
 import core from "ultracite/oxlint/core";
@@ -10,26 +11,47 @@ import { jsPluginSettings, selectJsPlugins } from "ultracite/oxlint/js-plugins";
 import landmines from "ultracite/oxlint/landmines";
 import solidLint from "ultracite/oxlint/solid";
 import vitestLint from "ultracite/oxlint/vitest";
-import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig, lazyPlugins } from "vite-plus";
-import type { Plugin } from "vite-plus";
+import type { CSSOptions, Plugin } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
 
-import { cssOptions } from "./css.config.ts";
-import { fontlessOptions } from "./fonts.config.ts";
-import { pwaOptions } from "./pwa.config.ts";
+/**
+ * Fontless reads the faces from the @fontsource packages and writes metric
+ * fallbacks for each weight the styles set, so text keeps its width when the
+ * web font swaps in. Big Shoulders Display only renders card/score numerals,
+ * so it is subsetted to those glyphs at build time.
+ */
+export const fontlessOptions = {
+  provider: "npm",
+  throwOnError: true,
+  defaults: { preload: true },
+  experimental: { disableLocalFallbacks: true },
+  families: [
+    {
+      name: "Inter Variable",
+      provider: "npm",
+      fallbackInstances: [{ weight: 600 }, { weight: 700 }, { weight: 800 }],
+    },
+    {
+      name: "Big Shoulders Display Variable",
+      provider: "npm",
+      glyphs: "0123456789+×—",
+      fallbackInstances: [{ weight: 600 }, { weight: 900 }],
+    },
+    {
+      name: "Bungee",
+      provider: "npm",
+    },
+  ],
+} satisfies FontlessOptions;
 
-const PWA_REGISTER = "virtual:pwa-register";
-
-// WARNING: stands in for vite-plugin-pwa, whose icon generation is too slow to run with every test.
-const pwaRegister: Plugin = {
-  name: "test-pwa-register",
-  resolveId: (id) => (id === PWA_REGISTER ? `\0${PWA_REGISTER}` : null),
-  load: (id) =>
-    id === `\0${PWA_REGISTER}`
-      ? "export const registerSW = () => async () => {};"
-      : null,
-};
+const cssOptions = {
+  transformer: "lightningcss",
+  lightningcss: {
+    drafts: { customMedia: true },
+    targets: {},
+  },
+} satisfies CSSOptions;
 
 const SSR_HANDLER = "virtual:solid-ssr-handler";
 
@@ -50,7 +72,7 @@ const artifacts = "test-artifacts/browser";
 const ignoredByTools = ["/.agents/", "/.claude/skills/", "file-routes.d.ts"];
 
 export default defineConfig({
-  // WARNING: the app plugins (Cloudflare, PWA) break Vitest; each test project brings its own.
+  // WARNING: the Cloudflare app plugin breaks Vitest; each test project brings its own.
   plugins: lazyPlugins(() =>
     process.env.VITEST === "true"
       ? []
@@ -65,7 +87,6 @@ export default defineConfig({
           }),
           fileRoutes({ types: true }),
           fontless(fontlessOptions),
-          VitePWA(pwaOptions),
         ]
   ),
   css: cssOptions,
@@ -119,8 +140,7 @@ export default defineConfig({
       {
         test: {
           name: "node",
-          environment: "node",
-          include: ["*.test.ts", "{src,worker}/**/*.test.ts"],
+          include: ["{src,worker}/**/*.test.ts"],
           exclude: [...domTests, browserTests, workersTests],
         },
       },
@@ -138,7 +158,6 @@ export default defineConfig({
             serverFunctions: { devMiddleware: false },
           }),
           fileRoutes(),
-          pwaRegister,
         ],
         test: {
           name: "dom",

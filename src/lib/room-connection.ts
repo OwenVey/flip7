@@ -41,8 +41,8 @@ const HEARTBEAT = {
 const FRESH_PARAM = "fresh";
 const PROTOCOL_RELOAD_KEY = "flip7:protocol-reload";
 
-/** Opens the Room. `reload` reloads the page onto the current release. */
-export const createRoomConnection = (code: string, reload: () => void) => {
+/** Opens the Room. */
+export const createRoomConnection = (code: string) => {
   const profileStorage = browserStorage(() => localStorage);
   const tabStorage = browserStorage(() => sessionStorage);
 
@@ -107,7 +107,7 @@ export const createRoomConnection = (code: string, reload: () => void) => {
       tabStorage.setItem(PROTOCOL_RELOAD_KEY, version);
 
       if (tabStorage.getItem(PROTOCOL_RELOAD_KEY) === version) {
-        reload();
+        window.location.reload();
       }
     },
     roomExists: async () => await roomExists(code),

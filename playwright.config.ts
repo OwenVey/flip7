@@ -14,8 +14,6 @@ export default defineConfig({
   testMatch: "*.e2e.test.ts",
   use: {
     baseURL: BASE_URL,
-    // WARNING: a cached service worker could serve an old build to a later run, so tests load the network copy.
-    serviceWorkers: "block",
     trace: "retain-on-failure",
   },
   webServer: {
