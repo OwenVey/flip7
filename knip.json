@@ -1,6 +1,12 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["cloudflare.config.ts", "worker/index.ts"],
+  "entry": [
+    "void.config.ts",
+    "durable-objects/**/*.ts",
+    "routes/**/*.ts",
+    "src/main.client.tsx",
+    "src/main.ssr.tsx"
+  ],
   "ignore": [".agents/**"],
   "ignoreDependencies": [
     "@fontsource-variable/big-shoulders-display",

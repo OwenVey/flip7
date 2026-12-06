@@ -1,40 +1,22 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { routeRequest } from "./route-request";
+import { routeRoomRequest } from "./route-room-request";
 
 const origin = "https://flip7.example";
 const party = `${origin}/parties/game-room`;
 
 const route = async (request: Request) =>
-  await routeRequest(request, {
-    fetchApp: (appRequest) =>
-      new Response(new URL(appRequest.url).search, {
-        headers: { "Content-Security-Policy": "default-src 'self'" },
-      }),
-    fetchRoom: (roomRequest) =>
-      roomRequest.headers.has("Upgrade")
-        ? Response.json({
-            origin: roomRequest.headers.get("Origin"),
-            props: roomRequest.headers.get("x-partykit-props"),
-            url: roomRequest.url,
-          })
-        : new Response(null, { status: 426 }),
-  });
-
-describe(routeRequest, () => {
-  it.each(["create", "join"])(
-    "preserves the %s shortcut and adds framing protection",
-    async (action) => {
-      const response = await route(new Request(`${origin}/?action=${action}`));
-
-      expect(response.headers.get("Content-Security-Policy")).toBe(
-        "default-src 'self', frame-ancestors 'none'"
-      );
-      expect(response.headers.get("X-Frame-Options")).toBe("DENY");
-      await expect(response.text()).resolves.toBe(`?action=${action}`);
-    }
+  await routeRoomRequest(request, (roomRequest) =>
+    roomRequest.headers.has("Upgrade")
+      ? Response.json({
+          origin: roomRequest.headers.get("Origin"),
+          props: roomRequest.headers.get("x-partykit-props"),
+          url: roomRequest.url,
+        })
+      : new Response(null, { status: 426 })
   );
 
+describe(routeRoomRequest, () => {
   it.each([
     {},
     { Origin: "null" },
@@ -67,7 +49,6 @@ describe(routeRequest, () => {
       })
     );
 
-    expect(response.headers.get("X-Frame-Options")).toBeNull();
     await expect(response.json()).resolves.toStrictEqual({
       origin,
       props: null,
@@ -81,8 +62,21 @@ describe(routeRequest, () => {
     expect(response.status).toBe(426);
   });
 
-  it("returns 404 for an invalid code", async () => {
-    const response = await route(new Request(`${party}/ABCDE/extra`));
+  it.each([
+    `${party}/ABCDE/extra`,
+    `${party}/AB`,
+    `${origin}/parties/other/ABCDE`,
+  ])("returns 404 for %s", async (url) => {
+    const response = await route(new Request(url));
+
+    expect(response.status).toBe(404);
+  });
+
+  it("returns 404 when no Durable Object takes the request", async () => {
+    const response = await routeRoomRequest(
+      new Request(`${party}/ABCDE`),
+      () => null
+    );
 
     expect(response.status).toBe(404);
   });

@@ -1,25 +1,18 @@
-import {
-  createRequestEvent,
-  getRequestEvent,
-  isResponseEnvelope,
-} from "@solidjs/web";
-import { decodeResponse } from "@solidjs/web/server-functions/client";
-import {
-  ERROR_HEADER,
-  handleServerFunctionRequest,
-  registerServerFunction,
-} from "@solidjs/web/server-functions/server";
-import { provideRequestEvent } from "@solidjs/web/storage";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { RoomCreationDeps } from "./room-creation";
-import { createRoomWithLimiter, roomCreateRateLimitKey } from "./room-creation";
+import {
+  createRoomWithLimiter,
+  RoomCreateRateLimitedError,
+  roomCreateRateLimitKey,
+} from "./room-creation";
 import {
   ROOM_CREATE_FAILED_MESSAGE,
   ROOM_CREATE_RATE_LIMITED_MESSAGE,
+  ROOM_CREATE_RATE_LIMITED_STATUS,
 } from "./room-creation-contract";
 
-const createTestRequest = (ip?: string, path = "createRoom") => {
+const createTestRequest = (ip?: string) => {
   const headers = new Headers({
     Origin: "https://flip7.example",
     "Sec-Fetch-Site": "same-origin",
@@ -30,7 +23,7 @@ const createTestRequest = (ip?: string, path = "createRoom") => {
     headers.set("CF-Connecting-IP", ip);
   }
 
-  return new Request(`https://flip7.example/_server/data/${path}`, {
+  return new Request("https://flip7.example/api/rooms", {
     headers,
     method: "POST",
   });
@@ -137,45 +130,21 @@ describe(createRoomWithLimiter, () => {
   it("denies before generating codes or calling GAME_ROOM", async () => {
     const { calls, deps } = fakeDeps({ allowed: 0 });
 
-    await expect(
-      createRoomWithLimiter(createTestRequest("203.0.113.20"), deps)
-    ).rejects.toSatisfy(isResponseEnvelope);
+    const pending = createRoomWithLimiter(
+      createTestRequest("203.0.113.20"),
+      deps
+    );
+
+    await expect(pending).rejects.toBeInstanceOf(RoomCreateRateLimitedError);
+    await expect(pending).rejects.toMatchObject({
+      message: ROOM_CREATE_RATE_LIMITED_MESSAGE,
+      retryAfter: "10",
+      status: ROOM_CREATE_RATE_LIMITED_STATUS,
+    });
     expect(calls).toStrictEqual({
       created: [],
       generated: 0,
       keys: ["room-create:203.0.113.20"],
     });
-  });
-
-  it("returns 429 with Retry-After over Solid server-function HTTP", async () => {
-    const { calls, deps } = fakeDeps({ allowed: 1 });
-    const id = "room-creation-test-fn";
-
-    registerServerFunction(
-      id,
-      async () => await createRoomWithLimiter(getRequestEvent()?.request, deps)
-    );
-
-    const dispatch = async () =>
-      await handleServerFunctionRequest(createTestRequest("203.0.113.55", id), {
-        createEvent: (request) => createRequestEvent(request),
-        provideEvent: provideRequestEvent,
-      });
-
-    const allowed = await dispatch();
-    const denied = await dispatch();
-
-    expect(allowed.status).toBe(200);
-    await expect(decodeResponse(allowed)).resolves.toBe("CODE1");
-    expect({
-      errorHeader: denied.headers.get(ERROR_HEADER),
-      retryAfter: denied.headers.get("Retry-After"),
-      status: denied.status,
-    }).toStrictEqual({ errorHeader: "true", retryAfter: "10", status: 429 });
-    await expect(decodeResponse(denied)).resolves.toHaveProperty(
-      "message",
-      ROOM_CREATE_RATE_LIMITED_MESSAGE
-    );
-    expect(calls.created).toStrictEqual(["CODE1"]);
   });
 });

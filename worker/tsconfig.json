@@ -14,13 +14,13 @@
     "noFallthroughCasesInSwitch": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["node", "void/env"]
   },
   "include": [
     "./**/*.ts",
     "../src/game/**/*.ts",
-    "../.cloudflare/types/index.d.ts",
-    "../cloudflare.config.ts"
+    "../.void/routes.d.ts",
+    "../.void/bindings.d.ts"
   ],
   "exclude": ["../src/game/**/*.test.ts"]
 }

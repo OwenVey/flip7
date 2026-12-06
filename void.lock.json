@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "source": {
+    "name": "flip7",
+    "observability": {
+      "enabled": true
+    },
+    "preview_urls": true,
+    "ratelimits": [
+      {
+        "name": "ROOM_CREATE_RATE_LIMITER",
+        "namespace_id": "1001",
+        "simple": {
+          "limit": 20,
+          "period": 60
+        }
+      }
+    ],
+    "workers_dev": false
+  },
+  "resolved": {
+    "name": "flip7",
+    "observability": {
+      "enabled": true
+    },
+    "preview_urls": true,
+    "workers_dev": false,
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "GAME_ROOM",
+          "class_name": "GameRoomDurableObject"
+        }
+      ]
+    },
+    "migrations": [
+      {
+        "tag": "void-durable-game-room-v1",
+        "new_sqlite_classes": [
+          "GameRoomDurableObject"
+        ]
+      }
+    ],
+    "ratelimits": [
+      {
+        "name": "ROOM_CREATE_RATE_LIMITER",
+        "namespace_id": "1001",
+        "simple": {
+          "limit": 20,
+          "period": 60
+        }
+      }
+    ]
+  },
+  "text": "{\n  \"name\": \"flip7\",\n  \"observability\": {\n    \"enabled\": true\n  },\n  \"preview_urls\": true,\n  \"workers_dev\": false,\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"GAME_ROOM\",\n        \"class_name\": \"GameRoomDurableObject\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-game-room-v1\",\n      \"new_sqlite_classes\": [\n        \"GameRoomDurableObject\"\n      ]\n    }\n  ],\n  \"ratelimits\": [\n    {\n      \"name\": \"ROOM_CREATE_RATE_LIMITER\",\n      \"namespace_id\": \"1001\",\n      \"simple\": {\n        \"limit\": 20,\n        \"period\": 60\n      }\n    }\n  ]\n}\n"
+}

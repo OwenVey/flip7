@@ -22,9 +22,8 @@
     "noFallthroughCasesInSwitch": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "node", "void/env"]
   },
-  "files": ["worker/virtual-modules.d.ts"],
-  "include": ["**/*", ".cloudflare/types/index.d.ts"],
-  "exclude": ["cloudflare.config.ts", "dist", "node_modules", "worker"]
+  "include": ["**/*", ".void/routes.d.ts", ".void/bindings.d.ts"],
+  "exclude": ["dist", "node_modules", "worker"]
 }

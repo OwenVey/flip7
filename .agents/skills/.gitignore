@@ -1,9 +1,11 @@
 # pnpm
 /agent-loops
+/migrate-vite-cloudflare-to-void
 /reactivity-diagnostics
 /server-components
 /solid-2.0
 /solid-2.0-cheatsheet
 /ui-sdk
 /ultracite
+/void
 # pnpm end

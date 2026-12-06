@@ -1,22 +1,56 @@
-"use server";
-
-import { getRequestEvent } from "@solidjs/web";
-import { env } from "cloudflare:workers";
+import { fetch, FetchError } from "void/client";
 
 import { normalizeCode } from "../game/protocol";
-import { createRoomWithLimiter } from "./room-creation";
+import {
+  ROOM_CREATE_FAILED_MESSAGE,
+  ROOM_CREATE_RATE_LIMITED_MESSAGE,
+  ROOM_CREATE_RATE_LIMITED_STATUS,
+} from "./room-creation-contract";
 
-export const createRoom = async () =>
-  await createRoomWithLimiter(getRequestEvent()?.request, {
-    createRoom: async (code) =>
-      await env.GAME_ROOM.getByName(code).create(code),
-    rateLimiter: env.ROOM_CREATE_RATE_LIMITER,
-    retryAfter: env.ROOM_CREATE_RETRY_AFTER,
-  });
+class RoomCreateStatusError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "RoomCreateStatusError";
+    this.status = status;
+  }
+}
+
+export const createRoom = async () => {
+  try {
+    const { code } = await fetch("/api/rooms", { method: "POST" });
+
+    return code;
+  } catch (error) {
+    if (
+      error instanceof FetchError &&
+      error.status === ROOM_CREATE_RATE_LIMITED_STATUS
+    ) {
+      throw new RoomCreateStatusError(
+        ROOM_CREATE_RATE_LIMITED_MESSAGE,
+        ROOM_CREATE_RATE_LIMITED_STATUS
+      );
+    }
+
+    throw new Error(ROOM_CREATE_FAILED_MESSAGE, { cause: error });
+  }
+};
 
 export const roomExists = async (rawCode: string) => {
-  // oxlint-disable-next-line anti-slop/no-runtime-typeof -- RPC callers can send non-string arguments.
-  const code = typeof rawCode === "string" ? normalizeCode(rawCode) : null;
+  const code = normalizeCode(rawCode);
 
-  return code !== null && (await env.GAME_ROOM.getByName(code).exists());
+  if (code === null) {
+    return false;
+  }
+
+  try {
+    const { exists } = await fetch("/api/rooms/[code]", {
+      params: { code },
+    });
+
+    return exists;
+  } catch {
+    return false;
+  }
 };
