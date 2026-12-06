@@ -94,7 +94,7 @@ export default function RecentRooms() {
 
   return (
     <Show when={rooms().length > 0}>
-      <section class="home-recent stack" aria-label="Your recent rooms">
+      <section class="panel home-recent stack" aria-label="Your recent rooms">
         <h2>Recent rooms</h2>
         <ul class="home-recent-list">
           <For each={rooms()}>

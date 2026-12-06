@@ -77,6 +77,19 @@ const stubRoomBrowser = (animate = false) => {
   vi.stubGlobal("WebSocket", TestSocket);
 };
 
+const stubLocationReload = () => {
+  const reload = vi.fn<() => void>();
+  // oxlint-disable-next-line landmines-testing/no-test-doubles -- jsdom cannot navigate on reload.
+  vi.stubGlobal("location", {
+    host: location.host,
+    protocol: location.protocol,
+    reload,
+    search: location.search,
+  });
+
+  return reload;
+};
+
 const renderRoom = (history: ReturnType<typeof memoryHistory>) => {
   const Router = createRouter({
     history,
@@ -107,14 +120,7 @@ describe(RoomPage, () => {
 
   it("reloads once after a protocol mismatch", async () => {
     stubRoomBrowser();
-    const reload = vi.fn<() => void>();
-    // oxlint-disable-next-line landmines-testing/no-test-doubles -- jsdom cannot navigate on reload.
-    vi.stubGlobal("location", {
-      host: location.host,
-      protocol: location.protocol,
-      reload,
-      search: location.search,
-    });
+    const reload = stubLocationReload();
     renderRoom(memoryHistory(`/room/${roomCode}`));
     await advanceTime(0);
 
@@ -130,14 +136,7 @@ describe(RoomPage, () => {
     "waits for manual reload after a protocol mismatch when %s",
     async (scenario) => {
       stubRoomBrowser();
-      const reload = vi.fn<() => void>();
-      // oxlint-disable-next-line landmines-testing/no-test-doubles -- jsdom cannot navigate on reload.
-      vi.stubGlobal("location", {
-        host: location.host,
-        protocol: location.protocol,
-        reload,
-        search: location.search,
-      });
+      const reload = stubLocationReload();
 
       if (scenario === "guard active") {
         sessionStorage.setItem(

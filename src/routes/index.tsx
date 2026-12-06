@@ -254,9 +254,7 @@ export default function Home() {
           </form>
         </section>
         <HomeGuide />
-        <div class="panel home-followup">
-          <RecentRooms />
-        </div>
+        <RecentRooms />
       </div>
     </main>
   );

@@ -166,7 +166,7 @@
 }
 
 /* One panel holds both ways in: create a room, or join one with a code. */
-.panel:is(.home-actions, .home-guide, .home-followup) {
+.panel:is(.home-actions, .home-guide, .home-recent) {
   width: min(100%, 32rem);
   border: 0.3125rem solid var(--rail);
   border-radius: var(--radius-xl);
@@ -200,14 +200,10 @@
 }
 
 /* Browser-only content grows below both panels without moving either one. */
-.panel.home-followup {
+.panel.home-recent {
   @media (--lg) {
     grid-column: 1 / -1;
   }
-}
-
-.home-followup:not(:has(.home-recent)) {
-  display: none;
 }
 
 .home-recent-list {
