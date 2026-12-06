@@ -81,11 +81,8 @@ Open [localhost:3000](http://localhost:3000), create a room, and copy its link.
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Starts the local app and Worker |
-| `pnpm test` | Runs the Node and jsdom suites once. Use `pnpm test --watch` for watch mode |
-| `pnpm test:agent <path>` | Runs focused tests with compact failure output |
-| `pnpm test:browser` | Runs native Chromium component tests. First run `pnpm exec playwright install --only-shell chromium` |
-| `pnpm test:workers` | Runs SQLite GameRoom persistence and alarm tests in local workerd |
-| `pnpm test:e2e` | Builds the app, plays a two-player Room in Chromium against the local Worker, and runs axe accessibility scans of open dialogs. Needs the same Chromium install |
+| `pnpm test` | Runs the Vitest unit and integration suite once. Use `pnpm test --watch` for watch mode |
+| `pnpm test:e2e` | Builds the app, plays a two-player Room in Chromium against the local Worker, and runs axe accessibility scans of open dialogs. First run `pnpm exec playwright install --only-shell chromium` |
 | `pnpm check` | Checks formatting, lint and type-aware rules with Vite+ (`vp check`), using the Ultracite presets |
 | `pnpm exec vp check --fix` | Applies format and lint fixes |
 | `pnpm typecheck` | Regenerates Worker types and checks both TypeScript projects |

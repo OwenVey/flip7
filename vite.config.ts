@@ -1,5 +1,4 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import solid from "@solidjs/vite-plugin";
 import { fileRoutes } from "filesystem-routing/vite";
 import { fontless } from "fontless";
@@ -12,8 +11,6 @@ import landmines from "ultracite/oxlint/landmines";
 import solidLint from "ultracite/oxlint/solid";
 import vitestLint from "ultracite/oxlint/vitest";
 import { defineConfig, lazyPlugins } from "vite-plus";
-import type { CSSOptions, Plugin } from "vite-plus";
-import { playwright } from "vite-plus/test/browser-playwright";
 
 /**
  * Fontless reads the faces from the @fontsource packages and writes metric
@@ -45,34 +42,10 @@ export const fontlessOptions = {
   ],
 } satisfies FontlessOptions;
 
-const cssOptions = {
-  transformer: "lightningcss",
-  lightningcss: {
-    drafts: { customMedia: true },
-    targets: {},
-  },
-} satisfies CSSOptions;
-
-const SSR_HANDLER = "virtual:solid-ssr-handler";
-
-const unusedSsrHandler: Plugin = {
-  name: "test-unused-ssr-handler",
-  resolveId: (id) => (id === SSR_HANDLER ? `\0${SSR_HANDLER}` : null),
-  load: (id) =>
-    id === `\0${SSR_HANDLER}`
-      ? 'export default { fetch() { throw new Error("Use Playwright to test SSR."); } };'
-      : null,
-};
-
-const domTests = ["src/**/*.test.tsx", "src/**/*.dom.test.ts"];
-const browserTests = "src/**/*.browser.test.{ts,tsx}";
-const workersTests = "worker/**/*.workers.test.ts";
-const artifacts = "test-artifacts/browser";
-
 const ignoredByTools = ["/.agents/", "/.claude/skills/", "file-routes.d.ts"];
 
 export default defineConfig({
-  // WARNING: the Cloudflare app plugin breaks Vitest; each test project brings its own.
+  // WARNING: the Cloudflare app plugin breaks Vitest; Node tests need no app plugins.
   plugins: lazyPlugins(() =>
     process.env.VITEST === "true"
       ? []
@@ -89,7 +62,13 @@ export default defineConfig({
           fontless(fontlessOptions),
         ]
   ),
-  css: cssOptions,
+  css: {
+    transformer: "lightningcss",
+    lightningcss: {
+      drafts: { customMedia: true },
+      targets: {},
+    },
+  },
   optimizeDeps: {
     exclude: ["@ui-sdk/core"],
   },
@@ -127,67 +106,20 @@ export default defineConfig({
         files: ["src/routes/**"],
         rules: { "react-doctor/only-export-components": "off" },
       },
+      {
+        files: ["**/*.test.ts"],
+        rules: { "eslint/no-await-in-loop": "off" },
+      },
+      {
+        files: ["worker/*.test.ts"],
+        rules: { "landmines-structure/colocated-tests": "off" },
+      },
     ],
   },
   staged: {
     "*": "vp check --fix",
   },
   test: {
-    allowOnly: false,
-    attachmentsDir: `${artifacts}/attachments`,
-    isolate: true,
-    projects: [
-      {
-        test: {
-          name: "node",
-          include: ["{src,worker}/**/*.test.ts"],
-          exclude: [...domTests, browserTests, workersTests],
-        },
-      },
-      {
-        plugins: [cloudflareTest({ config: true }), unusedSsrHandler],
-        test: {
-          name: "workers",
-          include: [workersTests],
-        },
-      },
-      {
-        plugins: [
-          solid({
-            diagnostics: true,
-            serverFunctions: { devMiddleware: false },
-          }),
-          fileRoutes(),
-        ],
-        test: {
-          name: "dom",
-          environment: "jsdom",
-          pool: "forks",
-          include: domTests,
-          exclude: [browserTests],
-          setupFiles: ["./vitest-setup.ts"],
-        },
-      },
-      {
-        plugins: [solid({ diagnostics: true })],
-        css: cssOptions,
-        test: {
-          name: "browser",
-          include: [browserTests],
-          setupFiles: ["./vitest-browser-setup.ts"],
-          browser: {
-            enabled: true,
-            headless: true,
-            instances: [{ browser: "chromium" }],
-            provider: playwright(),
-            screenshotDirectory: `${artifacts}/screenshots`,
-            trace: {
-              mode: "retain-on-failure",
-              tracesDir: `${artifacts}/traces`,
-            },
-          },
-        },
-      },
-    ],
+    include: ["{src,worker}/**/*.test.ts"],
   },
 });

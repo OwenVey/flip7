@@ -104,7 +104,6 @@ const waitForNextStep = async (host: Player, players: Player[]) => {
   await expect
     .poll(async () => {
       for (const player of players) {
-        // oxlint-disable-next-line no-await-in-loop -- check each page in turn until one is waited on
         if (await yourMove(player.page).isVisible()) {
           step = { kind: "move", mover: player };
 
@@ -131,7 +130,6 @@ const waitForNextStep = async (host: Player, players: Player[]) => {
 
 const expectEveryLog = async (players: Player[], entry: RegExp) => {
   for (const player of players) {
-    // oxlint-disable-next-line no-await-in-loop -- each page must show the same entry
     await expect(gameLog(player.page)).toContainText(entry);
   }
 };
@@ -188,7 +186,6 @@ const hitAndWait = async (hit: Locator, players: Player[]) => {
   await hit.click();
 
   for (const [index, player] of players.entries()) {
-    // oxlint-disable-next-line no-await-in-loop -- each page must show the card the Hit drew
     await expect
       .poll(async () => await cardsLeft(player.page))
       .toBeLessThan(before[index] ?? Number.NaN);
@@ -211,7 +208,6 @@ const chooseAndWait = async (
   await button.click();
 
   for (const [index, row] of matchingEntries.entries()) {
-    // oxlint-disable-next-line no-await-in-loop -- both players must see a new log entry
     await expect
       .poll(async () => await row.count())
       .toBeGreaterThan(before[index] ?? 0);
@@ -233,7 +229,6 @@ const chooseTarget = async (mover: Player, other: Player) => {
         name: `${choice.prefix} ${target}`,
       });
 
-      // oxlint-disable-next-line no-await-in-loop -- try each offered choice in order
       if (await button.isVisible()) {
         const effect = choice.effect(receiver, self);
         const recipient = self ? "themselves" : receiver;
@@ -242,7 +237,6 @@ const chooseTarget = async (mover: Player, other: Player) => {
           ? `(?:${effect}|${mover.name}\\s*assigned ${choice.card}\\s*to\\s*${recipient})`
           : effect;
 
-        // oxlint-disable-next-line no-await-in-loop -- try each offered choice in order
         await chooseAndWait(button, players, new RegExp(entry, "u"));
 
         return;
@@ -258,11 +252,9 @@ test("a Move made by one player reaches both players", async ({ game }) => {
   const players = [host, guest];
 
   for (let move = 0; move < MAX_MOVES; move += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- moves happen one after another
     const step = await waitForNextStep(host, players);
 
     if (step.kind === "next-round") {
-      // oxlint-disable-next-line no-await-in-loop -- moves happen one after another
       await startNextRound(host.page).click();
       continue;
     }
@@ -276,20 +268,15 @@ test("a Move made by one player reaches both players", async ({ game }) => {
       name: "Hit",
     });
 
-    // oxlint-disable-next-line no-await-in-loop -- moves happen one after another
     await expect(moveControls(mover.page).first()).toBeVisible();
 
-    // oxlint-disable-next-line no-await-in-loop -- moves happen one after another
     if (await stay.isVisible()) {
-      // oxlint-disable-next-line no-await-in-loop -- moves happen one after another
       await stay.click();
-      // oxlint-disable-next-line no-await-in-loop -- moves happen one after another
       await expectEveryLog(players, new RegExp(`${mover.name}\\s*stayed`, "u"));
 
       return;
     }
 
-    // oxlint-disable-next-line no-await-in-loop -- moves happen one after another
     await ((await hit.isVisible())
       ? hitAndWait(hit, players)
       : chooseTarget(mover, other));

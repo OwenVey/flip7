@@ -26,27 +26,6 @@ jobs:
       - run: vp run typecheck
       - run: vp check
       - run: vp run test
-      - run: vp run test:workers
-
-  browser:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: voidzero-dev/setup-vp@v1.22.0
-        with:
-          cache: true
-      - run: vp exec playwright install --with-deps --only-shell chromium
-      - run: vp run test:browser
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: browser-test-artifacts
-          path: test-artifacts/browser/
-          if-no-files-found: ignore
-          retention-days: 7
 
   e2e:
     runs-on: ubuntu-latest

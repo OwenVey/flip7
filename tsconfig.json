@@ -24,8 +24,6 @@
     "skipLibCheck": true,
     "types": ["vite/client", "node"]
   },
-  // Loads jest-dom's matcher types before @vitest/browser's narrower ones, which vite.config.ts pulls in.
-  "files": ["vitest-setup.ts"],
   "include": ["**/*", ".cloudflare/types/index.d.ts"],
-  "exclude": ["cloudflare.config.ts", "dist", "node_modules", "worker/test/**"]
+  "exclude": ["cloudflare.config.ts", "dist", "node_modules"]
 }

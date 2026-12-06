@@ -7,12 +7,10 @@ const IS_CI = Boolean(process.env.CI) && process.env.CI !== "false";
 export default defineConfig({
   forbidOnly: IS_CI,
   outputDir: "test-artifacts/e2e",
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   reporter: IS_CI ? [["github"], ["list"]] : "list",
-  retries: 0,
   testDir: "e2e",
-  testMatch: "*.e2e.test.ts",
   use: {
+    ...devices["Desktop Chrome"],
     baseURL: BASE_URL,
     trace: "retain-on-failure",
   },

@@ -1,4 +1,3 @@
-/* oxlint-disable eslint/no-await-in-loop -- Messages reach the Room one at a time, in order. */
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { closesOf, framesOf, isMessage } from "../test/room-adapters";
