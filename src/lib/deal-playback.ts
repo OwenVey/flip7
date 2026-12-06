@@ -1,4 +1,4 @@
-/* oxlint-disable eslint/no-await-in-loop, react-doctor/async-await-in-loop -- Card flights and Room updates must play in order. */
+/* oxlint-disable eslint/no-await-in-loop -- Card flights and Room updates must play in order. */
 
 import { calculateRoundScore, isActionCard } from "../game/cards";
 import type { Player } from "../game/engine";

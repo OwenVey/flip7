@@ -336,7 +336,7 @@ export const createRoom = ({ connections, deps, store }: RoomPorts) => {
   const flush = async () => {
     while (departures.length > 0) {
       const pending = [...departures];
-      // oxlint-disable-next-line eslint/no-await-in-loop, react-doctor/async-await-in-loop -- A presence broadcast can retire more connections. Commit each batch before processing the next.
+      // oxlint-disable-next-line eslint/no-await-in-loop -- A presence broadcast can retire more connections. Commit each batch before processing the next.
       await apply((room) => room.disconnect(pending));
       departures.splice(0, pending.length);
     }

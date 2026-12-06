@@ -227,7 +227,7 @@ main > :is(h1, p) {
     2px 2px 0 var(--danger),
     3px 3px 0 var(--ink);
 
-  @media (--sm) {
+  @media (width >= 40rem) {
     font-size: 1.75rem;
   }
 
@@ -260,13 +260,13 @@ main > :is(h1, p) {
   }
 }
 
-@media (--lg) {
+@media (width >= 64rem) {
   .room-page:has(.lobby-page) {
     padding-block-end: 1rem;
   }
 }
 
-@media (--lg) and (not (--short)) {
+@media (width >= 64rem) and (height > 30rem) {
   body:has(> .room-page > .table) {
     display: flex;
     flex-direction: column;

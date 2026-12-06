@@ -25,7 +25,7 @@
     font-size: 2rem;
     white-space: nowrap;
 
-    @media (--compact) {
+    @media (width < 40rem), (height <= 30rem) {
       font-size: 1.75rem;
     }
   }

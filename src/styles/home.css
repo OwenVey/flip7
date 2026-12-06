@@ -26,7 +26,7 @@
     var(--shadow-table);
   color: var(--on-felt);
 
-  @media (--lg) {
+  @media (width >= 64rem) {
     --hero-glow-x: 70%;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
@@ -41,7 +41,7 @@
   justify-items: center;
   text-align: center;
 
-  @media (--lg) {
+  @media (width >= 64rem) {
     justify-items: start;
     text-align: start;
   }
@@ -135,7 +135,7 @@
   padding: 0;
   list-style: none;
 
-  @media (--lg) {
+  @media (width >= 64rem) {
     justify-content: start;
   }
 
@@ -159,7 +159,7 @@
   justify-items: center;
   align-items: start;
 
-  @media (--lg) {
+  @media (width >= 64rem) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: stretch;
   }
@@ -175,7 +175,7 @@
     0 0 0 1px var(--rail-edge),
     var(--shadow-table);
 
-  @media (--lg) {
+  @media (width >= 64rem) {
     width: 100%;
   }
 }
@@ -194,7 +194,7 @@
   }
 
   /* Phones stack the panels, so nothing evens Play's height: an empty error line takes no room, and an error pushes the rest down. */
-  @media not (--lg) {
+  @media (width < 64rem) {
     & .field-feedback:is(:empty, :has(> :empty:only-child)) {
       min-block-size: 0;
     }
@@ -208,7 +208,7 @@
 
 /* Browser-only content grows below both panels without moving either one. */
 .panel.home-recent {
-  @media (--lg) {
+  @media (width >= 64rem) {
     grid-column: 1 / -1;
   }
 }

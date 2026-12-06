@@ -10,106 +10,44 @@ const tableSource = path.resolve(
   "../components/table-common.ts"
 );
 
-const customMedia = async () => {
-  const base = await readWithoutComments("tokens.css");
+const allowedBreakpoints =
+  /\(\s*(?:width\s*(?:<|>=)\s*(?:40|64)rem|height\s*(?:<=|>)\s*30rem)\s*\)/giu;
 
-  const rules = base.matchAll(
-    /^@custom-media (?<name>--[a-z-]+) (?<query>[^;]+);$/gmu
-  );
-
-  return new Map(
-    [...rules].map((match) => [
-      match.groups?.name ?? "",
-      match.groups?.query ?? "",
-    ])
-  );
-};
-
-const negations = new Map([
-  ["<", ">="],
-  ["<=", ">"],
-  [">", "<="],
-  [">=", "<"],
-]);
-
-const negate = (query: string) => {
-  const parts = /^\((?<feature>[a-z]+) (?<op>[<>]=?) (?<size>[^)]+)\)$/u.exec(
-    query
-  )?.groups;
-
-  if (parts === undefined) {
-    throw new Error(`Cannot negate ${query}`);
-  }
-
-  return `(${parts.feature} ${negations.get(parts.op ?? "")} ${parts.size})`;
-};
-
-const expand = (query: string, defined: Map<string, string>) =>
-  query
-    .replaceAll(/\(not \((?<name>--[a-z-]+)\)\)/gu, (_, name: string) =>
-      negate(defined.get(name) ?? "")
-    )
-    .replaceAll(
-      /\((?<name>--[a-z-]+)\)/gu,
-      (_, name: string) => defined.get(name) ?? ""
-    )
-    .replaceAll(" or ", ", ");
+const sizeFeature =
+  /(?<![\w-])(?:min-|max-)?(?:device-)?(?:width|height)(?![\w-])/iu;
 
 describe("breakpoints", () => {
-  it("are three sizes: Tailwind's sm and lg widths and one height", async () => {
-    const defined = await customMedia();
-
-    const sizes = [...defined.values()].flatMap((query) =>
-      [...query.matchAll(/\((?<size>[a-z]+ [<>]=? [\d.]+rem)\)/gu)].map(
-        (match) => match.groups?.size
-      )
-    );
-
-    expect(sizes).toStrictEqual([
-      "width >= 40rem",
-      "width >= 64rem",
-      "height <= 30rem",
-    ]);
-  });
-
-  it("are never written as sizes in a media query", async () => {
+  it("use only the three sizes: Tailwind's sm and lg widths and 30rem height", async () => {
     const styles = await readStyles();
 
-    const sizedMediaQueries = styles.flatMap(({ file, css }) =>
-      [...css.matchAll(/@media[^{]*\d(?:rem|em|px)[^{]*/gu)].map(
-        (match) => `${file}: ${match[0].trim()}`
-      )
+    const mediaQueries = styles.flatMap(({ file, css }) =>
+      [...css.matchAll(/@media\b[^{]+/giu)].map(([query]) => ({
+        file,
+        query: query.trim(),
+      }))
     );
 
-    expect(sizedMediaQueries).toStrictEqual([]);
-  });
+    expect(
+      mediaQueries.some(({ query }) => sizeFeature.test(query))
+    ).toBeTruthy();
 
-  it("are all defined in tokens.css", async () => {
-    const defined = await customMedia();
-    const styles = await readStyles();
-
-    const used = [
-      ...styles.flatMap(({ css }) =>
-        [...css.matchAll(/@media[^{]*/gu)].map((match) => match[0])
-      ),
-      ...defined.values(),
-    ].flatMap((query) =>
-      [...query.matchAll(/\((?<name>--[a-z-]+)\)/gu)].map(
-        (match) => match.groups?.name ?? ""
+    const offScale = mediaQueries
+      .filter(({ query }) =>
+        sizeFeature.test(query.replaceAll(allowedBreakpoints, ""))
       )
-    );
+      .map(({ file, query }) => `${file}: ${query}`);
 
-    expect(used.length).toBeGreaterThan(0);
-    expect(used.filter((name) => !defined.has(name))).toStrictEqual([]);
+    expect(offScale).toStrictEqual([]);
   });
 
-  it("keep the table's sheet query in step with --sheet-table", async () => {
-    const defined = await customMedia();
+  it("keep the table's sheet query in step with narrow.css", async () => {
+    const narrow = await readWithoutComments("narrow.css");
     const table = await readFile(tableSource, "utf-8");
 
     const query = /const SHEET_TABLE_QUERY = "(?<query>[^"]+)";/u.exec(table)
       ?.groups?.query;
 
-    expect(query).toBe(expand(defined.get("--sheet-table") ?? "", defined));
+    expect(query).toBeDefined();
+    expect(narrow).toContain(`@media ${query} {`);
   });
 });
