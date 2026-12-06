@@ -1,5 +1,5 @@
 import { cleanup, render, screen, within } from "@solidjs/testing-library";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import CardTooltips from "./card-tooltips";
 import PlayingCard from "./playing-card";

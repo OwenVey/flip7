@@ -5,8 +5,7 @@
   "ignoreDependencies": [
     "@fontsource-variable/big-shoulders-display",
     "@fontsource-variable/inter",
-    "@fontsource/bungee",
-    "tsrs"
+    "@fontsource/bungee"
   ],
   "ignoreExportsUsedInFile": true
 }

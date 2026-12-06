@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { cardId, num } from "../test/deal-game";
 import { BOT_CATCH_UP_GAP, bustChance, decideBotMove } from "./bot";

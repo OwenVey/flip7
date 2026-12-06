@@ -1,5 +1,5 @@
 import { createRoot, createSignal, flush } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { createTableSheets } from "./table-sheets";
 import type { TableSheets } from "./table-sheets";

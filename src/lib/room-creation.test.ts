@@ -10,7 +10,7 @@ import {
   registerServerFunction,
 } from "@solidjs/web/server-functions/server";
 import { provideRequestEvent } from "@solidjs/web/storage";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import type { RoomCreationDeps } from "./room-creation";
 import { createRoomWithLimiter, roomCreateRateLimitKey } from "./room-creation";

@@ -3,7 +3,7 @@
 // oxlint-disable landmines-structure/colocated-tests -- GameRoom owns these tests; src/game only supplies the idle deadline.
 import { evictDurableObject, runDurableObjectAlarm } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { IDLE_EXPIRY_MS } from "../../src/game/timers";
 

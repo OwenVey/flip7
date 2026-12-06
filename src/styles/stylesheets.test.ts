@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { fontless } from "fontless";
 import { resolveConfig } from "vite";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { fontlessOptions } from "../../fonts.config.ts";
 

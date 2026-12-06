@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { addPlayer, chat, choose, hit, nextRound, stay } from "../game/engine";
 import { gameAtFirstTurn, random, view } from "../test/deal-game";

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { MAX_PLAYERS } from "../game/engine";
 import { LOG_LIMIT } from "../game/game-log";

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 
 declare global {
   var __UI_SDK_STRICT__: boolean | undefined;

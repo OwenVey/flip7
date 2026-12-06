@@ -1,7 +1,7 @@
 import { createRouter, memoryHistory } from "@solidjs/router";
 import { fileRoutes } from "@solidjs/router/fs";
 import { cleanup, render, screen } from "@solidjs/testing-library";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import RouteContent from "./route-content";
 

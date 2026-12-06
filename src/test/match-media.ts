@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 
 export const mockMatchMedia = (matches: boolean) => {
   const query = Object.assign(new EventTarget(), { matches });

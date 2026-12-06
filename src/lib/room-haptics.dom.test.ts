@@ -1,5 +1,12 @@
 import { createRoot, createSignal, flush } from "solid-js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import { createRoomHaptics, turnYieldsToOutcome } from "./room-haptics";
 import type { RoomHapticCue } from "./room-haptics";

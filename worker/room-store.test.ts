@@ -1,5 +1,5 @@
 // oxlint-disable landmines-structure/colocated-tests -- This tests the Worker store; src/game only supplies the room fixture.
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { addPlayer, chat, reactToChat, startGame } from "../src/game/engine";
 import { CHAT_MAX_LENGTH } from "../src/game/game-log";

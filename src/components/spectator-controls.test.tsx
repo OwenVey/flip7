@@ -6,7 +6,7 @@ import {
   within,
 } from "@solidjs/testing-library";
 import { flush } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { addBot, addPlayer, createGame, MAX_PLAYERS } from "../game/engine";
 import { MAX_SPECTATORS } from "../game/moves";

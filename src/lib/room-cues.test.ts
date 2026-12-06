@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { addPlayer, createGame } from "../game/engine";
 import type { GameEvent } from "../game/game-events";

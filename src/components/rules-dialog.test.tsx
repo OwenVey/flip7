@@ -6,7 +6,7 @@ import {
   waitFor,
 } from "@solidjs/testing-library";
 import { createAgent } from "@ui-sdk/solid/agent";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import RulesDialog from "./rules-dialog";
 

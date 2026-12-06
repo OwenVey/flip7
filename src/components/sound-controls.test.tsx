@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import { createAgent } from "@ui-sdk/solid/agent";
 import { createSignal, flush } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createRoomHaptics } from "../lib/room-haptics";
 import SoundControls from "./sound-controls";
