@@ -29,16 +29,14 @@ const remValues = (value: string) =>
   );
 
 describe("the design scale", () => {
-  it("keeps hex colors, breakpoints and :root tokens in tokens.css", async () => {
+  it("keeps hex colors and :root tokens in tokens.css", async () => {
     const styles = await readStyles();
 
     const outsideTokens = styles
       .filter(({ file }) => file !== "tokens.css")
       .flatMap(({ file, css }) =>
         [
-          ...css.matchAll(
-            /#[\da-f]{3,8}\b|@custom-media [^;]+|:root\s*\{[^}]*?--[a-z][^:]*:/giu
-          ),
+          ...css.matchAll(/#[\da-f]{3,8}\b|:root\s*\{[^}]*?--[a-z][^:]*:/giu),
         ].map((match) => `${file}: ${match[0].replaceAll(/\s+/gu, " ")}`)
       );
 

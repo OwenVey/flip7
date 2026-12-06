@@ -430,7 +430,7 @@
  * share the left column, and the scores and log run down the right, level
  * with the action bar.
  */
-@media (--lg) {
+@media (width >= 64rem) {
   .table {
     grid-template-columns: minmax(0, 1fr) 19rem;
     grid-template-rows: auto auto 1fr;
@@ -458,7 +458,7 @@
 }
 
 /* Keep the sidebar in view as the player panels scroll with the page. */
-@media (--lg) and (not (--short)) {
+@media (width >= 64rem) and (height > 30rem) {
   .table {
     flex: 1;
   }

@@ -5,19 +5,10 @@
  */
 
 /*
- * Breakpoints: three sizes, each defined once. --sm and --lg are Tailwind's
- * widths; --short is a phone on its side. Build other queries from them, such
- * as "not (--sm)" or "(--lg) and (not (--short))", instead of writing a size in
- * a media query. Lightning CSS replaces these at build time (vite.config.ts),
+ * Breakpoints: three sizes: 40rem and 64rem widths (Tailwind's sm and lg) and
+ * 30rem height (a phone on its side). Media queries use only these three sizes,
  * and breakpoints.test.ts checks them.
  */
-@custom-media --sm (width >= 40rem);
-@custom-media --lg (width >= 64rem);
-@custom-media --short (height <= 30rem);
-/* A phone held either way. */
-@custom-media --compact (not (--sm)) or (--short);
-/* The table keeps its sidebar in a sheet. table.tsx repeats this in SHEET_TABLE_QUERY. */
-@custom-media --sheet-table (not (--lg)) or (--short);
 
 :root {
   /* ── Color ─────────────────────────────────────────────────────────────

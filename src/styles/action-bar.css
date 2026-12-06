@@ -117,7 +117,7 @@
   --card-width: var(--choice-card-width);
 }
 
-@media (--compact) {
+@media (width < 40rem), (height <= 30rem) {
   .table {
     /* The fixed action bar's reserved height. It fits a three-line headline above either the buttons or the action cards; the game never offers both at once. */
     --action-bar-block-size: 9rem;

@@ -27,7 +27,7 @@
 .alert-dialog-body > [data-slot="row"] {
   justify-content: flex-end;
 
-  @media not (--sm) {
+  @media (width < 40rem) {
     & > * {
       flex: 1 1 0;
       min-inline-size: max-content;

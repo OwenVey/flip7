@@ -9,7 +9,7 @@
 }
 
 /* Without room for the sidebar, scores and the log open as sheets from the header so they stay discoverable. */
-@media (--sheet-table) {
+@media (width < 64rem), (height <= 30rem) {
   [data-table-sheet-trigger] {
     display: inline-flex;
   }
@@ -24,7 +24,7 @@
  * Phones, upright or sideways. One column of compact seats with yours first,
  * header controls as icons, and scores, log, and chat in sheets.
  */
-@media (--compact) {
+@media (width < 40rem), (height <= 30rem) {
   .page-header [data-slot="tooltip-content"][data-compact-only] {
     visibility: visible;
   }

@@ -155,7 +155,7 @@
   }
 }
 
-@media (--compact) {
+@media (width < 40rem), (height <= 30rem) {
   .seat-meter [data-slot="meter-track"] {
     height: 1rem;
   }

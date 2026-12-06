@@ -72,9 +72,9 @@ pnpm install
 pnpm dev
 ```
 
-Open [localhost:3000](http://localhost:3000), create a room, and copy its link.
+Open [localhost:5173](http://localhost:5173), create a room, and copy its link.
 
-> **Test with two players.** Open a new tab directly at `http://localhost:3000/room/<code>?fresh`. The development-only `?fresh` flag stores the room identity per tab. Use a separate browser profile to test distinct players against a production build.
+> **Test with two players.** Open a new tab directly at `http://localhost:5173/room/<code>?fresh`. The development-only `?fresh` flag stores the room identity per tab. Use a separate browser profile to test distinct players against a production build.
 
 ### Commands
 

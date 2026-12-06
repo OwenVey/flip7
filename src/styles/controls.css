@@ -365,7 +365,7 @@
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
 
-  @media not (--sm) {
+  @media (width < 40rem) {
     min-block-size: 2lh;
   }
 }

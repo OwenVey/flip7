@@ -255,14 +255,14 @@ button.room-code {
 }
 
 /* Phones stack the roster in one column, so only the first open seat, "Waiting for players…", shows. The count beside the heading keeps the room's size. */
-@media not (--sm) {
+@media (width < 40rem) {
   .roster .open-seat:not([data-next]) {
     display: none;
   }
 }
 
 /* Phones drop the help line so the code and a short link button share one row. */
-@media (--compact) {
+@media (width < 40rem), (height <= 30rem) {
   .invite {
     grid-template-columns: 1fr auto;
     gap: 0.75rem 1rem;
@@ -278,7 +278,7 @@ button.room-code {
  * sticky left column, the players fill the middle, and the log runs down the
  * right at the table sidebar's width, so chat stays put when the game starts.
  */
-@media (--lg) {
+@media (width >= 64rem) {
   .lobby {
     grid-template-columns: 18rem minmax(0, 1fr) 19rem;
     column-gap: 1rem;
@@ -342,7 +342,7 @@ button.room-code {
 }
 
 /* Like the table sidebar, the log runs to 1rem above the bottom edge and scrolls inside. It starts about 10.5rem down, below the nav and the lobby's taller heading. */
-@media (--lg) and (not (--short)) {
+@media (width >= 64rem) and (height > 30rem) {
   .lobby > .log {
     position: sticky;
     inset-block-start: 0.5rem;
