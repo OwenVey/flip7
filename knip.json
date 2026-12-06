@@ -5,7 +5,8 @@
   "ignoreDependencies": [
     "@fontsource-variable/big-shoulders-display",
     "@fontsource-variable/inter",
-    "@fontsource/bungee"
+    "@fontsource/bungee",
+    "@solidjs/diagnostics"
   ],
   "ignoreExportsUsedInFile": true
 }

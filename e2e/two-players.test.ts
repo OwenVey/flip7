@@ -98,12 +98,12 @@ const gameLog = (page: Page) => page.getByRole("log", { name: "Chat & Log" });
 const startNextRound = (page: Page) =>
   page.getByRole("button", { name: "Start next round" });
 
-const waitForNextStep = async (host: Player, players: Player[]) => {
+const waitForNextStep = async ({ guest, host }: TwoPlayerGame) => {
   let step: NextStep | undefined;
 
   await expect
     .poll(async () => {
-      for (const player of players) {
+      for (const player of [host, guest]) {
         if (await yourMove(player.page).isVisible()) {
           step = { kind: "move", mover: player };
 
@@ -252,7 +252,7 @@ test("a Move made by one player reaches both players", async ({ game }) => {
   const players = [host, guest];
 
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
-    const step = await waitForNextStep(host, players);
+    const step = await waitForNextStep(game);
 
     if (step.kind === "next-round") {
       await startNextRound(host.page).click();
@@ -277,9 +277,13 @@ test("a Move made by one player reaches both players", async ({ game }) => {
       return;
     }
 
-    await ((await hit.isVisible())
-      ? hitAndWait(hit, players)
-      : chooseTarget(mover, other));
+    if (await hit.isVisible()) {
+      await hitAndWait(hit, players);
+
+      return;
+    }
+
+    await chooseTarget(mover, other);
 
     return;
   }
