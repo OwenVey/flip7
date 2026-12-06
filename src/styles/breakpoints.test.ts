@@ -10,37 +10,32 @@ const tableSource = path.resolve(
   "../components/table-common.ts"
 );
 
-const allowedSizes = new Set([
-  "width < 40rem",
-  "width >= 40rem",
-  "width < 64rem",
-  "width >= 64rem",
-  "height <= 30rem",
-  "height > 30rem",
-]);
+const allowedBreakpoints =
+  /\(\s*(?:width\s*(?:<|>=)\s*(?:40|64)rem|height\s*(?:<=|>)\s*30rem)\s*\)/giu;
+
+const sizeFeature =
+  /(?<![\w-])(?:min-|max-)?(?:device-)?(?:width|height)(?![\w-])/iu;
 
 describe("breakpoints", () => {
   it("use only the three sizes: Tailwind's sm and lg widths and 30rem height", async () => {
     const styles = await readStyles();
 
-    const sizedMediaQueries = styles.flatMap(({ file, css }) =>
-      [...css.matchAll(/@media[^{]+/gu)].flatMap((match) =>
-        [
-          ...match[0].matchAll(
-            /\((?<size>[a-z-]+ [<>]=? [\d.]+(?:rem|em|px))\)/gu
-          ),
-        ].map((sizeMatch) => ({
-          file,
-          size: sizeMatch.groups?.size ?? "",
-        }))
-      )
+    const mediaQueries = styles.flatMap(({ file, css }) =>
+      [...css.matchAll(/@media\b[^{]+/giu)].map(([query]) => ({
+        file,
+        query: query.trim(),
+      }))
     );
 
-    expect(sizedMediaQueries.length).toBeGreaterThan(0);
+    expect(
+      mediaQueries.some(({ query }) => sizeFeature.test(query))
+    ).toBeTruthy();
 
-    const offScale = sizedMediaQueries
-      .filter(({ size }) => !allowedSizes.has(size))
-      .map(({ file, size }) => `${file}: (${size})`);
+    const offScale = mediaQueries
+      .filter(({ query }) =>
+        sizeFeature.test(query.replaceAll(allowedBreakpoints, ""))
+      )
+      .map(({ file, query }) => `${file}: ${query}`);
 
     expect(offScale).toStrictEqual([]);
   });

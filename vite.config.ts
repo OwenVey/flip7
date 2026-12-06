@@ -22,15 +22,13 @@ export default defineConfig({
           solid({
             start: { document: "src/document.tsx" },
             ssr: true,
-            serverFunctions: { devMiddleware: false },
+            serverFunctions: true,
           }),
           fileRoutes({ types: true, codeSplitting: false }),
-          fontless({
-            provider: "npm",
-            defaults: { preload: true },
-          }),
+          fontless({ provider: "npm", defaults: { preload: true } }),
         ]
   ),
+  optimizeDeps: { exclude: ["@ui-sdk/core"] },
   fmt: {
     ...ultraciteFmt,
     ignorePatterns: [...(ultraciteFmt.ignorePatterns ?? []), ...ignoredByTools],
@@ -51,10 +49,6 @@ export default defineConfig({
       },
     ],
   },
-  staged: {
-    "*": "vp check --fix",
-  },
-  test: {
-    include: ["{src,worker}/**/*.test.ts"],
-  },
+  staged: { "*": "vp check --fix" },
+  test: { include: ["{src,worker}/**/*.test.ts"] },
 });
