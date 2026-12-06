@@ -24,7 +24,7 @@ export default defineConfig({
             ssr: true,
             serverFunctions: { devMiddleware: false },
           }),
-          fileRoutes({ types: true }),
+          fileRoutes({ types: true, codeSplitting: false }),
           fontless({
             provider: "npm",
             defaults: { preload: true },
