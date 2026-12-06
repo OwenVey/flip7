@@ -6,10 +6,12 @@ const IS_CI = Boolean(process.env.CI) && process.env.CI !== "false";
 
 export default defineConfig({
   forbidOnly: IS_CI,
+  fullyParallel: true,
   reporter: IS_CI ? [["github"], ["list"]] : "list",
   testDir: "e2e",
   use: {
     baseURL: BASE_URL,
+    channel: IS_CI ? "chrome" : undefined,
     trace: "retain-on-failure",
   },
   webServer: {
