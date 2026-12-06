@@ -91,10 +91,10 @@ Open [localhost:3000](http://localhost:3000), create a room, and copy its link.
 | `pnpm test:workers` | Runs SQLite GameRoom persistence and alarm tests in local workerd |
 | `pnpm test:e2e` | Builds the app, plays a two-player Room in Chromium against the local Worker, and runs axe accessibility scans of open dialogs. Needs the same Chromium install |
 | `pnpm check` | Checks formatting, lint and type-aware rules with Vite+ (`vp check`), using the Ultracite presets |
-| `pnpm fix` | Applies format and lint fixes (`vp check --fix`) |
+| `pnpm exec vp check --fix` | Applies format and lint fixes |
 | `pnpm typecheck` | Regenerates Worker types and checks both TypeScript projects |
 | `pnpm build` | Builds the client and Worker |
-| `pnpm serve` | Previews the production build locally |
+| `pnpm exec vp preview` | Previews the production build locally |
 
 ## Architecture
 

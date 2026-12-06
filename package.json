@@ -7,7 +7,6 @@
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
-    "serve": "vp preview",
     "test": "vp test --project=!browser --project=!workers",
     "test:agent": "vp test --reporter=agent --project=!browser --project=!workers",
     "test:browser": "vp test --project=browser",
@@ -16,7 +15,6 @@
     "typecheck": "cf workers types && tsc --noEmit && tsc --noEmit -p worker/tsconfig.json && tsc --noEmit -p worker/test/tsconfig.json",
     "deploy": "vp build && cf deploy --prebuilt",
     "check": "vp check",
-    "fix": "vp check --fix",
     "knip": "knip",
     "prepare": "vp config --no-agent"
   },
