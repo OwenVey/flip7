@@ -1,13 +1,7 @@
 /*
  * Design tokens: every value shared across areas, defined once. Other files
- * take colors, sizes, timings and breakpoints from here; a variable that only
- * one area reads stays in that area's file. The tests in this folder check it.
- */
-
-/*
- * Breakpoints: three sizes: 40rem and 64rem widths (Tailwind's sm and lg) and
- * 30rem height (a phone on its side). Media queries use only these three sizes,
- * and breakpoints.test.ts checks them.
+ * take colors, sizes and timings from here; a variable that only one area
+ * reads stays in that area's file. The tests in this folder check it.
  */
 
 :root {

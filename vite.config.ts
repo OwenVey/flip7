@@ -36,7 +36,7 @@ export default defineConfig({
   lint: {
     env: core.env,
     extends: [core, solidLint, vitestLint, landmines, antiSlop],
-    ignorePatterns: [...ignoredByTools, "**/*.gen.*", "dist"],
+    ignorePatterns: ignoredByTools,
     options: { typeAware: true, typeCheck: true },
     overrides: [
       {
