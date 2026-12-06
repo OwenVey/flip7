@@ -82,7 +82,7 @@ Open [localhost:3000](http://localhost:3000), create a room, and copy its link.
 | --- | --- |
 | `pnpm dev` | Starts the local app and Worker |
 | `pnpm test` | Runs the Vitest unit and integration suite once. Use `pnpm test --watch` for watch mode |
-| `pnpm test:e2e` | Builds the app, plays a two-player Room in Chromium against the local Worker, and runs axe accessibility scans of open dialogs. First run `pnpm exec playwright install --only-shell chromium` |
+| `pnpm test:e2e` | Builds the app, plays a two-player Room in Chromium against the local Worker. First run `pnpm exec playwright install --only-shell chromium` |
 | `pnpm check` | Checks formatting, lint and type-aware rules with Vite+ (`vp check`), using the Ultracite presets |
 | `pnpm exec vp check --fix` | Applies format and lint fixes |
 | `pnpm typecheck` | Regenerates Worker types and checks both TypeScript projects |
