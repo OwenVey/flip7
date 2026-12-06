@@ -4,8 +4,8 @@
 
 | Behavior | Test placement | Runtime |
 | --- | --- | --- |
-| Rules, room state, clocks, protocol, pure projections, Worker helpers and the storage adapter (against `worker/fake-room-storage.ts`), stylesheet guardrails | Colocated `*.test.ts` | Vitest (`node`) |
-| Room creation, joining, WebSocket delivery, hydration and rejoining across real browsers | `e2e/*.e2e.test.ts` | Playwright Test against the built app in local workerd, run only by `pnpm test:e2e` |
+| Rules, room state, clocks, protocol, pure projections, Worker helpers and the storage adapter (against `worker/fake-room-storage.ts`), style guardrails | Colocated `*.test.ts` | Vitest (`node`) |
+| Room creation, joining, WebSocket delivery, hydration and rejoining across real browsers | `e2e/*.test.ts` | Playwright Test against the built app in local workerd, run only by `pnpm test:e2e` |
 
 The end-to-end tests run the built app and Worker in local workerd with each player in its own browser context, so keep them few and leave rules and state logic to the Vitest suite. The deck is random there, so assert what every player can see (the log, the deck count, the scores) rather than a particular card.
 

@@ -1,8 +1,8 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig } from "@playwright/test";
 
 const PORT = 4173;
 const BASE_URL = `http://localhost:${PORT}`;
-const IS_CI = Boolean(process.env.CI) && process.env.CI !== "false";
+const IS_CI = Boolean(process.env.CI);
 
 export default defineConfig({
   forbidOnly: IS_CI,
@@ -10,7 +10,6 @@ export default defineConfig({
   reporter: IS_CI ? [["github"], ["list"]] : "list",
   testDir: "e2e",
   use: {
-    ...devices["Desktop Chrome"],
     baseURL: BASE_URL,
     trace: "retain-on-failure",
   },
