@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { calculateRoundScore, cardLabel } from "../game/cards";
 import type { Card } from "../game/cards";

@@ -1,7 +1,14 @@
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createAgent } from "@ui-sdk/solid/agent";
 import { flush } from "solid-js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import RoomConnecting, { SLOW_CONNECTION_MS } from "./room-connecting";
 

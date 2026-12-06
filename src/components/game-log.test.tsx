@@ -1,7 +1,7 @@
 import { expectNoDiagnostics } from "@solidjs/diagnostics";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush, Show } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { parseClientMessage } from "../game/client-message";
 import type { LogPlayer } from "../game/game-events";

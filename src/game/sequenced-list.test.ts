@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { applyListUpdate, listUpdateSince } from "./sequenced-list";
 import type { ReceivedList, SequencedList } from "./sequenced-list";

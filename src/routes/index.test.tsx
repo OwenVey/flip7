@@ -9,7 +9,14 @@ import {
 import { configureServerFunctionsClient } from "@solidjs/web/server-functions/client";
 import { createAgent } from "@ui-sdk/solid/agent";
 import { flush } from "solid-js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import Home from ".";
 import { INSTALL_DISMISSED_KEY } from "../lib/install-prompt";

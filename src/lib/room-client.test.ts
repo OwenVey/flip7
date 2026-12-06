@@ -1,6 +1,13 @@
 /* oxlint-disable eslint/no-await-in-loop -- Moves reach the room one at a time, in order. */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import { parseClientMessage } from "../game/client-message";
 import { DEAL_HISTORY_LIMIT } from "../game/engine";

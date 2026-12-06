@@ -1,6 +1,6 @@
 // oxlint-disable landmines-structure/colocated-tests -- Acceptance tests for Room deployment preservation across Worker storage and Room lifecycle.
 import * as v from "valibot";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { ClientMessage } from "../src/game/client-message";
 import {

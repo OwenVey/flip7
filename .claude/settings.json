@@ -4,7 +4,7 @@
       {
         "hooks": [
           {
-            "command": "pnpm exec ultracite fix --hook",
+            "command": "node scripts/agent-fix.ts",
             "type": "command"
           }
         ],

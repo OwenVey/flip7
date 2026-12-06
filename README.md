@@ -85,13 +85,13 @@ Open [localhost:3000](http://localhost:3000), create a room, and copy its link.
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Starts the local app and Worker |
-| `pnpm test --run` | Runs the Node and jsdom suites once. Use `pnpm test` for watch mode |
+| `pnpm test` | Runs the Node and jsdom suites once. Use `pnpm test --watch` for watch mode |
 | `pnpm test:agent <path>` | Runs focused tests with compact failure output |
 | `pnpm test:browser` | Runs native Chromium component tests. First run `pnpm exec playwright install --only-shell chromium` |
 | `pnpm test:workers` | Runs SQLite GameRoom persistence and alarm tests in local workerd |
 | `pnpm test:e2e` | Builds the app, plays a two-player Room in Chromium against the local Worker, and runs axe accessibility scans of open dialogs. Needs the same Chromium install |
-| `pnpm check` | Checks lint and formatting with Ultracite |
-| `pnpm fix` | Applies Ultracite fixes |
+| `pnpm check` | Checks formatting, lint and type-aware rules with Vite+ (`vp check`), using the Ultracite presets |
+| `pnpm fix` | Applies format and lint fixes (`vp check --fix`) |
 | `pnpm typecheck` | Regenerates Worker types and checks both TypeScript projects |
 | `pnpm build` | Builds the client and Worker |
 | `pnpm serve` | Previews the production build locally |
@@ -113,7 +113,7 @@ pnpm deploy
 
 ## Contributing
 
-Report bugs and propose changes in [GitHub Issues](https://github.com/OwenVey/flip7/issues). For player-facing bugs, include the steps to reproduce and what you expected to happen. Before opening a pull request, run `pnpm check`, `pnpm typecheck`, and the relevant commands in the [test workflow](docs/agents/testing.md). Installing dependencies also sets up the Lefthook pre-commit hook, which formats and fixes supported staged files.
+Report bugs and propose changes in [GitHub Issues](https://github.com/OwenVey/flip7/issues). For player-facing bugs, include the steps to reproduce and what you expected to happen. Before opening a pull request, run `pnpm check`, `pnpm typecheck`, and the relevant commands in the [test workflow](docs/agents/testing.md). Installing dependencies also sets up the Vite+ pre-commit hook (`.vite-hooks/pre-commit`), which runs `vp staged` to format and fix staged files.
 
 ## License
 

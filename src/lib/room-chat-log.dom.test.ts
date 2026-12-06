@@ -1,5 +1,5 @@
 import { createRoot, createSignal, flush } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import type { GameEvent } from "../game/game-events";
 import type { ChatEntry, EventEntry, LogEntry } from "../game/game-log";

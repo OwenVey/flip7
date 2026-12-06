@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 
 export const stubResizeObserver = () => {
   const resizeCallbacks = new Map<Element, () => void>();

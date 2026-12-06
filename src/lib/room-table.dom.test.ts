@@ -1,7 +1,14 @@
 /* oxlint-disable eslint/no-await-in-loop -- Room updates reach playback one at a time, in order. */
 
 import { createMemo, createRoot, createSignal, flush, untrack } from "solid-js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import {
   addPlayer,

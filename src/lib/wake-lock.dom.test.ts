@@ -1,5 +1,5 @@
 import { createRoot, createSignal, flush } from "solid-js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { createWakeLock } from "./wake-lock";
 

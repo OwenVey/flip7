@@ -1,5 +1,12 @@
 import { createRoot, createSignal, flush, untrack } from "solid-js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import plainSvg from "../assets/favicon.svg?raw";
 import siteIcon from "../assets/favicon.svg?url";

@@ -21,7 +21,7 @@ Use the [README](README.md) for setup, game rules, and deployment. Before explor
 
 ## Room and game changes
 
-- Before changing or reviewing game behavior, including move eligibility, eviction, reconnects, or deal playback, read [Flip 7 rules](docs/flip-7-rules.md) and check the affected rules and fixtures. For behavior changes, run `pnpm test --run src/game/rules-acceptance.test.ts` and the relevant engine, room, or UI tests. Update the spec and regression coverage when a rule intentionally changes.
+- Before changing or reviewing game behavior, including move eligibility, eviction, reconnects, or deal playback, read [Flip 7 rules](docs/flip-7-rules.md) and check the affected rules and fixtures. For behavior changes, run `pnpm test src/game/rules-acceptance.test.ts` and the relevant engine, room, or UI tests. Update the spec and regression coverage when a rule intentionally changes.
 - Keep the Worker authoritative. Put move eligibility in `src/game/moves.ts` so the engine and UI use the same rules. Keep Cloudflare storage, alarms, and sockets in the Worker adapter so room behavior can be exercised in Vitest.
 - **Pre-launch: one current format.** The site hasn't launched, so no stored rooms, browser data or clients exist in an older shape. Change persisted room state (`GameState`, `StoredRoom`), browser storage and the wire protocol in place: make new fields required, set them in the constructors (`createGame`, `newStoredRoom`, `addPlayer`, `addBot`), and update every reader and fixture to the new shape. Leave out "saved before" fallbacks, `??` defaults for old data, migrations and tests of old shapes. Keep validating everything from the network or browser storage, so corrupt data is rejected or reset. The deployment-preservation groundwork (`format`, `PROTOCOL_VERSION`, unsupported-record handling, and ADR 0003) is already in place; keep the single-format rule for all other changes until launch.
 - Preserve rejoining by token, pending-move confirmation after reconnecting, and presence across multiple seats. Use `toRoomView` to project what the browser can see.
@@ -51,7 +51,8 @@ Button-like parts share the base `:is(...)` rule in `@layer components` in `src/
 
 ## Verification
 
-- Follow the [Ultracite code standards](.agents/skills/ultracite/references/code-standards.md), using the Solid conventions above for framework code. Use `pnpm check` to verify and `pnpm exec ultracite fix <paths>` for targeted fixes.
+- Follow the [Ultracite code standards](.agents/skills/ultracite/references/code-standards.md), using the Solid conventions above for framework code. Use `pnpm check` (`vp check`: format, lint and type-aware checks) to verify and `pnpm exec vp check --fix <paths>` for targeted fixes.
+- The toolchain is Vite+ (`vp`). `vite.config.ts` holds the Vite, Vitest (`test`), oxlint (`lint`), oxfmt (`fmt`) and pre-commit (`staged`) config; the lint and format blocks extend the Ultracite presets. Import test APIs from `vite-plus/test`, and Browser Mode's `page` and `userEvent` from `vite-plus/test/browser/context`, not `vite-plus/test/browser`, whose matcher types override jest-dom's.
 - When adding, pruning, or debugging tests, follow the [test workflow](docs/agents/testing.md). Start with `pnpm test:agent <path>`.
 - Run `pnpm typecheck` for TypeScript changes and `pnpm build` for changes that affect Worker setup, SSR, routing, or bundling.
 

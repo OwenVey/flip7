@@ -1,7 +1,7 @@
 import { createAudio } from "@nkzw/audio";
 import type { SoundOptions } from "@nkzw/audio";
 import { createRoot, flush } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createRoomSounds, pickVariant } from "./room-sounds";
 

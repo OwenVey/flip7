@@ -8,7 +8,7 @@ import {
   within,
 } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
-import { afterEach, assert, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, describe, expect, it, vi } from "vite-plus/test";
 
 import { calculateRoundScore } from "../game/cards";
 import type { RoomView } from "../game/protocol";

@@ -1,5 +1,5 @@
 import { createRoot, createSignal, flush } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createCountUp } from "./count-up";
 

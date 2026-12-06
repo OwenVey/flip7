@@ -4,7 +4,7 @@ import { createRouter, memoryHistory } from "@solidjs/router";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import type { ComponentProps } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import faviconUrl from "../../assets/favicon.svg?url";
 import { parseClientMessage } from "../../game/client-message";

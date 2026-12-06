@@ -3,8 +3,8 @@ import "@ui-sdk/core/web.css";
 import "../styles/index.css";
 import { cleanup, render } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
-import { afterEach, describe, expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser/context";
 
 import type { LogEntry } from "../game/game-log";
 import type { RoomView } from "../game/protocol";
