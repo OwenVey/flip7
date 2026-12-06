@@ -19,7 +19,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
-    command: `pnpm serve --port ${PORT} --strictPort`,
+    command: `vp preview --port ${PORT} --strictPort`,
     reuseExistingServer: !IS_CI,
     url: BASE_URL,
   },
