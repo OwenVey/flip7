@@ -8,7 +8,7 @@
  * Breakpoints: three sizes, each defined once. --sm and --lg are Tailwind's
  * widths; --short is a phone on its side. Build other queries from them, such
  * as "not (--sm)" or "(--lg) and (not (--short))", instead of writing a size in
- * a media query. Lightning CSS replaces these at build time (css.config.ts),
+ * a media query. Lightning CSS replaces these at build time (vite.config.ts),
  * and breakpoints.test.ts checks them.
  */
 @custom-media --sm (width >= 40rem);
@@ -121,18 +121,6 @@
 
   /* ── Size and shape ────────────────────────────────────────────────── */
 
-  /*
-   * Where content may start at the top of the screen. Installed on iOS, the page
-   * runs under the translucent status bar and iOS blurs the status bar plus a
-   * band below it, so content clears the band too. Both terms are 0 in a
-   * browser tab and wherever nothing covers the top edge.
-   */
-  --safe-top: calc(
-    env(safe-area-inset-top) + min(1.5rem, env(safe-area-inset-top))
-  );
-  /* Where sticky surfaces pin: just below --safe-top. */
-  --sticky-top: calc(0.5rem + var(--safe-top));
-
   /* Corners: small inner parts, controls and cards, felt wells, panels, pills. */
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
@@ -218,7 +206,7 @@
  * keeps its lightness and hue; its chroma is scaled so it sits as far toward
  * the P3 edge as the hex value sits toward the sRGB edge, so muted colors stay
  * muted. The one exception is --felt-deep, which must match the sRGB
- * theme-color in document.tsx and the manifest. Browsers without oklch() keep
+ * theme-color in document.tsx. Browsers without oklch() keep
  * the hex values. design-scale.test.ts checks that every token has one.
  */
 @media (color-gamut: p3) {

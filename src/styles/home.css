@@ -166,7 +166,7 @@
 }
 
 /* One panel holds both ways in: create a room, or join one with a code. */
-.panel:is(.home-actions, .home-guide, .home-followup) {
+.panel:is(.home-actions, .home-guide, .home-recent) {
   width: min(100%, 32rem);
   border: 0.3125rem solid var(--rail);
   border-radius: var(--radius-xl);
@@ -200,14 +200,10 @@
 }
 
 /* Browser-only content grows below both panels without moving either one. */
-.panel.home-followup {
+.panel.home-recent {
   @media (--lg) {
     grid-column: 1 / -1;
   }
-}
-
-.home-followup:not(:has(.home-recent, .home-install)) {
-  display: none;
 }
 
 .home-recent-list {
@@ -243,31 +239,6 @@
   flex: 1;
   color: var(--ink-soft);
   font-size: var(--text-sm);
-}
-
-/* Keep the install offer quieter than a recent room. */
-.home-install {
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
-  border: 1px dashed var(--gold-deep);
-  border-radius: var(--radius-lg);
-
-  & [data-slot="button"] {
-    flex: none;
-  }
-}
-
-.home-install-text {
-  flex: 1;
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: var(--text-sm);
-}
-
-.home-install-glyph {
-  vertical-align: -0.125em;
 }
 
 /* The guide's cards are larger than the seat header's minis, and sit centred on their rule. */

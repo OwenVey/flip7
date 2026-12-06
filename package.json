@@ -50,7 +50,6 @@
     "@solidjs/vite-plugin": "^3.0.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@types/node": "^26.6.11",
-    "@vite-pwa/assets-generator": "^2.0.0",
     "@vitest/browser-playwright": "catalog:",
     "cf": "1.0.0-rc.7",
     "eslint-plugin-solid": "^0.20.1",
@@ -65,10 +64,8 @@
     "typescript": "^7.0.2",
     "ultracite": "8.3.2",
     "vite": "catalog:",
-    "vite-plugin-pwa": "^2.0.0",
     "vite-plus": "catalog:",
-    "vitest": "catalog:",
-    "workbox-window": "^7.4.1"
+    "vitest": "catalog:"
   },
   "packageManager": "pnpm@12.26.0"
 }

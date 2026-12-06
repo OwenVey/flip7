@@ -3,7 +3,6 @@ import type { RouteSectionProps } from "@solidjs/router";
 import { createRouter, memoryHistory } from "@solidjs/router";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { flush } from "solid-js";
-import type { ComponentProps } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import faviconUrl from "../../assets/favicon.svg?url";
@@ -21,12 +20,10 @@ import type { ServerMessage } from "../../game/protocol";
 import {
   PROTOCOL_VERSION,
   RELOAD_REQUIRED_CLOSE_CODE,
-  ROOM_REMOVED_CLOSE_CODE,
   toRoomPreview,
   toStateMessage,
 } from "../../game/protocol";
 import { MOTION_PREFERENCE_QUERY } from "../../lib/motion";
-import { PwaUpdates } from "../../lib/pwa-updates";
 import { NAME_KEY, tokenKey } from "../../lib/recent-rooms";
 import { gameAtFirstTurn, random } from "../../test/deal-game";
 import RoomPage from "./[code]";
@@ -80,12 +77,20 @@ const stubRoomBrowser = (animate = false) => {
   vi.stubGlobal("WebSocket", TestSocket);
 };
 
-type UpdateBrowser = NonNullable<ComponentProps<typeof PwaUpdates>["browser"]>;
+const stubLocationReload = () => {
+  const reload = vi.fn<() => void>();
+  // oxlint-disable-next-line landmines-testing/no-test-doubles -- jsdom cannot navigate on reload.
+  vi.stubGlobal("location", {
+    host: location.host,
+    protocol: location.protocol,
+    reload,
+    search: location.search,
+  });
 
-const renderRoom = (
-  history: ReturnType<typeof memoryHistory>,
-  browser?: UpdateBrowser
-) => {
+  return reload;
+};
+
+const renderRoom = (history: ReturnType<typeof memoryHistory>) => {
   const Router = createRouter({
     history,
     routes: [
@@ -99,44 +104,7 @@ const renderRoom = (
     ],
   });
 
-  render(() => (
-    <Router>
-      {(props) => <PwaUpdates browser={browser}>{props.children}</PwaUpdates>}
-    </Router>
-  ));
-};
-
-const pwaUpdateBrowser = () => {
-  let subscribed: Parameters<UpdateBrowser["watch"]>[0] | undefined;
-  const reload = vi.fn<() => void>();
-  const apply = vi.fn<() => Promise<void>>();
-
-  const browser: UpdateBrowser = {
-    checkForUpdate: async () => await Promise.resolve(true),
-    reload,
-    watch: (events) => {
-      subscribed = events;
-
-      return () => {
-        subscribed = undefined;
-      };
-    },
-  };
-
-  return {
-    apply,
-    browser,
-    checkForUpdate: vi.spyOn(browser, "checkForUpdate"),
-    reload,
-    activate: () => {
-      subscribed?.activated();
-      flush();
-    },
-    announce: () => {
-      subscribed?.waiting(apply);
-      flush();
-    },
-  };
+  render(() => <Router>{(props) => props.children}</Router>);
 };
 
 describe(RoomPage, () => {
@@ -150,31 +118,25 @@ describe(RoomPage, () => {
     vi.useRealTimers();
   });
 
-  it("checks for a service worker after a protocol mismatch and reloads once on activation", async () => {
+  it("reloads once after a protocol mismatch", async () => {
     stubRoomBrowser();
-    const update = pwaUpdateBrowser();
-    renderRoom(memoryHistory(`/room/${roomCode}`), update.browser);
+    const reload = stubLocationReload();
+    renderRoom(memoryHistory(`/room/${roomCode}`));
     await advanceTime(0);
 
     TestSocket.current?.dispatchEvent(
       new CloseEvent("close", { code: RELOAD_REQUIRED_CLOSE_CODE })
     );
-    flush();
-
-    expect(update.checkForUpdate).toHaveBeenCalledOnce();
-    update.announce();
-    expect(update.apply).toHaveBeenCalledOnce();
-    expect(update.reload).not.toHaveBeenCalled();
-    update.activate();
     await advanceTime(3000);
-    expect(update.reload).toHaveBeenCalledOnce();
+
+    expect(reload).toHaveBeenCalledOnce();
   });
 
   it.each(["guard active", "storage denied"])(
-    "holds the service worker update until manual reload when %s",
+    "waits for manual reload after a protocol mismatch when %s",
     async (scenario) => {
       stubRoomBrowser();
-      const update = pwaUpdateBrowser();
+      const reload = stubLocationReload();
 
       if (scenario === "guard active") {
         sessionStorage.setItem(
@@ -188,182 +150,20 @@ describe(RoomPage, () => {
         });
       }
 
-      renderRoom(memoryHistory(`/room/${roomCode}`), update.browser);
+      renderRoom(memoryHistory(`/room/${roomCode}`));
       await advanceTime(0);
-      update.announce();
 
       TestSocket.current?.dispatchEvent(
         new CloseEvent("close", { code: RELOAD_REQUIRED_CLOSE_CODE })
       );
       await advanceTime(3000);
 
-      expect(update.apply).not.toHaveBeenCalled();
-      expect(update.reload).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole("button", { name: "Reload" }));
       flush();
-      expect(update.apply).toHaveBeenCalledOnce();
-      update.activate();
-      expect(update.reload).toHaveBeenCalledOnce();
+      expect(reload).toHaveBeenCalledOnce();
     }
   );
-
-  it.each(["playing", "reconnecting"])(
-    "keeps the tab and chat draft while %s, then applies the update once on leaving",
-    async (state) => {
-      stubRoomBrowser();
-      const update = pwaUpdateBrowser();
-      const history = memoryHistory(`/room/${roomCode}`);
-      renderRoom(history, update.browser);
-      await advanceTime(0);
-      const socket = TestSocket.current;
-
-      if (socket === undefined) {
-        throw new Error("Expected the room to connect");
-      }
-
-      socket.dispatchEvent(new Event("open"));
-      receive(socket, {
-        playerId: "a",
-        receipts: [],
-        type: "welcome",
-      });
-      receive(socket, toStateMessage(roomCode, gameAtFirstTurn()));
-      await advanceTime(0);
-
-      const input = screen.getByPlaceholderText("Say something…");
-      fireEvent.input(input, { target: { value: "unsent chat" } });
-      flush();
-
-      if (state === "reconnecting") {
-        socket.dispatchEvent(new CloseEvent("close", { code: 1006 }));
-        flush();
-      }
-
-      expect(
-        Boolean(screen.queryByText("Connection lost. Reconnecting…"))
-      ).toBe(state === "reconnecting");
-      update.announce();
-      expect({
-        activationRequests: update.apply.mock.calls.length,
-        reloads: update.reload.mock.calls.length,
-      }).toStrictEqual({ activationRequests: 0, reloads: 0 });
-      expect(screen.getByPlaceholderText("Say something…")).toBe(input);
-      expect(input).toHaveValue("unsent chat");
-
-      if (state === "playing") {
-        socket.dispatchEvent(
-          new CloseEvent("close", { code: ROOM_REMOVED_CLOSE_CODE })
-        );
-      } else {
-        history.set({ replace: false, scroll: false, value: "/" });
-      }
-
-      flush();
-
-      const requestsAfterLeaving = update.apply.mock.calls.length;
-      flush();
-      const requestsAfterSettling = update.apply.mock.calls.length;
-      update.announce();
-      update.activate();
-      update.activate();
-      expect({
-        requestsAfterLeaving,
-        requestsAfterSettling,
-        requestsAfterNewerWorker: update.apply.mock.calls.length,
-        reloads: update.reload.mock.calls.length,
-      }).toStrictEqual({
-        requestsAfterLeaving: 1,
-        requestsAfterSettling: 1,
-        requestsAfterNewerWorker: 2,
-        reloads: 1,
-      });
-    }
-  );
-
-  it("holds an update while a half-typed name waits on the join screen", async () => {
-    stubRoomBrowser();
-    const update = pwaUpdateBrowser();
-    renderRoom(memoryHistory(`/room/${roomCode}`), update.browser);
-    await advanceTime(0);
-    const socket = TestSocket.current;
-
-    if (socket === undefined) {
-      throw new Error("Expected the room to connect");
-    }
-
-    socket.dispatchEvent(new Event("open"));
-    receive(socket, toRoomPreview(roomCode, createGame(), 0));
-    await advanceTime(0);
-
-    const input = screen.getByPlaceholderText("What should we call you?");
-    fireEvent.input(input, { target: { value: "Half a na" } });
-    flush();
-    update.announce();
-
-    expect({
-      activationRequests: update.apply.mock.calls.length,
-      sameInput:
-        screen.getByPlaceholderText("What should we call you?") === input,
-    }).toStrictEqual({ activationRequests: 0, sameInput: true });
-    expect(input).toHaveValue("Half a na");
-  });
-
-  it("applies a held update once the next Room is removed after a Room-to-Room navigation", async () => {
-    stubRoomBrowser();
-    const update = pwaUpdateBrowser();
-    const history = memoryHistory(`/room/${roomCode}`);
-    renderRoom(history, update.browser);
-    await advanceTime(0);
-    update.announce();
-
-    history.set({ replace: false, scroll: false, value: "/room/FGHJK" });
-    await advanceTime(0);
-    const held = update.apply.mock.calls.length;
-    TestSocket.current?.dispatchEvent(
-      new CloseEvent("close", { code: ROOM_REMOVED_CLOSE_CODE })
-    );
-    flush();
-
-    expect({
-      held,
-      afterRemoval: update.apply.mock.calls.length,
-    }).toStrictEqual({ afterRemoval: 1, held: 0 });
-  });
-
-  it("restores the PWA update hold after leaving a Room that requested a forced reload", async () => {
-    stubRoomBrowser();
-    const update = pwaUpdateBrowser();
-    const history = memoryHistory(`/room/${roomCode}`);
-    renderRoom(history, update.browser);
-    await advanceTime(0);
-
-    TestSocket.current?.dispatchEvent(
-      new CloseEvent("close", { code: RELOAD_REQUIRED_CLOSE_CODE })
-    );
-    await advanceTime(0);
-
-    history.set({ replace: false, scroll: false, value: "/room/FGHJK" });
-    await advanceTime(0);
-    update.announce();
-
-    expect({
-      activationRequests: update.apply.mock.calls.length,
-      reloads: update.reload.mock.calls.length,
-    }).toStrictEqual({ activationRequests: 0, reloads: 0 });
-  });
-
-  it("applies an update immediately on the home page and reloads after activation", () => {
-    const update = pwaUpdateBrowser();
-    renderRoom(memoryHistory("/"), update.browser);
-    flush();
-
-    update.announce();
-
-    expect(update.apply).toHaveBeenCalledOnce();
-    expect(update.reload).not.toHaveBeenCalled();
-    update.activate();
-    expect(update.reload).toHaveBeenCalledOnce();
-  });
 
   const openJoinPreview = async (game = createGame()) => {
     renderRoom(memoryHistory(`/room/${roomCode}`));

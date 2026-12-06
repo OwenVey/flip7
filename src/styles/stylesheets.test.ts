@@ -5,7 +5,7 @@ import { fontless } from "fontless";
 import { resolveConfig } from "vite";
 import { describe, expect, it } from "vite-plus/test";
 
-import { fontlessOptions } from "../../fonts.config.ts";
+import { fontlessOptions } from "../../vite.config.ts";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const appCss = path.resolve(import.meta.dirname, "../app.css");
