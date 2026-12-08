@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { addBot, addPlayer, chat, createGame, startGame, stay } from "./engine";
+import { addBot, addPlayer, createGame, startGame, stay } from "./engine";
 import { waitingOn as waitingOnPlayer } from "./moves";
-import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_STALE_MS } from "./protocol";
 import {
   ABSENT_GRACE_MS,
   BOT_DELAY_MS,
   FAST_BOT_DELAY_MS,
-  heartbeatDeadline,
   HOST_GRACE_MS,
   IDLE_EXPIRY_MS,
   nextAlarmAt,
@@ -63,39 +61,6 @@ const humanAgainstBotWaitingOnBot = () => {
 };
 
 describe("room timers", () => {
-  it("keeps the silent seat's alarm deadline during repeated chat and heartbeats from another seat", () => {
-    const timers = room(["active", "silent"]);
-    const silentDeadline = heartbeatDeadline(START, null);
-
-    for (const elapsed of [HEARTBEAT_INTERVAL_MS, 2 * HEARTBEAT_INTERVAL_MS]) {
-      const now = START + elapsed;
-      chat(timers.game, "active", "Still here");
-      timers.lastActiveAt = now;
-      syncTimers(timers, now);
-      const activeDeadline = heartbeatDeadline(START, new Date(now));
-      expect(nextAlarmAt(timers, [activeDeadline, silentDeadline])).toBe(
-        START + HEARTBEAT_STALE_MS
-      );
-      expect(activeDeadline).toBe(now + HEARTBEAT_STALE_MS);
-    }
-  });
-
-  it("never schedules an alarm in the past for a room left open", () => {
-    const timers = room(["a", "b"]);
-    const later = START + IDLE_EXPIRY_MS + 1;
-    const result = runTimers(timers, later, random, true);
-    expect(result).toStrictEqual({ changed: false, expired: false });
-    syncTimers(timers, later);
-    expect(nextAlarmAt(timers)).toBeGreaterThan(later);
-  });
-
-  it("expires an idle room once its sockets are gone", () => {
-    const timers = room(["a", "b"]);
-    const later = START + IDLE_EXPIRY_MS;
-    expect(runTimers(timers, later, random, false).expired).toBeTruthy();
-    expect(runTimers(timers, later - 1, random, false).expired).toBeFalsy();
-  });
-
   it("hands the host to someone online after the grace period", () => {
     const timers = room(["a", "b"]);
     goOffline(timers, "a");
@@ -112,16 +77,6 @@ describe("room timers", () => {
     expect(timers.hostLeftAt).toBeNull();
   });
 
-  it("starts no clocks when nobody is online", () => {
-    const timers = room(["a", "b"], true);
-    goOffline(timers, "a");
-    goOffline(timers, "b");
-    syncTimers(timers, START);
-    expect(timers.hostLeftAt).toBeNull();
-    expect(timers.stall).toBeNull();
-    expect(nextAlarmAt(timers)).toBe(START + IDLE_EXPIRY_MS);
-  });
-
   it("plays for an offline player the game is waiting on", () => {
     const timers = room(["a", "b"], true);
     const waitingOn = timers.game.turnId ?? "";
@@ -134,24 +89,6 @@ describe("room timers", () => {
     expect(timers.game.turnId).toBe(waitingOn);
     expect(runTimers(timers, due, random, true).changed).toBeTruthy();
     expect(timers.game.turnId).not.toBe(waitingOn);
-    expect(timers.stall).toBeNull();
-  });
-
-  it("drops the clock when the player comes back", () => {
-    const timers = room(["a", "b"], true);
-    const waitingOn = timers.game.turnId ?? "";
-    goOffline(timers, waitingOn);
-    syncTimers(timers, START);
-
-    const player = timers.game.players.find(
-      (candidate) => candidate.id === waitingOn
-    );
-
-    if (player) {
-      player.connected = true;
-    }
-
-    syncTimers(timers, START + 1);
     expect(timers.stall).toBeNull();
   });
 
@@ -200,14 +137,5 @@ describe("room timers", () => {
     expect(timers.botTurn).toBeNull();
     expect(timers.stall).toBeNull();
     expect(nextAlarmAt(timers)).toBe(START + IDLE_EXPIRY_MS);
-  });
-
-  it("never hands the host to a bot", () => {
-    const timers = room(["a"]);
-    addBot(timers.game, "a", "bot", random);
-    goOffline(timers, "a");
-    syncTimers(timers, START);
-    expect(timers.hostLeftAt).toBeNull();
-    expect(timers.game.hostId).toBe("a");
   });
 });

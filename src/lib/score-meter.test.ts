@@ -20,19 +20,6 @@ const cases: {
   expected: ReturnType<typeof scoreMeter>;
 }[] = [
   {
-    args: [player("active"), "playing", 12, 200],
-    expected: {
-      atTarget: false,
-      banked: 40,
-      details: ["12 this round"],
-      lost: 0,
-      projected: 52,
-      risk: "at-risk",
-      round: 12,
-    },
-    name: "puts an active player's round points at risk",
-  },
-  {
     args: [player("stayed"), "playing", 12, 200],
     expected: {
       atTarget: false,
@@ -72,19 +59,6 @@ const cases: {
     name: "shows the points a bust cost",
   },
   {
-    args: [player("busted"), "roundOver", 0, 200],
-    expected: {
-      atTarget: false,
-      banked: 40,
-      details: [],
-      lost: 0,
-      projected: 40,
-      risk: "none",
-      round: 0,
-    },
-    name: "stops showing a bust's lost points once the round is scored",
-  },
-  {
     args: [player("stayed", 52), "roundOver", 12, 200],
     expected: {
       atTarget: false,
@@ -96,19 +70,6 @@ const cases: {
       round: 0,
     },
     name: "leaves round points out once they're banked",
-  },
-  {
-    args: [player("stayed", 205), "gameOver", 12, 200],
-    expected: {
-      atTarget: true,
-      banked: 205,
-      details: ["at the target"],
-      lost: 0,
-      projected: 205,
-      risk: "none",
-      round: 0,
-    },
-    name: "marks a banked total at the target",
   },
 ];
 

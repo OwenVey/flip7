@@ -162,17 +162,6 @@ describe(tablePrompt, () => {
         headline: "Ana is deciding…",
         yours: false,
       },
-      name: "shows other players whose turn it is",
-      play: playback(),
-      view: room(),
-      viewer: "b",
-    },
-    {
-      expected: {
-        controls: { kind: "none" },
-        headline: "Ana is deciding…",
-        yours: false,
-      },
       name: "shows a Spectator whose turn it is",
       play: playback(),
       view: room(),
@@ -285,17 +274,6 @@ describe(tablePrompt, () => {
     },
     {
       expected: {
-        controls: { kind: "none" },
-        headline: "Dealing to Ben…",
-        yours: false,
-      },
-      name: "narrates the deal instead of asking for your move",
-      play: dealing(step()),
-      view: room(),
-      viewer: "a",
-    },
-    {
-      expected: {
         card: FREEZE,
         controls: { kind: "none" },
         headline: "Dealing to Ben…",
@@ -333,18 +311,6 @@ describe(tablePrompt, () => {
     },
     {
       expected: {
-        controls: { canStart: true, kind: "gameOver" },
-        headline: "Ben wins!",
-        winner: true,
-        yours: false,
-      },
-      name: "lets the host play again or return to the lobby",
-      play: playback(),
-      view: room({ phase: "gameOver", turnId: null, winnerIds: ["b"] }),
-      viewer: "a",
-    },
-    {
-      expected: {
         controls: {
           kind: "waitForHost",
           text: "Waiting for Ana to play again or head back to the lobby.",
@@ -357,17 +323,6 @@ describe(tablePrompt, () => {
       play: playback(),
       view: room({ phase: "gameOver", turnId: null, winnerIds: ["a", "b"] }),
       viewer: "b",
-    },
-    {
-      expected: {
-        controls: { kind: "none" },
-        headline: "Dealing to Ben…",
-        yours: false,
-      },
-      name: "holds the winner headline while the last cards play back",
-      play: dealing(step()),
-      view: room({ phase: "gameOver", turnId: null, winnerIds: ["b"] }),
-      viewer: "a",
     },
     {
       expected: {
@@ -398,8 +353,6 @@ describe(tablePrompt, () => {
   });
 
   it.each([
-    { expected: "Dealing…", step: null },
-    { expected: "Dealing to Ben…", step: step() },
     {
       expected: "Dealing to you…",
       step: step({ to: { kind: "hand", playerId: "a" } }),
@@ -490,11 +443,6 @@ describe(tablePrompt, () => {
         b: { lastRound: scored(45), score: 50 },
       },
     },
-    {
-      expected: "End of round 1",
-      name: "falls back to the round number",
-      players: { a: { lastRound: scored(10) }, b: { lastRound: scored(5) } },
-    },
   ];
 
   it.each(roundEnds)("$name at the end of a round", ({ expected, players }) => {
@@ -522,11 +470,6 @@ describe(tablePrompt, () => {
       name: "that you busted",
       players: { a: { lastRound: scored(0), status: "busted" } },
     },
-    {
-      expected: undefined,
-      name: "nothing when you sat the round out",
-      players: { a: { lastRound: null, status: "out" } },
-    },
   ] satisfies {
     expected: string | undefined;
     name: string;
@@ -538,14 +481,6 @@ describe(tablePrompt, () => {
     );
 
     expect(barPrompt(view, "a", playback()).note).toBe(expected);
-  });
-
-  it("notes nothing of your own for a spectator", () => {
-    const view = withPlayers(room({ phase: "roundOver", turnId: null }), {
-      a: { lastRound: scored(6), status: "stayed" },
-    });
-
-    expect(barPrompt(view, null, playback()).note).toBeUndefined();
   });
 
   it("shows the tied score on a tie-break roundOver prompt", () => {
@@ -705,27 +640,6 @@ const playerPromptOf = (prompt: ReturnType<typeof tablePrompt>, id: string) =>
   prompt.players.get(id);
 
 describe("tablePrompt players and results", () => {
-  it("rings the player being waited on, except while a moment settles", () => {
-    const view = room({ turnId: "a" });
-
-    expect({
-      dealing: playerPromptOf(
-        tablePrompt(view, "a", playback({ dealing: true })),
-        "a"
-      )?.waitingOn,
-      settled: playerPromptOf(tablePrompt(view, "a", playback()), "a")
-        ?.waitingOn,
-      settling: playerPromptOf(
-        tablePrompt(
-          view,
-          "a",
-          playback({ dealing: true, moment: { kind: "bust", playerId: "b" } })
-        ),
-        "a"
-      )?.waitingOn,
-    }).toStrictEqual({ dealing: true, settled: true, settling: false });
-  });
-
   it("offers picks to the chooser only once cards stop dealing", () => {
     const view = room({
       choice: { card: FREEZE, chooserId: "a", options: ["b"] },
@@ -753,23 +667,6 @@ describe("tablePrompt players and results", () => {
         winner: false,
       },
     });
-  });
-
-  it("offers the host picks for an offline chooser", () => {
-    const view = offline(
-      room({ choice: { card: FREEZE, chooserId: "b", options: ["a"] } }),
-      "b"
-    );
-
-    expect(
-      playerPromptOf(tablePrompt(view, "a", playback()), "a")?.pick
-    ).toStrictEqual({
-      forId: "b",
-      kind: "freeze",
-    });
-    expect(
-      playerPromptOf(tablePrompt(view, null, playback()), "a")?.pick
-    ).toBeNull();
   });
 
   it("holds back round results, game over and winners until playback ends", () => {

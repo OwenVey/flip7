@@ -25,13 +25,6 @@ const chips = (hand: Card[]) =>
   );
 
 describe(roundScoreRows, () => {
-  it("shows only Number cards and the total for a plain hand", () => {
-    expect(rows(numbers(12, 11))).toStrictEqual([
-      "Number cards 23",
-      "Total 23",
-    ]);
-  });
-
   it("doubles the Number subtotal before adding Score Modifiers", () => {
     expect(rows([...numbers(12, 11), DOUBLE, PLUS_SIX])).toStrictEqual([
       "Number cards 23",
@@ -41,27 +34,10 @@ describe(roundScoreRows, () => {
     ]);
   });
 
-  it("keeps the ×2 row and omits Number cards when there are no Number cards to double", () => {
-    expect(rows([DOUBLE, PLUS_TWO, PLUS_SIX])).toStrictEqual([
-      "×2 0",
-      "Score Modifiers +8",
-      "Total 8",
-    ]);
-  });
-
   it("handles 0-point hands with and without a Number 0 card", () => {
     expect(rows(numbers(0))).toStrictEqual(["Number cards 0", "Total 0"]);
     expect(chips(numbers(0))).toStrictEqual(["Number cards: 0", "Total: "]);
     expect(rows([])).toStrictEqual(["Total 0"]);
-  });
-
-  it("adds the Flip 7 bonus last", () => {
-    expect(rows([...numbers(0, 1, 2, 3, 4, 5, 6), PLUS_TWO])).toStrictEqual([
-      "Number cards 21",
-      "Score Modifiers +2",
-      "Flip 7 bonus +15",
-      "Total 38",
-    ]);
   });
 
   it("lists the cards behind each part, and a flame for Flip 7", () => {

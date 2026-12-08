@@ -9,8 +9,6 @@
 
 The end-to-end tests run the built app and Worker in local workerd with each player in its own browser context, so keep them few and leave rules and state logic to the Vitest suite. The deck is random there, so assert what every player can see (the log, the deck count, the scores) rather than a particular card.
 
-Property tests in `src/game/rules-properties.test.ts` use fast-check with a fixed, low `numRuns`. When one fails, rerun it with the printed `{ seed, path }` passed to `assert`, then turn the shrunk counterexample into a scripted fixture in the rules acceptance or engine tests.
-
 Assert a rule, a user-visible outcome, or a boundary contract. Use public commands and views for Room tests and controlled decks and clocks rather than sleeps or randomness. Prune an assertion if it only repeats another test at the same boundary.
 
 ## Reproduce and verify

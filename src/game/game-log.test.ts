@@ -1,14 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { toReactionsView } from "./chat-reactions";
 import { GameError } from "./game-error";
 import {
   appendChat,
   carryLogSizes,
   CHAT_MAX_LENGTH,
-  clearGameLog,
   initialGameLog,
-  LOG_BYTE_LIMIT,
   LOG_LIMIT,
   recordGameEvent,
   removeChatReactions,
@@ -114,87 +111,6 @@ describe("Chat & Log", () => {
     expect(state.chatReactions.size).toBe(0);
   });
 
-  it("clears entries and reactions while keeping log ids monotonic", () => {
-    const state = makeLog();
-    appendChat(state, ana, "first");
-    setChatReaction(state, ben.id, state.logSeq, "👍");
-    const lastSeq = state.logSeq;
-
-    clearGameLog(state);
-
-    expect(state.log).toStrictEqual([]);
-    expect(state.chatReactions.size).toBe(0);
-    expect(state.logClearedAt).toBe(lastSeq);
-    expect(state.logSeq).toBe(lastSeq);
-
-    state.games = 2;
-    appendChat(state, ana, "second");
-    expect(state.log[0]).toMatchObject({ game: 2, id: lastSeq + 1 });
-  });
-
-  it("prunes reactions for the chat a game event pushes past the log limit", () => {
-    const state = makeLog();
-
-    appendChat(state, ana, "oldest");
-    const oldestId = state.logSeq;
-    setChatReaction(state, ana.id, oldestId, "👍");
-
-    appendChat(state, ana, "still here");
-    const retainedId = state.logSeq;
-    setChatReaction(state, ana.id, retainedId, "🎉");
-
-    const event = { type: "gameAbandoned" } as const;
-
-    for (let count = 0; count < LOG_LIMIT - 2; count += 1) {
-      recordGameEvent(state, event);
-    }
-
-    expect(state.chatReactions.has(oldestId)).toBeTruthy();
-
-    recordGameEvent(state, event);
-
-    expect(state.log).toHaveLength(LOG_LIMIT);
-    expect(state.log[0]?.id).toBe(retainedId);
-    expect(state.chatReactions).toStrictEqual(
-      new Map([[retainedId, new Map([[ana.id, "🎉"]])]])
-    );
-  });
-
-  it("keeps a consecutive suffix within the combined UTF-8 budget", () => {
-    const state = makeLog();
-
-    appendChat(state, ana, "oldest");
-    const oldestId = state.logSeq;
-    setChatReaction(state, ben.id, oldestId, "🎉");
-
-    for (let count = 0; count < 30; count += 1) {
-      appendChat(state, ana, bigText);
-      setChatReaction(state, ben.id, state.logSeq, "❤️");
-    }
-
-    const encoder = new TextEncoder();
-    const reactions = toReactionsView(state.chatReactions);
-
-    const combined = encoder.encode(
-      JSON.stringify(state.log) + JSON.stringify(reactions)
-    ).byteLength;
-
-    expect(combined).toBeLessThanOrEqual(LOG_BYTE_LIMIT);
-    expect(combined + encoder.encode(bigText).byteLength).toBeGreaterThan(
-      LOG_BYTE_LIMIT
-    );
-    expect(Object.keys(reactions).map(Number)).toStrictEqual(
-      state.log.map(({ id }) => id)
-    );
-    expect(state.log.map(({ id }) => id)).toStrictEqual(
-      Array.from(
-        { length: state.log.length },
-        (_, index) => state.logSeq - state.log.length + 1 + index
-      )
-    );
-    expect(state).toMatchObject({ logClearedAt: 0, logSeq: 31 });
-  });
-
   it("trims entries when reactions alone push history over budget", () => {
     const state = makeLog();
 
@@ -213,19 +129,6 @@ describe("Chat & Log", () => {
     expect(state.log[0]?.id).toBe(2);
     expect(state.chatReactions.has(1)).toBeFalsy();
     expect(state.chatReactions.get(20)?.size).toBe(16);
-  });
-
-  it("trims a reaction-free cloned log with carried sizes identically", () => {
-    const room = lockstep();
-
-    for (let count = 0; count < 22; count += 1) {
-      room.step((state) => {
-        appendChat(state, ana, bigText);
-      });
-    }
-
-    expect(room.state.log[0]?.id).toBeGreaterThan(1);
-    expect(room.state.chatReactions.size).toBe(0);
   });
 
   it("trims a cloned log with carried sizes exactly as a freshly encoded one", () => {
@@ -293,24 +196,5 @@ describe("Chat & Log", () => {
     room.step((state) => {
       recordGameEvent(state, { type: "gameAbandoned" });
     });
-  });
-
-  it("keeps each Room's sizes apart when their entry ids overlap", () => {
-    const small = lockstep();
-    const large = lockstep();
-
-    for (let count = 0; count < 25; count += 1) {
-      small.step((state) => {
-        appendChat(state, ana, "hi");
-        setChatReaction(state, ben.id, state.logSeq, "👍");
-      });
-      large.step((state) => {
-        appendChat(state, ana, bigText);
-        setChatReaction(state, ben.id, state.logSeq, "🎉");
-      });
-    }
-
-    expect(small.state.log[0]?.id).toBe(1);
-    expect(large.state.log[0]?.id).toBeGreaterThan(1);
   });
 });

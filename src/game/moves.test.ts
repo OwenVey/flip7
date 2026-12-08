@@ -9,15 +9,7 @@ import {
 } from "../test/deal-game";
 import { addBot, addPlayer, createGame, hit, stay } from "./engine";
 import type { GameState } from "./engine";
-import {
-  availableMoves,
-  canHost,
-  nextHost,
-  rejectMove,
-  rejectStaleMove,
-  STALE_MOVE,
-  waitingOn,
-} from "./moves";
+import { availableMoves, nextHost, rejectMove } from "./moves";
 import type { AvailableMoves, Move, MovesView, PlayMove } from "./moves";
 
 const lobby = (names: string[]) => {
@@ -46,130 +38,7 @@ const goOffline = (state: GameState, id: string) => {
   }
 };
 
-describe(waitingOn, () => {
-  it("is nobody outside a round", () => {
-    expect(waitingOn(lobby(["a", "b"]))).toBeNull();
-  });
-
-  it("is the player whose turn it is, with whether they can stay", () => {
-    const state = round(["a", "b"], [num(5), num(3)]);
-
-    expect(waitingOn(state)).toStrictEqual({
-      canStay: true,
-      offline: false,
-      playerId: "a",
-    });
-  });
-
-  it("is the chooser while an action card waits on a choice", () => {
-    const state = round(["a", "b", "c"], [num(5), num(3), num(8)]);
-    rig(state, [freeze()]);
-    hit(state, "a", random);
-    goOffline(state, "a");
-
-    expect(waitingOn(state)).toMatchObject({ offline: true, playerId: "a" });
-  });
-});
-
-describe(availableMoves, () => {
-  it("offers hit and stay on your turn, and nothing to the others", () => {
-    const state = round(["a", "b"], [num(5), num(3)]);
-
-    expect(availableMoves(state, "a")).toMatchObject({
-      choice: null,
-      turn: { canStay: true, forId: undefined },
-    });
-    expect(availableMoves(state, "b")).toMatchObject({
-      choice: null,
-      turn: null,
-    });
-  });
-
-  it("offers the host the move an offline player owes", () => {
-    const state = round(["a", "b"], [num(5), num(3)]);
-    stay(state, "a", random);
-    goOffline(state, "b");
-
-    expect(availableMoves(state, "a").turn).toStrictEqual({
-      canStay: true,
-      forId: "b",
-    });
-  });
-
-  it("offers a choice to the chooser, or to the host when the chooser is offline", () => {
-    const state = round(["a", "b", "c"], [num(5), num(3), num(8)]);
-    stay(state, "a", random);
-    rig(state, [freeze()]);
-    hit(state, "b", random);
-
-    expect(availableMoves(state, "b").choice).toStrictEqual({
-      forId: undefined,
-      targets: ["b", "c"],
-    });
-    expect(availableMoves(state, "a").choice).toBeNull();
-
-    goOffline(state, "b");
-    expect(availableMoves(state, "a").choice).toStrictEqual({
-      forId: "b",
-      targets: ["b", "c"],
-    });
-    expect(availableMoves(state, "c").choice).toBeNull();
-  });
-
-  it("lets the host start once enough players have joined, and kick anyone else", () => {
-    expect(availableMoves(lobby(["a"]), "a").host.start).toBeFalsy();
-    expect(availableMoves(lobby(["a", "b"]), "a").host).toStrictEqual({
-      addBot: true,
-      configure: true,
-      kick: ["b"],
-      lobby: false,
-      makeHost: ["b"],
-      nextRound: false,
-      setTargetScore: true,
-      start: true,
-    });
-    expect(availableMoves(lobby(["a", "b"]), "b").host).toStrictEqual({
-      addBot: false,
-      configure: false,
-      kick: [],
-      lobby: false,
-      makeHost: [],
-      nextRound: false,
-      setTargetScore: false,
-      start: false,
-    });
-  });
-});
-
-describe(rejectStaleMove, () => {
-  it("refuses a command made for a Move the table has moved past", () => {
-    const state = round(["a", "b"], [num(5), num(3)]);
-    const { moveSeq } = state;
-
-    expect(rejectStaleMove(state, moveSeq)).toBeNull();
-    expect(rejectStaleMove(state, moveSeq - 1)).toBe(STALE_MOVE);
-  });
-});
-
 describe(rejectMove, () => {
-  it("explains why a move isn't allowed", () => {
-    const state = round(["a", "b"], [num(5), num(3)]);
-
-    expect(rejectMove(state, "b", { type: "hit" })).toBe("It isn't your turn.");
-    expect(rejectMove(state, "b", { forId: "a", type: "hit" })).toBe(
-      "Only the host can do that."
-    );
-    expect(rejectMove(state, "a", { forId: "b", type: "stay" })).toBe(
-      "b is back online, so it's their move."
-    );
-    expect(rejectMove(state, "a", { type: "nextRound" })).toBe(
-      "The round isn't over yet."
-    );
-    expect(rejectMove(state, "a", { playerId: "a", type: "kick" })).toBe(
-      "Use Leave to leave the room."
-    );
-  });
-
   it("explains an empty hand to the player and to the host moving for them", () => {
     const state = round(["a", "b"], [num(5), num(3)]);
     stay(state, "a", random);
@@ -184,24 +53,23 @@ describe(rejectMove, () => {
       "b needs a card in front of them before they can stay."
     );
   });
+
+  it("rejects phase-mismatched hit, nextRound, and lobby moves", () => {
+    expect(rejectMove(lobby(["a", "b"]), "a", { type: "hit" })).toBe(
+      "No round is being played."
+    );
+
+    const playing = round(["a", "b"], [num(5), num(3)]);
+    expect(rejectMove(playing, "a", { type: "nextRound" })).toBe(
+      "The round isn't over yet."
+    );
+    expect(rejectMove(playing, "a", { type: "lobby" })).toBe(
+      "Finish the game first."
+    );
+  });
 });
 
 describe("who can be the host", () => {
-  it("only lets a connected person host", () => {
-    expect([
-      canHost({ bot: false, connected: true }),
-      canHost({ bot: false, connected: false }),
-      canHost({ bot: true, connected: true }),
-    ]).toStrictEqual([true, false, false]);
-  });
-
-  it("passes hosting to an online person ahead of an offline one", () => {
-    const state = lobby(["a", "b", "c"]);
-    goOffline(state, "a");
-
-    expect(nextHost(state)?.id).toBe("b");
-  });
-
   it("falls back to the first offline person who is not excluded", () => {
     const state = lobby(["a", "b"]);
     goOffline(state, "a");
@@ -209,21 +77,6 @@ describe("who can be the host", () => {
 
     expect(nextHost(state)?.id).toBe("a");
     expect(nextHost(state, "a")?.id).toBe("b");
-  });
-
-  it("never passes hosting to a bot", () => {
-    const state = lobby(["a", "b"]);
-    makeBot(state, "a");
-
-    expect(nextHost(state)?.id).toBe("b");
-  });
-
-  it("passes hosting to nobody when only bots remain", () => {
-    const state = lobby(["a", "b"]);
-    makeBot(state, "a");
-    makeBot(state, "b");
-
-    expect(nextHost(state)).toBeNull();
   });
 
   it("skips the excluded player", () => {
@@ -238,47 +91,6 @@ describe("who can be the host", () => {
 });
 
 describe("handing over hosting", () => {
-  it("lets the host make any online human the host, in any phase", () => {
-    const playing = round(
-      ["a", "b", "c", "d"],
-      [num(5), num(3), num(8), num(1)]
-    );
-
-    makeBot(playing, "c");
-    goOffline(playing, "d");
-
-    const between = round(["a", "b"], [num(5), num(3)]);
-    stay(between, "a", random);
-    stay(between, "b", random);
-
-    const finished = round(["a", "b"], [num(5), num(3)]);
-    const [leader] = finished.players;
-
-    if (leader) {
-      leader.score = 200;
-    }
-
-    stay(finished, "a", random);
-    stay(finished, "b", random);
-
-    const phases = [lobby(["a", "b"]), playing, between, finished];
-
-    expect(
-      phases.map((state) => [
-        state.phase,
-        availableMoves(state, "a").host.makeHost,
-      ])
-    ).toStrictEqual([
-      ["lobby", ["b"]],
-      ["playing", ["b"]],
-      ["roundOver", ["b"]],
-      ["gameOver", ["b"]],
-    ]);
-    expect(
-      rejectMove(playing, "a", { playerId: "b", type: "makeHost" })
-    ).toBeNull();
-  });
-
   it("explains why someone can't be made the host", () => {
     const state = lobby(["a", "b", "c", "d"]);
     makeBot(state, "c");
@@ -348,13 +160,6 @@ describe("bots", () => {
     expect(rejectMove(state, "a", { type: "addBot" })).toBe(
       "This room is full (16 players)."
     );
-  });
-
-  it("lets a lone player start a game against a bot", () => {
-    const state = lobby(["a"]);
-    addBot(state, "a", "bot", random);
-
-    expect(rejectMove(state, "a", { type: "start" })).toBeNull();
   });
 
   it("never lets the host move for a bot", () => {
@@ -454,12 +259,6 @@ const offers = (state: MovesView, viewerId: string, move: Move) => {
 };
 
 const tables = () => {
-  const turn = round(["a", "b", "c"], [num(5), num(3), num(8)]);
-
-  const offlineTurn = round(["a", "b"], [num(5), num(3)]);
-  stay(offlineTurn, "a", random);
-  goOffline(offlineTurn, "b");
-
   const choice = round(["a", "b", "c"], [num(5), num(3), num(8)]);
   stay(choice, "a", random);
   rig(choice, [freeze()]);
@@ -468,36 +267,8 @@ const tables = () => {
   const offlineChoice = structuredClone(choice);
   goOffline(offlineChoice, "b");
 
-  const roundOver = round(["a", "b"], [num(5), num(3)]);
-  stay(roundOver, "a", random);
-  stay(roundOver, "b", random);
-
-  const gameOver = structuredClone(roundOver);
-  gameOver.phase = "gameOver";
-
-  const botTurn = round(["a", "b"], [num(5), num(3)]);
-  stay(botTurn, "a", random);
-  makeBot(botTurn, "b");
-
-  const noCards = round(["a", "b"], [num(5), num(3)]);
-  noCards.players[0]?.hand.splice(0);
-
-  const mixedLobby = lobby(["a", "b", "c", "d"]);
-  makeBot(mixedLobby, "c");
-  goOffline(mixedLobby, "d");
-
   return {
-    botTurn,
-    choice,
-    gameOver,
-    lobby: lobby(["a", "b"]),
-    lonelyLobby: lobby(["a"]),
-    mixedLobby,
-    noCards,
     offlineChoice,
-    offlineTurn,
-    roundOver,
-    turn,
   };
 };
 

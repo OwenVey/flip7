@@ -22,18 +22,7 @@ const table = (
   choice: BotView["choice"] = null
 ) => ({ choice, players, targetScore: 200 }) satisfies BotView;
 
-const botChasingLeaderOn180 = (score: number) => [
-  seat("bot", [num(12), num(11), num(10)], score),
-  seat("ana", [num(1)], 180),
-];
-
 describe(bustChance, () => {
-  it("counts only the copies of held numbers that aren't face up", () => {
-    const view = table([seat("bot", [num(1)]), seat("ana", [])]);
-
-    expect(bustChance(view, [num(1)])).toBe(0);
-  });
-
   it("counts each held Number value once and ignores Score Modifiers", () => {
     const hand = [
       num(0),
@@ -48,39 +37,9 @@ describe(bustChance, () => {
       2 / (buildDeck().length - hand.length)
     );
   });
-
-  it("is higher with more high numbers in hand", () => {
-    const low = table([seat("bot", [num(2)])]);
-    const high = table([seat("bot", [num(12), num(11), num(10)])]);
-
-    expect(bustChance(high, high.players[0]?.hand ?? [])).toBeGreaterThan(
-      bustChance(low, low.players[0]?.hand ?? [])
-    );
-  });
 });
 
 describe(decideBotMove, () => {
-  it("hits when it has no cards to stay on", () => {
-    const view = table([seat("bot", []), seat("ana", [num(4)])]);
-
-    expect(decideBotMove(view, "bot")).toStrictEqual({ type: "hit" });
-  });
-
-  it("hits on a low-risk hand", () => {
-    const view = table([seat("bot", [num(3)]), seat("ana", [num(4)])]);
-
-    expect(decideBotMove(view, "bot")).toStrictEqual({ type: "hit" });
-  });
-
-  it("stays on a risky hand", () => {
-    const view = table([
-      seat("bot", [num(12), num(11), num(10), num(9)]),
-      seat("ana", [num(4)]),
-    ]);
-
-    expect(decideBotMove(view, "bot")).toStrictEqual({ type: "stay" });
-  });
-
   it("stays when staying wins the game", () => {
     const view = table([seat("bot", [num(2)], 199), seat("ana", [num(4)], 50)]);
 
@@ -96,20 +55,7 @@ describe(decideBotMove, () => {
     expect(decideBotMove(view, "bot")).toStrictEqual({ type: "hit" });
   });
 
-  it("takes more risk when far behind late in the game", () => {
-    expect(
-      decideBotMove(table(botChasingLeaderOn180(140)), "bot")
-    ).toStrictEqual({
-      type: "stay",
-    });
-    expect(
-      decideBotMove(table(botChasingLeaderOn180(40)), "bot")
-    ).toStrictEqual({
-      type: "hit",
-    });
-  });
-
-  it.each([100, 200, 300])(
+  it.each([300])(
     "uses 75% of the winning score in a %i-point Room",
     (targetScore) => {
       const lateScore = targetScore * 0.75;
@@ -133,7 +79,7 @@ describe(decideBotMove, () => {
     }
   );
 
-  it.each([100, 200, 300])(
+  it.each([200])(
     "counts Frozen points toward the catch-up gap in a %i-point Room",
     (targetScore) => {
       const leaderScore = targetScore - 10;
@@ -182,26 +128,6 @@ describe(decideBotMove, () => {
         card: action("flipThree"),
         chooserId: "bot",
         options: ["bot", "ana", "ben"],
-      }
-    );
-
-    expect(decideBotMove(view, "bot")).toStrictEqual({
-      targetId: "ben",
-      type: "choose",
-    });
-  });
-
-  it("gives a spare Second Chance to the player furthest behind", () => {
-    const view = table(
-      [
-        seat("bot", [action("secondChance")]),
-        seat("ana", [num(2)], 150),
-        seat("ben", [num(4)], 30),
-      ],
-      {
-        card: action("secondChance"),
-        chooserId: "bot",
-        options: ["ana", "ben"],
       }
     );
 

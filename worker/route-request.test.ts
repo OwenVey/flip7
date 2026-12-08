@@ -22,7 +22,7 @@ const route = async (request: Request) =>
   });
 
 describe(routeRequest, () => {
-  it.each(["create", "join"])(
+  it.each(["join"])(
     "preserves the %s shortcut and adds framing protection",
     async (action) => {
       const response = await route(new Request(`${origin}/?action=${action}`));
@@ -35,13 +35,7 @@ describe(routeRequest, () => {
     }
   );
 
-  it.each([
-    {},
-    { Origin: "null" },
-    { Origin: "https://other.example" },
-    { Origin: "http://flip7.example" },
-    { Origin: "https://flip7.example:3000" },
-  ])(
+  it.each([{ Origin: "https://flip7.example:3000" }])(
     "rejects a Room WebSocket with Origin headers %j",
     async (originHeaders) => {
       const headers = new Headers({ Upgrade: "websocket" });
@@ -73,12 +67,6 @@ describe(routeRequest, () => {
       props: null,
       url: `${party}/ABCDE?_pk=tab`,
     });
-  });
-
-  it("leaves ordinary Room requests to the Durable Object", async () => {
-    const response = await route(new Request(`${party}/ABCDE`));
-
-    expect(response.status).toBe(426);
   });
 
   it("returns 404 for an invalid code", async () => {

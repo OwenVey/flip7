@@ -44,7 +44,6 @@
     "@solidjs/vite-plugin": "^3.0.1",
     "@types/node": "^26.6.11",
     "cf": "1.0.0-rc.7",
-    "fast-check": "4.11.0",
     "filesystem-routing": "0.5.0",
     "fontless": "^1.4.0",
     "knip": "^6.52.0",

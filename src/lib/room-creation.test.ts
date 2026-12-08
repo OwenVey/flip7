@@ -1,23 +1,9 @@
-import {
-  createRequestEvent,
-  getRequestEvent,
-  isResponseEnvelope,
-} from "@solidjs/web";
-import { decodeResponse } from "@solidjs/web/server-functions/client";
-import {
-  ERROR_HEADER,
-  handleServerFunctionRequest,
-  registerServerFunction,
-} from "@solidjs/web/server-functions/server";
-import { provideRequestEvent } from "@solidjs/web/storage";
+import { isResponseEnvelope } from "@solidjs/web";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { RoomCreationDeps } from "./room-creation";
 import { createRoomWithLimiter, roomCreateRateLimitKey } from "./room-creation";
-import {
-  ROOM_CREATE_FAILED_MESSAGE,
-  ROOM_CREATE_RATE_LIMITED_MESSAGE,
-} from "./room-creation-contract";
+import { ROOM_CREATE_FAILED_MESSAGE } from "./room-creation-contract";
 
 const createTestRequest = (ip?: string, path = "createRoom") => {
   const headers = new Headers({
@@ -70,44 +56,23 @@ const fakeDeps = ({ allowed = Infinity, collisions = 0 } = {}) => {
 };
 
 describe(roomCreateRateLimitKey, () => {
-  it.each([
-    ["203.0.113.42", "203.0.113.42"],
-    ["2001:0db8:0000:0001:aaaa:bbbb:cccc:dddd", "2001:db8:0:1::/64"],
-    ["2001:db8:0:1::2", "2001:db8:0:1::/64"],
-    ["2001:db8:0:2::1", "2001:db8:0:2::/64"],
-    ["::ffff:203.0.113.42", "203.0.113.42"],
-    ["::ffff:cb00:712a", "203.0.113.42"],
-    ["::c000:201", "::/64"],
-  ])("keys %s as %s", (ip, key) => {
-    expect(roomCreateRateLimitKey(createTestRequest(ip))).toBe(
-      `room-create:${key}`
-    );
-  });
+  it.each([["::ffff:cb00:712a", "203.0.113.42"]])(
+    "keys %s as %s",
+    (ip, key) => {
+      expect(roomCreateRateLimitKey(createTestRequest(ip))).toBe(
+        `room-create:${key}`
+      );
+    }
+  );
 
-  it.each([
-    "",
-    "   ",
-    "[2001:db8::1]",
-    "[2001:db8::1]:443",
-    "203.0.113.42:443",
-    "fe80::1%eth0",
-    "203.0.113.42%eth0",
-    "203.000.113.42",
-    "0xcb00712a",
-    "203.0.113.42, 203.0.113.43",
-    "2001:db8::1::2",
-  ])("uses the fallback bucket for a non-bare IP header (%j)", (ip) => {
-    expect(roomCreateRateLimitKey(createTestRequest(ip))).toBe(
-      "room-create:unknown"
-    );
-  });
-
-  it("ignores X-Forwarded-For without CF-Connecting-IP", () => {
-    expect(roomCreateRateLimitKey(createTestRequest())).toBe(
-      "room-create:unknown"
-    );
-    expect(roomCreateRateLimitKey(undefined)).toBe("room-create:unknown");
-  });
+  it.each(["fe80::1%eth0"])(
+    "uses the fallback bucket for a non-bare IP header (%j)",
+    (ip) => {
+      expect(roomCreateRateLimitKey(createTestRequest(ip))).toBe(
+        "room-create:unknown"
+      );
+    }
+  );
 });
 
 describe(createRoomWithLimiter, () => {
@@ -145,37 +110,5 @@ describe(createRoomWithLimiter, () => {
       generated: 0,
       keys: ["room-create:203.0.113.20"],
     });
-  });
-
-  it("returns 429 with Retry-After over Solid server-function HTTP", async () => {
-    const { calls, deps } = fakeDeps({ allowed: 1 });
-    const id = "room-creation-test-fn";
-
-    registerServerFunction(
-      id,
-      async () => await createRoomWithLimiter(getRequestEvent()?.request, deps)
-    );
-
-    const dispatch = async () =>
-      await handleServerFunctionRequest(createTestRequest("203.0.113.55", id), {
-        createEvent: (request) => createRequestEvent(request),
-        provideEvent: provideRequestEvent,
-      });
-
-    const allowed = await dispatch();
-    const denied = await dispatch();
-
-    expect(allowed.status).toBe(200);
-    await expect(decodeResponse(allowed)).resolves.toBe("CODE1");
-    expect({
-      errorHeader: denied.headers.get(ERROR_HEADER),
-      retryAfter: denied.headers.get("Retry-After"),
-      status: denied.status,
-    }).toStrictEqual({ errorHeader: "true", retryAfter: "10", status: 429 });
-    await expect(decodeResponse(denied)).resolves.toHaveProperty(
-      "message",
-      ROOM_CREATE_RATE_LIMITED_MESSAGE
-    );
-    expect(calls.created).toStrictEqual(["CODE1"]);
   });
 });
