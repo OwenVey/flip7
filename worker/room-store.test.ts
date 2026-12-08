@@ -140,6 +140,24 @@ describe(createRoomStore, () => {
     expect(takeWrites()).toStrictEqual([`setAlarm ${NOW + 900}`]);
   });
 
+  it("rolls back the Room write when the alarm write fails", async () => {
+    const { failNextWrite, room, storage, store, takeWrites } =
+      await loadedStore();
+
+    const original = structuredClone(room);
+
+    room.lastActiveAt += 1;
+    failNextWrite(`setAlarm ${NOW + 900}`);
+    await expect(store.save(room, NOW + 900)).rejects.toThrow(
+      "Storage unavailable"
+    );
+    await expect(storage.get("room")).resolves.toStrictEqual(original);
+    await expect(storage.getAlarm()).resolves.toBe(NOW + 500);
+
+    await store.save(room, NOW + 900);
+    expect(takeWrites()).toStrictEqual(["put", `setAlarm ${NOW + 900}`]);
+  });
+
   it("writes the room and alarm again after clearing", async () => {
     const { room, store, takeWrites } = await loadedStore();
 
