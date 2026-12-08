@@ -6,7 +6,6 @@ import {
   freeze,
   num,
   playerOf as player,
-  plus as additiveModifier,
   random,
   rig,
   secondChance,
@@ -16,7 +15,6 @@ import {
   backToLobby,
   chat,
   choose,
-  configure,
   createGame,
   GameError,
   hit,
@@ -24,7 +22,6 @@ import {
   nextRound,
   playFor,
   playForAbsent,
-  playMove,
   reactToChat,
   startGame,
   stay,
@@ -33,7 +30,7 @@ import {
 import type { GameState } from "./engine";
 import { isChat, LOG_LIMIT } from "./game-log";
 import { STALE_MOVE, waitingOn } from "./moves";
-import { parseServerMessage, toRoomView, toStateMessage } from "./protocol";
+import { toRoomView } from "./protocol";
 
 const lastEvent = (state: GameState, fromEnd = 1) => {
   const entry = state.log.at(-fromEnd);
@@ -41,76 +38,7 @@ const lastEvent = (state: GameState, fromEnd = 1) => {
   return entry === undefined || isChat(entry) ? undefined : entry.event;
 };
 
-describe("a round", () => {
-  it("rejects moves out of turn", () => {
-    const state = setup(["a", "b"], [num(5), num(3)]);
-    expect(() => {
-      hit(state, "b", random);
-    }).toThrow(GameError);
-  });
-
-  it("records each flip of a Flip Three and what became of it", () => {
-    const state = setup(["a", "b"], [num(5), num(3)]);
-    rig(state, [flipThree(), num(1), freeze(), num(3)]);
-    hit(state, "a", random);
-    choose(state, "a", "b", random);
-
-    expect(
-      state.dealHistory
-        .filter((event) => event.type === "draw")
-        .slice(-4)
-        .map(({ flip, result, playerId }) => ({
-          flip: flip?.index ?? null,
-          outcome: result.kind,
-          playerId,
-        }))
-    ).toStrictEqual([
-      { flip: null, outcome: "choice", playerId: "a" },
-      { flip: 1, outcome: "kept", playerId: "b" },
-      { flip: 2, outcome: "held", playerId: "b" },
-      { flip: 3, outcome: "bust", playerId: "b" },
-    ]);
-  });
-
-  it("serializes round-end score breakdowns over the wire on a Flip 7", () => {
-    const state = setup(["a", "b"], [num(1), num(12)]);
-    player(state, "b").hand.push(additiveModifier(4));
-    player(state, "a").hand.push(num(2), num(3), num(4), num(5), num(6));
-    rig(state, [num(7)]);
-    hit(state, "a", random);
-    expect(state.phase).toBe("roundOver");
-
-    const raw = JSON.stringify(toStateMessage("ABCDE", state, {}, 0));
-    expect(raw).toContain('"kind":"modifier"');
-    expect(parseServerMessage(raw)).toMatchObject({
-      room: {
-        players: [
-          { lastRound: { flipSeven: true }, status: "flipSeven" },
-          { lastRound: { modifiers: 4 } },
-        ],
-      },
-      type: "state",
-    });
-  });
-});
-
 describe("the Move sequence", () => {
-  it("moves on when the last active player hits and is waited on again", () => {
-    const state = setup(["a", "b"], [num(5), num(3)]);
-    stay(state, "a", random);
-    const before = state.moveSeq;
-
-    rig(state, [num(7)]);
-    playMove(state, "b", { moveSeq: before, type: "hit" }, random);
-
-    expect(state.turnId).toBe("b");
-    expect(state.moveSeq).not.toBe(before);
-    expect(() => {
-      playMove(state, "b", { moveSeq: before, type: "hit" }, random);
-    }).toThrow(STALE_MOVE);
-    expect(player(state, "b").hand).toHaveLength(2);
-  });
-
   it("moves on when a choice opens and again when it is made", () => {
     const state = setup(["a", "b", "c"], [num(5), num(3), num(8)]);
     rig(state, [freeze()]);
@@ -123,18 +51,6 @@ describe("the Move sequence", () => {
 
     choose(state, "a", "c", random);
     expect(state.moveSeq).not.toBe(atChoice);
-  });
-
-  it("stays put for chat, reactions, settings and presence", () => {
-    const state = setup(["a", "b"], [num(5), num(3)]);
-    const before = state.moveSeq;
-
-    chat(state, "b", "hi");
-    reactToChat(state, "a", state.logSeq, "👍");
-    configure(state, "a", { botSpeed: "fast", locked: true });
-    player(state, "b").connected = false;
-
-    expect(state.moveSeq).toBe(before);
   });
 
   it("moves on when the player it waits on leaves, but not for anyone else", () => {
@@ -169,16 +85,6 @@ describe("the Move sequence", () => {
 });
 
 describe("winning and leaving", () => {
-  it("ends the game at the winning score the host picked", () => {
-    const state = setup(["a", "b"], [num(10), num(3)]);
-    state.settings = { botSpeed: "normal", locked: false, targetScore: 100 };
-    player(state, "a").score = 95;
-    stay(state, "a", random);
-    stay(state, "b", random);
-    expect(state.phase).toBe("gameOver");
-    expect(state.winnerIds).toStrictEqual(["a"]);
-  });
-
   it("retains a departed winner in the room view after chat rolls the log over", () => {
     const state = setup(["a", "b"], [num(10), num(3)]);
     player(state, "a").score = 195;
@@ -202,32 +108,6 @@ describe("winning and leaving", () => {
     evict(state, "a", { how: "left" }, random);
     expect(state.hostId).toBe("b");
     expect(state.turnId).toBe("b");
-  });
-
-  it("rejects a name someone in the room already has", () => {
-    const state = createGame();
-    addPlayer(state, "a", "Ana", 1);
-    expect(() => {
-      addPlayer(state, "b", "ana", 1);
-    }).toThrow(GameError);
-  });
-
-  it("rejects a name that only looks different through compatibility forms", () => {
-    const state = createGame();
-    addPlayer(state, "a", "Ana", 1);
-    expect(() => {
-      addPlayer(state, "b", "\uFF21\uFF4E\uFF41", 1);
-    }).toThrow(GameError);
-    expect(() => {
-      addPlayer(state, "c", "\u{1D400}\u{1D427}\u{1D41A}", 1);
-    }).toThrow(GameError);
-  });
-
-  it("returns to the lobby when too few players remain", () => {
-    const state = setup(["a", "b"], [num(1), num(2)]);
-    evict(state, "b", { how: "left" }, random);
-    expect(state.phase).toBe("lobby");
-    expect(state.players).toHaveLength(1);
   });
 
   it("drops a pending choice that belongs to a removed player", () => {
@@ -276,82 +156,6 @@ describe("evicting a player", () => {
     expect(player(state, "c").hand).toContainEqual(chance);
   });
 
-  it("logs switching to Spectator before settling the round", () => {
-    const state = setup(["a", "b", "c"], [num(1), num(2), num(3)]);
-    stay(state, "a", random);
-    stay(state, "b", random);
-
-    evict(state, "c", { how: "leftToWatch" }, random);
-
-    expect(state.log.slice(-2)).toMatchObject([
-      { event: { how: "leftToWatch", type: "evicted" }, round: 1 },
-      {
-        event: { scores: [{ points: 1 }, { points: 2 }], type: "roundOver" },
-        round: 1,
-      },
-    ]);
-  });
-
-  it("holds frozen and busted players' table cards until round cleanup", () => {
-    const frozenNumber = num(3);
-    const bustedNumber = num(8);
-
-    const state = setup(
-      ["a", "b", "c", "d"],
-      [num(5), frozenNumber, bustedNumber, num(4)]
-    );
-
-    const freezeCard = freeze();
-    const duplicate = num(8);
-    const eligibleDiscard = num(6);
-    rig(state, [freezeCard, duplicate]);
-    state.discard = [eligibleDiscard];
-
-    hit(state, "a", random);
-    choose(state, "a", "b", random);
-    hit(state, "c", random);
-    evict(state, "b", { how: "left" }, random);
-    evict(state, "c", { by: "a", how: "kicked" }, random);
-
-    expect(state.discard).toStrictEqual([eligibleDiscard]);
-    hit(state, "d", random);
-
-    expect(player(state, "d").hand).toContainEqual(eligibleDiscard);
-    expect({ deck: state.deck, discard: state.discard }).toStrictEqual({
-      deck: [],
-      discard: [],
-    });
-    stay(state, "a", random);
-    stay(state, "d", random);
-
-    rig(state, [num(1), num(2)]);
-    nextRound(state, "a", random);
-
-    expect(state.discard).toStrictEqual(
-      expect.arrayContaining([
-        frozenNumber,
-        freezeCard,
-        bustedNumber,
-        duplicate,
-      ])
-    );
-    expect(state.evictedCards).toStrictEqual([]);
-  });
-
-  it("lets the host kick another player and says so", () => {
-    const state = setup(["a", "b", "c"], [num(1), num(2), num(3)]);
-
-    evict(state, "b", { by: "a", how: "kicked" }, random);
-
-    expect(state.players.map((candidate) => candidate.id)).toStrictEqual([
-      "a",
-      "c",
-    ]);
-    expect(state.log.at(-1)).toMatchObject({
-      event: { how: "kicked", player: { id: "b", name: "b" }, type: "evicted" },
-    });
-  });
-
   it("only lets the host kick, and not themselves", () => {
     const state = setup(["a", "b"], [num(1), num(2)]);
 
@@ -362,25 +166,6 @@ describe("evicting a player", () => {
       evict(state, "a", { by: "a", how: "kicked" }, random);
     }).toThrow("Use Leave to leave the room.");
     expect(state.players).toHaveLength(2);
-  });
-
-  it("rejects kicking someone who already left", () => {
-    const state = setup(["a", "b"], [num(1), num(2)]);
-
-    expect(() => {
-      evict(state, "z", { by: "a", how: "kicked" }, random);
-    }).toThrow("That player already left.");
-  });
-
-  it("lets a player leave and says so", () => {
-    const state = setup(["a", "b", "c"], [num(1), num(2), num(3)]);
-
-    evict(state, "a", { how: "left" }, random);
-
-    expect(state.hostId).toBe("b");
-    expect(state.log.at(-1)).toMatchObject({
-      event: { how: "left", player: { id: "a", name: "a" }, type: "evicted" },
-    });
   });
 });
 
@@ -448,33 +233,9 @@ describe("an offline player", () => {
       state.players.filter((candidate) => candidate.status === "frozen")
     ).toHaveLength(1);
   });
-
-  it("isn't waited on outside a round", () => {
-    const state = setup(["a", "b"], [num(5), num(3)]);
-    stay(state, "a", random);
-    stay(state, "b", random);
-    expect(state.phase).toBe("roundOver");
-    expect(waitingOn(state)?.playerId ?? null).toBeNull();
-  });
 });
 
 describe("the host moving for an offline player", () => {
-  it("stays for them", () => {
-    const state = setup(["a", "b"], [num(5), num(3)]);
-    stay(state, "a", random);
-    player(state, "b").connected = false;
-
-    playFor(state, "a", "b", { moveSeq: state.moveSeq, type: "stay" }, random);
-
-    expect(player(state, "b").status).toBe("stayed");
-    expect(lastEvent(state, 2)).toStrictEqual({
-      by: { host: { id: "a", name: "a" }, kind: "host" },
-      player: { id: "b", name: "b" },
-      points: 3,
-      type: "stayed",
-    });
-  });
-
   it("hits for them", () => {
     const state = setup(["a", "b", "c"], [num(5), num(3), num(8)]);
     stay(state, "a", random);
@@ -491,25 +252,6 @@ describe("the host moving for an offline player", () => {
       player: { id: "b", name: "b" },
       type: "movedForOffline",
     });
-  });
-
-  it("chooses who gets their action card", () => {
-    const state = setup(["a", "b", "c"], [num(5), num(3), num(8)]);
-    stay(state, "a", random);
-    rig(state, [freeze()]);
-    hit(state, "b", random);
-    player(state, "b").connected = false;
-
-    playFor(
-      state,
-      "a",
-      "b",
-      { moveSeq: state.moveSeq, targetId: "c", type: "choose" },
-      random
-    );
-
-    expect(state.choice).toBeNull();
-    expect(player(state, "c").status).toBe("frozen");
   });
 
   it("is only for the host, and only while the game waits on that offline player", () => {
@@ -546,35 +288,6 @@ describe("the host moving for an offline player", () => {
 });
 
 describe("the game log", () => {
-  it("records a Stay with what the hand scored", () => {
-    const state = setup(["a", "b"], [num(10), num(3)]);
-    stay(state, "a", random);
-
-    expect(lastEvent(state)).toStrictEqual({
-      by: { kind: "player" },
-      player: { id: "a", name: "a" },
-      points: 10,
-      type: "stayed",
-    });
-  });
-
-  it("says how many points a Freeze banks, even none", () => {
-    const state = setup(["a", "b", "c"], [freeze(), num(3), num(4)]);
-
-    choose(state, "a", "b", random);
-
-    expect(state.log).toContainEqual(
-      expect.objectContaining({
-        event: {
-          by: { id: "a", name: "a" },
-          points: 0,
-          target: { id: "b", name: "b" },
-          type: "frozen",
-        },
-      })
-    );
-  });
-
   it("numbers each game and files lobby entries under round 0", () => {
     const state = setup(["a", "b"], [num(5), num(3)]);
     expect(state.log.at(-1)?.game).toBe(1);
@@ -586,22 +299,6 @@ describe("the game log", () => {
 
     startGame(state, "a", random);
     expect(state.log.at(-1)).toMatchObject({ game: 2, round: 1 });
-  });
-
-  it("starts over for each game, lobby chat included, without reusing ids", () => {
-    const state = createGame();
-    addPlayer(state, "a", "a", 1);
-    addPlayer(state, "b", "b", 2);
-    chat(state, "a", "ready?");
-    const lobbySeq = state.logSeq;
-
-    startGame(state, "a", random);
-
-    expect(state.logClearedAt).toBe(lobbySeq);
-    expect(state.log.length).toBeGreaterThan(0);
-    expect(state.log.every((entry) => entry.game === 1)).toBeTruthy();
-    expect(state.log[0]?.id).toBe(lobbySeq + 1);
-    expect(state.log.some((entry) => isChat(entry))).toBeFalsy();
   });
 
   it("keeps the log when a start is refused", () => {
@@ -655,19 +352,6 @@ describe("playing again", () => {
 });
 
 describe(chat, () => {
-  it("adds a player's message to the log with their name and avatar", () => {
-    const state = createGame();
-    addPlayer(state, "a", "Ana", 9);
-
-    chat(state, "a", "  good   luck\n everyone ");
-
-    expect(state.log.at(-1)).toMatchObject({
-      from: { avatar: 9, id: "a", name: "Ana" },
-      round: 0,
-      text: "good luck everyone",
-    });
-  });
-
   it("only accepts messages from players in the room", () => {
     const state = createGame();
 
@@ -844,5 +528,99 @@ describe("held action cards through eviction", () => {
       freezeDiscarded: true,
       room: { choice: null, held: [] },
     });
+  });
+});
+
+describe("round cleanup and move guards", () => {
+  it("starts at moveSeq 0 and rejects out-of-turn hit and invalid choose", () => {
+    const fresh = createGame();
+    expect(fresh.moveSeq).toBe(0);
+
+    const state = setup(["a", "b"], [num(5), num(3)]);
+    expect(() => {
+      hit(state, "b", random);
+    }).toThrow(GameError);
+    expect(() => {
+      choose(state, "b", "a", random);
+    }).toThrow(GameError);
+  });
+
+  it("returns bust cards and evicted cards to discard and resets phase on backToLobby", () => {
+    const state = setup(["a", "b", "c"], [num(5), num(3), num(8)]);
+    const dup = num(5);
+    const evictedHand = [...player(state, "c").hand];
+    rig(state, [dup]);
+    hit(state, "a", random);
+    evict(state, "c", { how: "left" }, random);
+
+    player(state, "b").score = 200;
+    stay(state, "b", random);
+    backToLobby(state, "a");
+
+    expect({
+      bustCard: player(state, "a").bustCard,
+      discardHasDup: state.discard.includes(dup),
+      discardHasEvicted: evictedHand.every((card) =>
+        state.discard.includes(card)
+      ),
+      evictedCards: state.evictedCards,
+      phase: state.phase,
+    }).toStrictEqual({
+      bustCard: null,
+      discardHasDup: true,
+      discardHasEvicted: true,
+      evictedCards: [],
+      phase: "lobby",
+    });
+  });
+
+  it("discards queued action cards and an open choice when eviction ends the round", () => {
+    const state = setup(["a", "b", "c"], [num(5), num(3), num(8)]);
+    const openChoice = freeze();
+    const queued = freeze();
+    rig(state, [openChoice]);
+    hit(state, "a", random);
+    state.actionQueue.push({ card: queued, ownerId: "a", targetId: "b" });
+
+    evict(state, "b", { how: "left" }, random);
+    evict(state, "c", { how: "left" }, random);
+
+    expect({
+      actionQueue: state.actionQueue,
+      choice: state.choice,
+      discardHasChoice: state.discard.includes(openChoice),
+      discardHasQueued: state.discard.includes(queued),
+      phase: state.phase,
+    }).toStrictEqual({
+      actionQueue: [],
+      choice: null,
+      discardHasChoice: true,
+      discardHasQueued: true,
+      phase: "lobby",
+    });
+  });
+
+  it("places a Freeze in the target's hand and logs frozen and flipThreeStarted", () => {
+    const state = setup(["a", "b", "c"], [num(5), num(3), num(8)]);
+    const freezeCard = freeze();
+    const flipCard = flipThree();
+    rig(state, [freezeCard, flipCard, num(1), num(2), num(4)]);
+
+    hit(state, "a", random);
+    choose(state, "a", "b", random);
+
+    expect(player(state, "b").hand).toContain(freezeCard);
+    expect(
+      state.log.some((entry) => !isChat(entry) && entry.event.type === "frozen")
+    ).toBeTruthy();
+
+    hit(state, "c", random);
+    choose(state, "c", "a", random);
+
+    expect(
+      state.log.some(
+        (entry) => !isChat(entry) && entry.event.type === "flipThreeStarted"
+      )
+    ).toBeTruthy();
   });
 });

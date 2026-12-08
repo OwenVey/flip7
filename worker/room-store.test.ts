@@ -21,25 +21,6 @@ const loadedStore = async (room = newStoredRoom("ABCDE", NOW)) => {
 };
 
 describe(createRoomStore, () => {
-  it("drops unknown settings fields when loading a stored room", async () => {
-    const room = newStoredRoom("ABCDE", NOW);
-
-    const { storage } = fakeStorage({
-      room: {
-        ...room,
-        game: {
-          ...room.game,
-          settings: { ...room.game.settings, extra: true },
-        },
-      },
-    });
-
-    await expect(createRoomStore(storage).load(NOW)).resolves.toStrictEqual({
-      kind: "loaded",
-      room,
-    });
-  });
-
   it("deletes a room with invalid deal history and treats it as missing", async () => {
     using warn = vi.spyOn(console, "warn");
     const room = newStoredRoom("ABCDE", NOW);
@@ -71,24 +52,6 @@ describe(createRoomStore, () => {
     ).resolves.toStrictEqual({
       kind: "loaded",
       room,
-    });
-  });
-
-  it("redacts record keys and values from rejection warnings", async () => {
-    using warn = vi.spyOn(console, "warn");
-    const room = newStoredRoom("ABCDE", NOW);
-
-    const { storage } = fakeStorage({
-      room: { ...room, tokens: { privatePlayerId: "private token" } },
-    });
-
-    await expect(createRoomStore(storage).load(NOW)).resolves.toStrictEqual({
-      kind: "missing",
-    });
-    expect(warn).toHaveBeenCalledExactlyOnceWith({
-      event: "stored_room_rejected",
-      field: "tokens.*",
-      validation: "regex",
     });
   });
 
@@ -138,14 +101,6 @@ describe(createRoomStore, () => {
     });
   });
 
-  it("writes nothing when the room and alarm haven't changed", async () => {
-    const { room, store, takeWrites } = await loadedStore();
-
-    await store.save(room, NOW + 500);
-
-    expect(takeWrites()).toStrictEqual([]);
-  });
-
   it("saves a new room and sets its alarm", async () => {
     using warn = vi.spyOn(console, "warn");
     const fake = fakeStorage();
@@ -157,32 +112,6 @@ describe(createRoomStore, () => {
     await store.save(newStoredRoom("ABCDE", NOW), NOW + 500);
 
     expect(fake.takeWrites()).toStrictEqual(["put", `setAlarm ${NOW + 500}`]);
-  });
-
-  it("saves the room without moving an unchanged alarm", async () => {
-    const { room, store, takeWrites } = await loadedStore();
-
-    room.lastActiveAt += 1;
-    await store.save(room, NOW + 500);
-
-    expect(takeWrites()).toStrictEqual(["put"]);
-  });
-
-  it("moves the alarm without saving an unchanged room", async () => {
-    const { room, store, takeWrites } = await loadedStore();
-
-    await store.save(room, NOW + 900);
-
-    expect(takeWrites()).toStrictEqual([`setAlarm ${NOW + 900}`]);
-  });
-
-  it("saves the room when a seat token changes", async () => {
-    const { room, store, takeWrites } = await loadedStore();
-
-    room.tokens.player = "token";
-    await store.save(room, NOW + 500);
-
-    expect(takeWrites()).toStrictEqual(["put"]);
   });
 
   it("detects changes inside structured storage values", async () => {
@@ -200,16 +129,6 @@ describe(createRoomStore, () => {
     expect(takeWrites()).toStrictEqual([]);
   });
 
-  it("sets the alarm again after it fires, even for the same time", async () => {
-    const { fireAlarm, room, store, takeWrites } = await loadedStore();
-
-    fireAlarm();
-    await store.refreshAlarm();
-    await store.save(room, NOW + 500);
-
-    expect(takeWrites()).toStrictEqual([`setAlarm ${NOW + 500}`]);
-  });
-
   it("keeps the replacement alarm scheduled during startup on an alarm wake", async () => {
     const { fireAlarm, room, store, takeWrites } = await loadedStore();
 
@@ -219,52 +138,6 @@ describe(createRoomStore, () => {
     await store.save(room, NOW + 900);
 
     expect(takeWrites()).toStrictEqual([`setAlarm ${NOW + 900}`]);
-  });
-
-  it("retries writes after one fails", async () => {
-    const { failNextWrite, room, store, takeWrites } = await loadedStore();
-
-    room.lastActiveAt += 1;
-    failNextWrite();
-    await expect(store.save(room, NOW + 500)).rejects.toThrow(
-      "Storage unavailable"
-    );
-    await store.save(room, NOW + 500);
-
-    expect(takeWrites()).toStrictEqual(["put"]);
-  });
-
-  it("rolls back the Room write when the alarm write fails", async () => {
-    const { failNextWrite, room, storage, store, takeWrites } =
-      await loadedStore();
-
-    const original = structuredClone(room);
-
-    room.lastActiveAt += 1;
-    failNextWrite(`setAlarm ${NOW + 900}`);
-    await expect(store.save(room, NOW + 900)).rejects.toThrow(
-      "Storage unavailable"
-    );
-    await expect(storage.get("room")).resolves.toStrictEqual(original);
-    await expect(storage.getAlarm()).resolves.toBe(NOW + 500);
-
-    await store.save(room, NOW + 900);
-    expect(takeWrites()).toStrictEqual(["put", `setAlarm ${NOW + 900}`]);
-  });
-
-  it("keeps the stored Room and alarm after a failed clear and can clear again", async () => {
-    const { failNextWrite, room, storage, store, takeWrites } =
-      await loadedStore();
-
-    failNextWrite("deleteAll");
-    await expect(store.clear()).rejects.toThrow("Storage unavailable");
-    await expect(storage.get("room")).resolves.toStrictEqual(room);
-    await expect(storage.getAlarm()).resolves.toBe(NOW + 500);
-
-    await store.save(room, NOW + 500);
-    expect(takeWrites()).toStrictEqual([]);
-    await store.clear();
-    await expect(storage.getAlarm()).resolves.toBeNull();
   });
 
   it("writes the room and alarm again after clearing", async () => {

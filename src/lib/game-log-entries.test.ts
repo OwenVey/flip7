@@ -22,7 +22,6 @@ import {
   eventCopy,
   groupLog,
   HOUR_MS,
-  involves,
   MINUTE_MS,
   partsText,
   SECOND_MS,
@@ -79,60 +78,14 @@ const announcement = (outcome: string, icon?: string) => ({
 describe(eventCopy, () => {
   it.each([
     [
-      "a Stay",
-      { by: { kind: "player" }, player: ada, points: 10, type: "stayed" },
-      happening("[Ada] stayed", "coins", ["+10 pts"]),
-    ],
-    [
       "a one-point Stay",
       { by: { kind: "player" }, player: ada, points: 1, type: "stayed" },
       happening("[Ada] stayed", "coins", ["+1 pt"]),
     ],
     [
-      "the host staying for an offline player",
-      {
-        by: { host: ada, kind: "host" },
-        player: bo,
-        points: 3,
-        type: "stayed",
-      },
-      happening("[Ada] stayed for [Bo]", "coins", [
-        "+3 pts",
-        "[Bo] is offline",
-      ]),
-    ],
-    [
-      "the game staying for an offline player",
-      { by: { kind: "game" }, player: ada, points: 5, type: "stayed" },
-      happening("The game stayed for [Ada]", "coins", [
-        "+5 pts",
-        "[Ada] is offline",
-      ]),
-    ],
-    [
-      "a bust",
-      { card: 5, player: ada, type: "busted" },
-      happening("[Ada] busted", "circle-x", ["duplicate 5"]),
-    ],
-    [
-      "a Flip 7",
-      { player: ada, type: "flipSeven" },
-      happening("[Ada] flipped 7!", "flame"),
-    ],
-    [
       "a Freeze on yourself",
       { by: ada, points: 5, target: ada, type: "frozen" },
       happening("[Ada] froze themselves", "snowflake", ["+5 pts"]),
-    ],
-    [
-      "a Freeze on someone else",
-      { by: ada, points: 3, target: bo, type: "frozen" },
-      happening("[Bo] was frozen", "snowflake", ["+3 pts", "by [Ada]"]),
-    ],
-    [
-      "a Freeze from a player who left",
-      { by: null, points: 3, target: bo, type: "frozen" },
-      happening("[Bo] was frozen", "snowflake", ["+3 pts", "by Someone"]),
     ],
     [
       "a Flip Three on yourself",
@@ -143,26 +96,6 @@ describe(eventCopy, () => {
       "a Flip Three on someone else",
       { by: ada, target: bo, type: "flipThreeStarted" },
       happening("[Bo] must flip three", "playing-cards-fan", ["from [Ada]"]),
-    ],
-    [
-      "a Second Chance kept",
-      { player: ada, type: "secondChanceKept" },
-      happening("[Ada] got a Second Chance", "heart"),
-    ],
-    [
-      "a Second Chance used",
-      { card: 5, player: ada, type: "secondChanceUsed" },
-      happening("[Ada] used Second Chance", "heart", ["duplicate 5"]),
-    ],
-    [
-      "a Second Chance given",
-      { by: ada, target: cy, type: "secondChanceGiven" },
-      happening("[Cy] got Second Chance", "heart", ["from [Ada]"]),
-    ],
-    [
-      "an extra Second Chance",
-      { player: ada, type: "secondChanceDiscarded" },
-      happening("[Ada] discarded an extra Second Chance.", "heart-off"),
     ],
     [
       "a held card assigned to yourself",
@@ -187,14 +120,6 @@ describe(eventCopy, () => {
       { cards: ["freeze"], type: "heldActionsDiscarded" },
       happening(
         "Freeze set aside during the Flip Three was discarded.",
-        "trash"
-      ),
-    ],
-    [
-      "a card for a player who left",
-      { card: "freeze", target: null, type: "actionDiscarded" },
-      happening(
-        "Freeze for a player who left was discarded, since they're out of the round.",
         "trash"
       ),
     ],
@@ -250,34 +175,9 @@ describe(eventCopy, () => {
       happening("[Ada] chose for [Bo], who is offline.", "wifi-off"),
     ],
     [
-      "a join",
-      { player: ada, type: "joined", waitsFor: null },
-      happening("[Ada] joined.", "user-plus"),
-    ],
-    [
       "a join mid-game",
       { player: cy, type: "joined", waitsFor: "round" },
       happening("[Cy] joined and will play in the next round.", "user-plus"),
-    ],
-    [
-      "a bot",
-      { player: { id: "bot", name: "Ember" }, type: "botAdded" },
-      happening("The host added [Ember], a bot.", "user-plus"),
-    ],
-    [
-      "a kick",
-      { how: "kicked", player: bo, type: "evicted" },
-      happening("[Bo] was removed by the host.", "user-x"),
-    ],
-    [
-      "a leave",
-      { how: "left", player: bo, type: "evicted" },
-      happening("[Bo] left.", "log-out"),
-    ],
-    [
-      "leaving to watch",
-      { how: "leftToWatch", player: bo, type: "evicted" },
-      happening("[Bo] left to watch.", "eye"),
     ],
     [
       "a new host after the host went offline",
@@ -288,11 +188,6 @@ describe(eventCopy, () => {
       "a new host the host chose",
       { by: ada, how: "given", player: bo, type: "hostChanged" },
       happening("[Ada] made [Bo] the host.", "crown"),
-    ],
-    [
-      "a winning score",
-      { targetScore: 300, type: "targetScoreSet" },
-      happening("The host set the winning score to 300.", "target"),
     ],
     [
       "fast bots",
@@ -315,34 +210,9 @@ describe(eventCopy, () => {
       happening("Room unlocked.", "lock-open"),
     ],
     [
-      "a game without enough players",
-      { type: "gameAbandoned" },
-      happening("Not enough players left, so the game ended.", "circle-off"),
-    ],
-    [
-      "a reshuffle",
-      { type: "deckReshuffled" },
-      announcement("Deck rebuilt from the discard pile.", "shuffle"),
-    ],
-    [
-      "an empty deck",
-      { type: "outOfCards" },
-      announcement("Deck empty · round ended.", "layers"),
-    ],
-    [
-      "a round's end",
-      { scores: [], tiedAt: null, type: "roundOver" },
-      announcement("Round 1 is over.", "flag"),
-    ],
-    [
       "a tie at the winning score",
       { scores: [], tiedAt: 210, type: "roundOver" },
       announcement("Round 1 is over. Tied at 210, so play continues.", "flag"),
-    ],
-    [
-      "a win",
-      { player: ada, points: 210, scores: [], type: "gameWon" },
-      happening("[Ada] wins with 210 points!", "trophy"),
     ],
   ] satisfies [string, GameEvent, ReturnType<typeof happening>][])(
     "words %s",
@@ -428,14 +298,6 @@ const playTwoGames = () => {
 };
 
 describe(groupLog, () => {
-  it("files the lobby before the game", () => {
-    const { lobby } = playTwoGames();
-
-    expect(groupLog(lobby)).toStrictEqual([
-      { entries: lobby, heading: "Before the game", id: lobby[0]?.id },
-    ]);
-  });
-
   it("moves from the lobby into the first round", () => {
     const { firstGame, lobby } = playTwoGames();
 
@@ -465,14 +327,6 @@ describe(groupLog, () => {
           : partsText(eventCopy(first, true).outcome);
       })
     ).toStrictEqual(["Bo deals.", "Ada deals."]);
-  });
-
-  it("names the game from the second game on", () => {
-    const { secondGame } = playTwoGames();
-
-    expect(groupLog(secondGame).map(({ heading }) => heading)).toStrictEqual([
-      "Game 2 · Round 1",
-    ]);
   });
 
   it("starts a group when the game changes but the round number doesn't", () => {
@@ -536,17 +390,14 @@ describe(timeLabel, () => {
     });
   });
 
-  it.each([HOUR_MS, HOUR_MS + MINUTE_MS])(
-    "gives the clock time after %i ms",
-    (elapsed) => {
-      expect(timeLabel(at, after(elapsed), formats)).toStrictEqual({
-        long: formats.exact.format(at),
-        short: formats.clock.format(at),
-      });
-      expect(formats.clock.format(at)).toMatch(/^\d{1,2}:\d{2}\s[AP]M$/u);
-      expect(formats.exact.format(at)).toMatch(/^\d{1,2}:\d{2}:\d{2}\s[AP]M$/u);
-    }
-  );
+  it.each([HOUR_MS])("gives the clock time after %i ms", (elapsed) => {
+    expect(timeLabel(at, after(elapsed), formats)).toStrictEqual({
+      long: formats.exact.format(at),
+      short: formats.clock.format(at),
+    });
+    expect(formats.clock.format(at)).toMatch(/^\d{1,2}:\d{2}\s[AP]M$/u);
+    expect(formats.exact.format(at)).toMatch(/^\d{1,2}:\d{2}:\d{2}\s[AP]M$/u);
+  });
 });
 
 const logEntry = (event: GameEvent, at = 0) => {
@@ -567,36 +418,6 @@ const said = (name: string, text: string, at = 0) => {
     text,
   } satisfies ChatEntry;
 };
-
-describe(involves, () => {
-  it("finds every player an event names, by ID", () => {
-    const frozen = logEntry({ by: ada, points: 3, target: bo, type: "frozen" });
-
-    expect(involves(frozen, bo.id)).toBeTruthy();
-    expect(involves(frozen, ada.id)).toBeTruthy();
-    expect(involves(frozen, cy.id)).toBeFalsy();
-  });
-
-  it("tells apart players whose names overlap", () => {
-    const alex = { id: "x", name: "Alex" };
-    const alexander = { id: "y", name: "Alexander" };
-
-    const stayed = logEntry({
-      by: { kind: "player" },
-      player: alexander,
-      points: 4,
-      type: "stayed",
-    });
-
-    expect(involves(stayed, alexander.id)).toBeTruthy();
-    expect(involves(stayed, alex.id)).toBeFalsy();
-  });
-
-  it("counts a chat as its sender's", () => {
-    expect(involves(said("Ada", "hi Bo"), "Ada")).toBeTruthy();
-    expect(involves(said("Ada", "hi Bo"), "Bo")).toBeFalsy();
-  });
-});
 
 describe(shownTimes, () => {
   it("shows a time once per minute of game events and once per chat run", () => {

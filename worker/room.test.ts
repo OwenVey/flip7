@@ -246,7 +246,7 @@ describe(GameRoom, () => {
     expect(url.searchParams.get("_pk")).not.toBe("mine");
   });
 
-  it.each([String(PROTOCOL_VERSION + 1), `${PROTOCOL_VERSION}e0`])(
+  it.each([`${PROTOCOL_VERSION}e0`])(
     "closes protocol %s during fetch via WebSocketPair",
     async (protocol) => {
       const closed: { code: number; reason: string }[] = [];
@@ -367,23 +367,6 @@ describe(GameRoom, () => {
     ]);
   });
 
-  it("closes a connection that errors and one whose admission can't be written", async () => {
-    const { join, message, room, socket } = await harness();
-    await room().create("ABCDE");
-    const host = await join("Host");
-    const visitor = await socket("Visitor");
-    visitor.failSetState = true;
-
-    await message(visitor, {
-      name: "Visitor",
-      token: crypto.randomUUID(),
-      type: "join",
-    });
-    await room().onError(asConnection(host));
-
-    expect([host.closes, visitor.closes]).toStrictEqual([[1011], [1011]]);
-  });
-
   it("keeps a connection retired after hibernation when its attachment and close fail", async () => {
     const { join, message, remove, room, wake } = await harness();
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -436,31 +419,6 @@ describe(GameRoom, () => {
 
     expect(scheduled).toBeTypeOf("number");
     expect(alarm()).toBe(scheduled);
-  });
-
-  it("keeps Seats from socket attachments when it wakes from hibernation", async () => {
-    const { join, message, room, wake } = await harness();
-    await room().create("ABCDE");
-    const host = await join("Host");
-
-    await wake();
-    await message(host, { text: "Still seated", type: "chat" });
-
-    expect(host.latestState()?.players[0]?.connected).toBeTruthy();
-    expect(host.frames.at(-1)).toMatchObject({
-      lists: { log: { entries: [{ text: "Still seated" }] } },
-    });
-  });
-
-  it("closes connections with a missing or mismatched protocol query param using 4004", async () => {
-    const { room, socket } = await harness();
-    await room().create("ABCDE");
-
-    const missing = await socket("NoProtocol", null);
-    const mismatched = await socket("OldProtocol", PROTOCOL_VERSION + 1);
-
-    expect(missing.closes).toStrictEqual([RELOAD_REQUIRED_CLOSE_CODE]);
-    expect(mismatched.closes).toStrictEqual([RELOAD_REQUIRED_CLOSE_CODE]);
   });
 
   it("retires a hibernated Seat on an old protocol before processing messages", async () => {

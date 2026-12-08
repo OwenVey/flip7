@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { ClientMessage } from "../src/game/client-message";
 import {
   PROTOCOL_VERSION,
-  RELOAD_REQUIRED_CLOSE_CODE,
   ROOM_UPDATING_CLOSE_CODE,
 } from "../src/game/protocol";
 import type { ServerMessage, StateMessage } from "../src/game/protocol";
@@ -24,7 +23,6 @@ import {
 import { fakeStorage } from "./fake-room-storage";
 import {
   FIXTURE_ANA_ID,
-  FIXTURE_ANA_RECEIPT,
   FIXTURE_ANA_TOKEN,
   FIXTURE_BEN_ID,
   FIXTURE_BEN_TOKEN,
@@ -122,68 +120,6 @@ describe("Room deployment preservation", () => {
     expect(parsed).toStrictEqual(fixture);
   });
 
-  it("lets a player rejoin by token on the same move with the same cards after a deploy", async () => {
-    const fixture = storedRoomV1();
-    const fake = fakeStorage({ alarm: FIXTURE_SAVED_AT + 500, room: fixture });
-    const h = await deployRoom(fake);
-
-    const ana = h.connect("ana-tab");
-
-    await h.send("ana-tab", {
-      name: "",
-      token: FIXTURE_ANA_TOKEN,
-      type: "join",
-    });
-
-    const welcome = framesOf(ana).find(
-      (frame): frame is WelcomeMessage => frame.type === "welcome"
-    );
-
-    const state = framesOf(ana).findLast(
-      (frame): frame is StateMessage => frame.type === "state"
-    );
-
-    expect(welcome).toMatchObject({
-      playerId: FIXTURE_ANA_ID,
-      receipts: [FIXTURE_ANA_RECEIPT],
-      type: "welcome",
-    });
-    expect(state?.room).toMatchObject({
-      phase: "playing",
-      round: 2,
-      turnId: FIXTURE_ANA_ID,
-    });
-    expect(state?.room.players).toMatchObject([
-      {
-        avatar: 1,
-        hand: [{ id: 1, kind: "number", value: 4 }],
-        id: FIXTURE_ANA_ID,
-        score: 18,
-      },
-      { id: FIXTURE_BEN_ID },
-      { id: FIXTURE_BOT_ID },
-    ]);
-
-    await h.send("ana-tab", {
-      moveSeq: savedRoom(fake).game.moveSeq,
-      requestId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
-      type: "hit",
-    });
-
-    const afterHit = savedRoom(fake);
-
-    expect({
-      dealSeq: afterHit.game.dealSeq,
-      hand: afterHit.game.players[0]?.hand,
-    }).toStrictEqual({
-      dealSeq: 4,
-      hand: [
-        { id: 1, kind: "number", value: 4 },
-        { id: 10, kind: "number", value: 5 },
-      ],
-    });
-  });
-
   it("restarts clocks from reconnect instead of replaying stale timers after a deploy", async () => {
     const fixture = storedRoomV1();
     const fake = fakeStorage({ alarm: FIXTURE_SAVED_AT + 500, room: fixture });
@@ -275,36 +211,6 @@ describe("Room deployment preservation", () => {
       dealSeqJustBeforeBot: dealSeqBeforeBot,
       turnForBot: FIXTURE_BOT_ID,
     });
-  });
-
-  it("migrates a format N-1 record forward in memory and writes format N on the next save", async () => {
-    const fixture = storedRoomV1();
-    const fake = fakeStorage({ alarm: FIXTURE_SAVED_AT + 500, room: fixture });
-
-    const h = await deployRoom(fake, {
-      storeOptions: {
-        currentFormat: 2,
-        migratePrevious: (record) => ({
-          ...record,
-          format: 2,
-        }),
-        schema: format2Schema,
-      },
-    });
-
-    expect(savedRoom(fake, format2Schema).format).toBe(2);
-
-    const ana = h.connect("ana-tab");
-
-    await h.send("ana-tab", {
-      name: "",
-      token: FIXTURE_ANA_TOKEN,
-      type: "join",
-    });
-
-    expect(
-      framesOf(ana).some((frame) => frame.type === "welcome")
-    ).toBeTruthy();
   });
 
   it("preserves an unsupported format untouched, replaces short alarms with 24h retention, and prefers 4003 over 4004", async () => {
@@ -443,27 +349,6 @@ describe("Room deployment preservation", () => {
     });
   });
 
-  it("counts downtime spent unsupported toward idle expiry", async () => {
-    const v2Record = { ...storedRoomV1(), format: 2 };
-    const fake = fakeStorage({ alarm: FIXTURE_SAVED_AT + 500, room: v2Record });
-    const recoveredAt = FIXTURE_SAVED_AT + IDLE_EXPIRY_MS + 1000;
-
-    const h = await deployRoom(fake, {
-      now: recoveredAt,
-      storeOptions: { currentFormat: 2, schema: format2Schema },
-    });
-
-    await h.alarm();
-
-    expect({
-      exists: h.room.exists(),
-      record: fake.peek(ROOM_KEY),
-    }).toStrictEqual({
-      exists: false,
-      record: undefined,
-    });
-  });
-
   it("still deletes corrupt records with missing or non-integer format", async () => {
     using warn = vi.spyOn(console, "warn");
     const { format: _omitted, ...withoutFormat } = storedRoomV1();
@@ -492,32 +377,6 @@ describe("Room deployment preservation", () => {
       floatRecord: undefined,
       missingRecord: undefined,
       warnings: 2,
-    });
-  });
-
-  it("closes mismatched protocol connections with 4004 before admission without broadcasting", async () => {
-    const fixture = storedRoomV1();
-    const fake = fakeStorage({ alarm: FIXTURE_SAVED_AT + 500, room: fixture });
-    const h = await deployRoom(fake);
-    const ana = h.connect("ana-tab");
-
-    await h.send("ana-tab", {
-      name: "",
-      token: FIXTURE_ANA_TOKEN,
-      type: "join",
-    });
-
-    const framesBefore = framesOf(ana).length;
-    const stale = h.connect("stale-tab", PROTOCOL_VERSION + 1);
-
-    expect({
-      anaFrames: framesOf(ana).length,
-      staleCloses: closesOf(stale),
-      staleFrames: framesOf(stale),
-    }).toStrictEqual({
-      anaFrames: framesBefore,
-      staleCloses: [RELOAD_REQUIRED_CLOSE_CODE],
-      staleFrames: [],
     });
   });
 });

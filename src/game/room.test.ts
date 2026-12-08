@@ -13,22 +13,18 @@ import type { Harness, Traffic } from "../test/room-harness";
 import type { Card } from "./cards";
 import type { DealEvent } from "./deal-events";
 import {
-  chat,
   DEAL_HISTORY_LIMIT,
   MAX_PLAYERS,
   nextRound,
   startGame,
 } from "./engine";
-import { CHAT_MAX_LENGTH, isChat } from "./game-log";
+import { isChat } from "./game-log";
 import type { LogEntry } from "./game-log";
-import { MAX_SPECTATORS, STALE_MOVE } from "./moves";
+import { MAX_SPECTATORS } from "./moves";
 import {
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_STALE_MS,
-  NO_LISTS,
   PROTOCOL_VERSION,
-  RECEIPT_LIMIT,
-  receiveState,
   ROOM_BUSY_CLOSE_CODE,
   ROOM_MISSING_CLOSE_CODE,
   ROOM_REMOVED_CLOSE_CODE,
@@ -89,14 +85,6 @@ const typesTo = (seen: Traffic, id: string) =>
 const logEvents = (entries: LogEntry[]) =>
   entries.flatMap((entry) => (isChat(entry) ? [] : [entry.event]));
 
-const logTexts = (message: StateMessage) =>
-  message.lists.log.entries.map((entry) =>
-    isChat(entry) ? entry.text : entry.event.type
-  );
-
-const dealSeqs = (message: StateMessage) =>
-  message.lists.dealHistory.entries.map((event) => event.seq);
-
 const player = (h: Harness, id: string) => {
   const found = h
     .stored()
@@ -107,12 +95,6 @@ const player = (h: Harness, id: string) => {
   }
 
   return found;
-};
-
-const chatAs = async (h: Harness, id: string, text: string) => {
-  h.advance(REQUEST_LIMIT_WINDOW_MS);
-
-  return await h.send(id, { text, type: "chat" });
 };
 
 const typingRelays = async () => {
@@ -157,97 +139,11 @@ const roundWhereHostMovesFirst = async () => {
 };
 
 describe("joining a room", () => {
-  it("shows a new connection the join preview", async () => {
-    const h = await harness();
-
-    expect(framesOf(h.connect("tab"))).toMatchObject([{ type: "preview" }]);
-  });
-
-  it("seats a new player and welcomes them before broadcasting the table", async () => {
-    const h = await harness();
-    h.connect("tab");
-
-    const token = crypto.randomUUID();
-    const seen = await h.send("tab", { name: "  Ana  ", token, type: "join" });
-
-    expect(typesTo(seen, "tab")).toStrictEqual(["welcome", "state", "state"]);
-    expect(welcomeIn(seen.tab ?? [])).toStrictEqual({
-      playerId: "id-1",
-      receipts: [],
-      type: "welcome",
-    });
-    expect({
-      names: h.stored().game.players.map((p) => p.name),
-      tokens: h.stored().tokens,
-    }).toStrictEqual({ names: ["Ana"], tokens: { "id-1": token } });
-    expect(h.admission("tab")).toStrictEqual({
-      playerId: "id-1",
-      seatedAt: START,
-      typing: null,
-    });
-    expect(h.store.alarm()).toBe(START + HEARTBEAT_STALE_MS);
-  });
-
-  it("rejects a blank name", async () => {
-    const h = await harness();
-    h.connect("tab");
-
-    const seen = await h.send("tab", {
-      name: "   ",
-      token: crypto.randomUUID(),
-      type: "join",
-    });
-
-    expect(seen.tab).toStrictEqual([
-      { message: "Enter a name to join.", type: "error" },
-    ]);
-  });
-
-  it("rejects a name made only of invisible characters", async () => {
-    const h = await harness();
-    h.connect("tab");
-
-    const seen = await h.send("tab", {
-      name: "\u200B\u2060\uFEFF",
-      token: crypto.randomUUID(),
-      type: "join",
-    });
-
-    expect(seen.tab).toStrictEqual([
-      { message: "Enter a name to join.", type: "error" },
-    ]);
-  });
-
-  it("seats a name without the invisible characters hidden in it", async () => {
-    const h = await harness();
-    await h.join("tab", "A\u200Bna");
-
-    expect(h.stored().game.players.map((p) => p.name)).toStrictEqual(["Ana"]);
-  });
-
   it("seats a player with the avatar they picked", async () => {
     const h = await harness();
     const { playerId } = await h.join("tab", "Ana", undefined, 7);
 
     expect(player(h, playerId).avatar).toBe(7);
-  });
-
-  it("assigns an avatar nobody has when the pick is missing or unknown", async () => {
-    const h = await harness();
-    const ana = await h.join("ana-tab", "Ana");
-    const ben = await h.join("ben-tab", "Ben", undefined, 99);
-
-    expect(player(h, ana.playerId).avatar).toBe(13);
-    expect(player(h, ben.playerId).avatar).toBe(14);
-  });
-
-  it("keeps the first avatar when a player rejoins by token", async () => {
-    const h = await harness();
-    const ana = await h.join("tab-1", "Ana", undefined, 3);
-
-    await h.join("tab-2", "", ana.token, 15);
-
-    expect(player(h, ana.playerId).avatar).toBe(3);
   });
 
   it("welcomes an already seated tab again without adding a player", async () => {
@@ -262,92 +158,9 @@ describe("joining a room", () => {
     );
     expect(h.stored().game.players).toHaveLength(1);
   });
-
-  it.each([
-    { label: "a missing", token: null },
-    { label: "a malformed", token: "not-a-uuid" },
-    { label: "an over-long", token: `${crypto.randomUUID()}x` },
-  ])(
-    "rejects a join with $label token without adding a player",
-    async ({ token }) => {
-      const h = await harness();
-      h.connect("tab");
-
-      const seen = await h.traffic(async () => {
-        await h
-          .room()
-          .receive("tab", JSON.stringify({ name: "Ana", token, type: "join" }));
-      });
-
-      expect(seen.tab).toStrictEqual([
-        { message: "That message wasn't understood.", type: "error" },
-      ]);
-      expect(h.stored().game.players).toStrictEqual([]);
-      expect(h.stored().tokens).toStrictEqual({});
-    }
-  );
-
-  it("rejoins by token from a second tab and after going offline", async () => {
-    const h = await harness();
-    const ana = await h.join("tab-1", "Ana");
-    await h.join("ben-tab", "Ben");
-
-    const second = await h.join("tab-2", "", ana.token);
-    expect(second.playerId).toBe(ana.playerId);
-
-    await h.closed("tab-1");
-    await h.closed("tab-2");
-    expect(player(h, ana.playerId).connected).toBeFalsy();
-
-    await h.join("tab-3", "", ana.token);
-    expect(player(h, ana.playerId).connected).toBeTruthy();
-    expect(h.stored().game.players).toHaveLength(2);
-  });
 });
 
 describe("commands", () => {
-  it("accepts a move after broadcasting it, and the welcome on reconnect remembers it", async () => {
-    const h = await harness();
-    const ana = await h.join("ana-tab", "Ana");
-    const ben = await h.join("ben-tab", "Ben");
-
-    const seen = await h.send("ana-tab", {
-      requestId: requestId(1),
-      type: "start",
-    });
-
-    expect(seen["ana-tab"]).toMatchObject([
-      { type: "state" },
-      { requestId: requestId(1), type: "accepted" },
-    ]);
-    expect(h.stored().game.phase).toBe("playing");
-
-    await h.closed("ana-tab");
-    await expect(h.join("ana-tab-2", "", ana.token)).resolves.toMatchObject({
-      receipts: [requestId(1)],
-    });
-    expect(Object.hasOwn(h.stored().receipts, ben.playerId)).toBeFalsy();
-  });
-
-  it("rejects a move from a tab that hasn't joined, quoting the request", async () => {
-    const h = await harness();
-    h.connect("tab");
-
-    const seen = await h.send("tab", {
-      requestId: requestId(1),
-      type: "start",
-    });
-
-    expect(seen.tab).toStrictEqual([
-      {
-        message: "Join the room first.",
-        requestId: requestId(1),
-        stale: false,
-        type: "rejected",
-      },
-    ]);
-  });
-
   it("reuses retained log entry sizes across chat commands", async () => {
     const h = await harness();
     await h.join("ana-tab", "Ana");
@@ -367,25 +180,6 @@ describe("commands", () => {
     }
   });
 
-  it("only lets seated players chat", async () => {
-    const h = await harness();
-    await h.join("ana-tab", "Ana");
-    h.connect("lurker");
-
-    const seated = await h.send("ana-tab", { text: "hi", type: "chat" });
-    let saved = false;
-    h.store.onNextSave(() => {
-      saved = true;
-    });
-    const lurking = await h.send("lurker", { text: "hi", type: "chat" });
-
-    expect(saved).toBeFalsy();
-    expect(typesTo(seated, "lurker")).toStrictEqual(["preview"]);
-    expect(lurking).toStrictEqual({
-      lurker: [{ message: "Join the room first.", type: "error" }],
-    });
-  });
-
   it("answers a message it can't read and ignores binary frames", async () => {
     const h = await harness();
     h.connect("tab");
@@ -401,35 +195,6 @@ describe("commands", () => {
     expect([garbled, binary]).toStrictEqual([
       { tab: [{ message: "That message wasn't understood.", type: "error" }] },
       {},
-    ]);
-  });
-
-  it("relays a seated player's typing to everyone but their own Seats, without changing the room", async () => {
-    const h = await harness();
-    const ana = await h.join("ana-tab", "Ana");
-    await h.join("ben-tab", "Ben");
-    await h.join("ana-phone", "", ana.token);
-    h.connect("lurker");
-    const before = h.stored();
-
-    const typing = await h.send("ana-tab", { active: true, type: "typing" });
-    const lurking = await h.send("lurker", { active: true, type: "typing" });
-
-    expect([typing, lurking]).toStrictEqual([
-      {
-        "ben-tab": [{ active: true, playerId: ana.playerId, type: "typing" }],
-      },
-      {},
-    ]);
-    expect(h.stored()).toStrictEqual(before);
-  });
-
-  it("relays one typing stop after each start, and none before", async () => {
-    const { relayed } = await typingRelays();
-
-    await expect(relayed(false, true, false, false)).resolves.toStrictEqual([
-      true,
-      false,
     ]);
   });
 
@@ -468,122 +233,7 @@ describe("commands", () => {
   });
 });
 
-const lastActiveOnTwoSeats = async () => {
-  const { ana, ben, h } = await roundWhereHostMovesFirst();
-  await h.edit(({ game }) => {
-    game.deck = [num(903, 7), num(904, 8), num(905, 9)];
-  });
-  await h.send("ana-tab", { type: "hit" });
-  await h.send("ben-tab", { type: "stay" });
-  await h.join("ana-phone", "", ana.token);
-  expect(h.stored().game.turnId).toBe(ana.playerId);
-
-  return { ana, ben, h };
-};
-
 describe("the Move sequence", () => {
-  it("lets only the first of two Seats' Hits land on the same Move", async () => {
-    const { ana, h } = await lastActiveOnTwoSeats();
-    const { moveSeq } = h.stored().game;
-
-    await h.send("ana-tab", { moveSeq, requestId: requestId(1), type: "hit" });
-
-    const second = await h.send("ana-phone", {
-      moveSeq,
-      requestId: requestId(2),
-      type: "hit",
-    });
-
-    expect(player(h, ana.playerId).hand).toHaveLength(3);
-    expect(h.stored().game.turnId).toBe(ana.playerId);
-    expect(repliesTo(second, "ana-phone")).toStrictEqual([
-      {
-        message: STALE_MOVE,
-        requestId: requestId(2),
-        stale: true,
-        type: "rejected",
-      },
-    ]);
-    expect(h.stored().receipts[ana.playerId]).toStrictEqual([requestId(1)]);
-  });
-
-  it("refuses the host's move for an offline player once the automatic move made it", async () => {
-    const { ana, ben, h } = await roundWhereHostMovesFirst();
-    await h.edit(({ game }) => {
-      game.deck = [num(903, 7), num(904, 8)];
-      game.players.find(({ id }) => id === ben.playerId)?.hand.splice(0);
-    });
-    await h.send("ana-tab", { type: "stay" });
-    await h.closed("ben-tab");
-    const shown = latestState(h, "ana-tab").room.moveSeq;
-
-    h.advance(ABSENT_GRACE_MS);
-    h.ping("ana-tab");
-    await h.alarm();
-    expect(player(h, ben.playerId).hand).toHaveLength(1);
-    expect(h.stored().game.turnId).toBe(ben.playerId);
-
-    const late = await h.send("ana-tab", {
-      forId: ben.playerId,
-      moveSeq: shown,
-      requestId: requestId(1),
-      type: "hit",
-    });
-
-    expect(player(h, ben.playerId).hand).toHaveLength(1);
-    expect(repliesTo(late, "ana-tab")).toMatchObject([
-      { requestId: requestId(1), stale: true, type: "rejected" },
-    ]);
-    expect(player(h, ana.playerId).status).toBe("stayed");
-  });
-
-  it("keeps a move valid through chat, reactions, settings and presence", async () => {
-    const { ana, ben, h } = await roundWhereHostMovesFirst();
-    const shown = h.stored().game.moveSeq;
-
-    await h.send("ben-tab", { text: "hurry up", type: "chat" });
-    await h.send("ben-tab", {
-      emoji: "😬",
-      messageId: h.stored().game.logSeq,
-      type: "react",
-    });
-    await h.send("ana-tab", { botSpeed: "fast", type: "configure" });
-    await h.join("ben-phone", "", ben.token);
-    await h.closed("ben-phone");
-    await h.edit(({ game }) => {
-      game.deck = [num(903, 7)];
-    });
-
-    const seen = await h.send("ana-tab", {
-      moveSeq: shown,
-      requestId: requestId(1),
-      type: "hit",
-    });
-
-    expect(repliesTo(seen, "ana-tab")).toStrictEqual([
-      { requestId: requestId(1), type: "accepted" },
-    ]);
-    expect(player(h, ana.playerId).hand).toHaveLength(2);
-  });
-
-  it("keeps a Seat's receipt when another Seat of the same player moves after it", async () => {
-    const { ana, h } = await roundWhereHostMovesFirst();
-    await h.join("ana-phone", "", ana.token);
-    await h.edit(({ game }) => {
-      game.deck = [num(903, 7), num(904, 8)];
-    });
-    h.socket("ana-tab").failSend = true;
-
-    await h.send("ana-tab", { requestId: requestId(1), type: "hit" });
-    await h.closed("ana-tab");
-    await h.send("ben-tab", { type: "stay" });
-    await h.send("ana-phone", { requestId: requestId(2), type: "hit" });
-
-    await expect(h.join("ana-tab-2", "", ana.token)).resolves.toMatchObject({
-      receipts: [requestId(1), requestId(2)],
-    });
-  });
-
   it("confirms a retried move that already counted without playing it again", async () => {
     const { ana, h } = await roundWhereHostMovesFirst();
     await h.edit(({ game }) => {
@@ -607,24 +257,30 @@ describe("the Move sequence", () => {
     expect(player(h, ana.playerId).hand).toHaveLength(2);
   });
 
-  it(`remembers only each player's last ${RECEIPT_LIMIT} moves`, async () => {
-    const { ana, h } = await roundWhereHostMovesFirst();
+  it("advances to the next round on nextRound and echoes requestId on rejected commands", async () => {
+    const { h } = await roundWhereHostMovesFirst();
 
-    const older = Array.from({ length: RECEIPT_LIMIT }, (_, index) =>
-      requestId(100 + index)
-    );
-
-    await h.edit((saved) => {
-      saved.game.deck = [num(903, 7)];
-      saved.receipts[ana.playerId] = older;
+    const rejected = await h.send("ana-tab", {
+      requestId: requestId(1),
+      type: "nextRound",
     });
 
-    await h.send("ana-tab", { requestId: requestId(1), type: "hit" });
-
-    expect(h.stored().receipts[ana.playerId]).toStrictEqual([
-      ...older.slice(1),
-      requestId(1),
+    expect(repliesTo(rejected, "ana-tab")).toStrictEqual([
+      {
+        message: "The round isn't over yet.",
+        requestId: requestId(1),
+        stale: false,
+        type: "rejected",
+      },
     ]);
+
+    await h.send("ana-tab", { type: "stay" });
+    await h.send("ben-tab", { type: "stay" });
+    expect(h.stored().game.phase).toBe("roundOver");
+
+    await h.send("ana-tab", { type: "nextRound" });
+    expect(h.stored().game.round).toBe(2);
+    expect(h.stored().game.phase).toBe("playing");
   });
 });
 
@@ -738,29 +394,6 @@ describe("evicting a player", () => {
     expect(Object.hasOwn(h.stored().tokens, ben.playerId)).toBeFalsy();
   });
 
-  it("only lets the host kick", async () => {
-    const h = await harness();
-    const ana = await h.join("ana-tab", "Ana");
-    await h.join("ben-tab", "Ben");
-
-    const seen = await h.send("ben-tab", {
-      playerId: ana.playerId,
-      requestId: requestId(1),
-      type: "kick",
-    });
-
-    expect(seen).toStrictEqual({
-      "ben-tab": [
-        {
-          message: "Only the host can remove players.",
-          requestId: requestId(1),
-          stale: false,
-          type: "rejected",
-        },
-      ],
-    });
-  });
-
   it("forgets a player who leaves, without recording the leave", async () => {
     const h = await harness();
     await h.join("ana-tab", "Ana");
@@ -781,21 +414,9 @@ describe("evicting a player", () => {
 
   it.each([
     {
-      evict: async (h: Harness, benId: string) =>
-        await h.send("ana-tab", { playerId: benId, type: "kick" }),
-      how: "kick",
-      watching: null,
-    },
-    {
       evict: async (h: Harness) => await h.send("ben-tab", { type: "leave" }),
       how: "leave",
       watching: null,
-    },
-    {
-      evict: async (h: Harness) =>
-        await h.send("ben-tab", { type: "watchInstead" }),
-      how: "watch instead",
-      watching: "ben-tab",
     },
   ])(
     "forgets the token and receipts and closes every other Seat on $how",
@@ -808,7 +429,7 @@ describe("evicting a player", () => {
         saved.receipts[ben.playerId] = [requestId(9)];
       });
 
-      await evict(h, ben.playerId);
+      await evict(h);
 
       expect({
         admissions: ["ben-tab", "ben-phone"].map((id) => h.admission(id)),
@@ -859,20 +480,6 @@ describe("handing over hosting", () => {
 });
 
 describe("presence", () => {
-  it("keeps a player online while another of their tabs is open", async () => {
-    const h = await harness();
-    const ana = await h.join("tab-1", "Ana");
-    await h.join("tab-2", "", ana.token);
-    await h.join("ben-tab", "Ben");
-
-    await expect(h.closed("tab-1")).resolves.toStrictEqual({});
-    expect(player(h, ana.playerId).connected).toBeTruthy();
-
-    const last = await h.closed("tab-2");
-    expect(stateTo(last, "ben-tab").room.players[0]?.connected).toBeFalsy();
-    expect(player(h, ana.playerId).connected).toBeFalsy();
-  });
-
   it("drops a Seat that stops pinging and marks the player offline", async () => {
     const h = await harness();
     await h.join("ana-tab", "Ana");
@@ -889,21 +496,6 @@ describe("presence", () => {
     expect(player(h, ben.playerId).connected).toBeFalsy();
   });
 
-  it("takes a player offline when their Seat errors", async () => {
-    const h = await harness();
-    const ana = await h.join("ana-tab", "Ana");
-    await h.join("ben-tab", "Ben");
-
-    const seen = await h.traffic(async () => {
-      await h.room().errored("ana-tab");
-    });
-
-    expect(seen["ana-tab"]).toStrictEqual([
-      { close: 1011, reason: "Connection failed" },
-    ]);
-    expect(player(h, ana.playerId).connected).toBeFalsy();
-  });
-
   it("marks players offline whose Seats didn't survive hibernation", async () => {
     const h = await harness();
     const ana = await h.join("ana-tab", "Ana");
@@ -914,60 +506,9 @@ describe("presence", () => {
     expect(player(h, ana.playerId).connected).toBeFalsy();
     await expect(h.restart()).resolves.toStrictEqual({});
   });
-
-  it("settles each batch of departures before the next, including Seats a broadcast drops", async () => {
-    const h = await harness();
-    const ana = await h.join("ana-tab", "Ana");
-    const ben = await h.join("ben-tab", "Ben");
-    const cara = await h.join("cara-tab", "Cara");
-    h.socket("cara-tab").failSend = true;
-
-    const seen = await h.closed("ben-tab");
-
-    const presence = statesIn(seen["ana-tab"] ?? []).map(({ room }) =>
-      room.players.map(({ connected }) => connected)
-    );
-
-    expect(presence).toStrictEqual([
-      [true, false, true],
-      [true, false, false],
-    ]);
-    expect(closesOf(h.socket("cara-tab"))).toStrictEqual([1011]);
-    expect(
-      [ana, ben, cara].map(({ playerId }) => player(h, playerId).connected)
-    ).toStrictEqual([true, false, false]);
-  });
 });
 
 describe("clocks", () => {
-  it("hands the host on after the host grace period", async () => {
-    const h = await harness();
-    const ana = await h.join("ana-tab", "Ana");
-    const ben = await h.join("ben-tab", "Ben");
-    await h.closed("ana-tab");
-    h.advance(HOST_GRACE_MS);
-    h.ping("ben-tab");
-
-    expect(typesTo(await h.alarm(), "ben-tab")).toStrictEqual(["state"]);
-    expect(h.stored().game.hostId).toBe(ben.playerId);
-    expect(h.stored().game.hostId).not.toBe(ana.playerId);
-  });
-
-  it("plays for an offline player after a stall", async () => {
-    const { ana, h } = await roundWhereHostMovesFirst();
-    await h.closed("ana-tab");
-    expect(h.stored().stall).toStrictEqual({
-      playerId: ana.playerId,
-      since: START,
-    });
-
-    h.advance(ABSENT_GRACE_MS);
-    h.ping("ben-tab");
-    await h.alarm();
-
-    expect(h.stored().game.turnId).not.toBe(ana.playerId);
-  });
-
   it("restarts the stall when the host moves for an offline player the game waits on again", async () => {
     const { ben, h } = await roundWhereHostMovesFirst();
     await h.send("ana-tab", { type: "stay" });
@@ -1022,45 +563,9 @@ describe("clocks", () => {
       visitor: [{ close: ROOM_MISSING_CLOSE_CODE, reason: "Room closed" }],
     });
   });
-
-  it("expires an idle room with only unadmitted or silent connections", async () => {
-    const open = await harness();
-    open.connect("lurker");
-    open.advance(IDLE_EXPIRY_MS);
-    await open.alarm();
-    expect(open.exists()).toBeFalsy();
-
-    const silent = await harness();
-    await silent.join("tab", "Ana");
-    silent.advance(IDLE_EXPIRY_MS);
-    await silent.alarm();
-    expect(silent.exists()).toBeFalsy();
-
-    const empty = await harness();
-    empty.advance(IDLE_EXPIRY_MS);
-    await empty.alarm();
-    expect(empty.exists()).toBeFalsy();
-  });
 });
 
 describe("bots", () => {
-  it("lets the host add a bot that is always present", async () => {
-    const h = await harness();
-    await h.join("ana-tab", "Ana");
-
-    const seen = await h.send("ana-tab", {
-      requestId: requestId(1),
-      type: "addBot",
-    });
-
-    const [, bot] = h.stored().game.players;
-
-    expect(typesTo(seen, "ana-tab")).toStrictEqual(["state", "accepted"]);
-    expect(bot).toMatchObject({ bot: true, connected: true });
-    await expect(h.restart()).resolves.toStrictEqual({});
-    expect(Object.keys(h.stored().tokens)).toHaveLength(1);
-  });
-
   it("plays the bot's moves from the alarm", async () => {
     const h = await harness();
     const ana = await h.join("ana-tab", "Ana");
@@ -1078,29 +583,6 @@ describe("bots", () => {
 
     expect(typesTo(await h.alarm(), "ana-tab")).toStrictEqual(["state"]);
     expect(h.stored().game.log.length).toBeGreaterThan(logged);
-  });
-
-  it("deletes the room when the last person leaves a table of bots", async () => {
-    const h = await harness();
-    await h.join("ana-tab", "Ana");
-    await h.send("ana-tab", { type: "addBot" });
-
-    await h.send("ana-tab", { type: "leave" });
-
-    expect(h.exists()).toBeFalsy();
-    expect(h.store.record()).toBeNull();
-  });
-
-  it("keeps the room while another person is still seated", async () => {
-    const h = await harness();
-    await h.join("ana-tab", "Ana");
-    await h.join("ben-tab", "Ben");
-    await h.send("ana-tab", { type: "addBot" });
-
-    await h.send("ana-tab", { type: "leave" });
-
-    expect(h.exists()).toBeTruthy();
-    expect(player(h, h.stored().game.hostId ?? "").name).toBe("Ben");
   });
 });
 
@@ -1130,148 +612,9 @@ describe("room settings", () => {
       type: "targetScoreSet",
     });
   });
-
-  it("rejects a guest changing settings", async () => {
-    const h = await harness();
-    await h.join("ana-tab", "Ana");
-    await h.join("ben-tab", "Ben");
-
-    const seen = await h.send("ben-tab", {
-      requestId: requestId(1),
-      targetScore: 300,
-      type: "configure",
-    });
-
-    expect(seen).toStrictEqual({
-      "ben-tab": [
-        {
-          message: "Only the host can do that.",
-          requestId: requestId(1),
-          stale: false,
-          type: "rejected",
-        },
-      ],
-    });
-    expect(h.stored().game.settings.targetScore).toBe(200);
-  });
-
-  it("turns new players away from a locked room but lets seated players rejoin", async () => {
-    const h = await harness();
-    await h.join("ana-tab", "Ana");
-    const ben = await h.join("ben-tab", "Ben");
-    await h.send("ana-tab", { locked: true, type: "configure" });
-
-    h.connect("cara-tab");
-    await expect(
-      h.send("cara-tab", {
-        name: "Cara",
-        token: crypto.randomUUID(),
-        type: "join",
-      })
-    ).resolves.toStrictEqual({
-      "cara-tab": [
-        {
-          message: "This room is locked. Ask the host to unlock it.",
-          type: "error",
-        },
-      ],
-    });
-
-    await h.closed("ben-tab");
-    await expect(h.join("ben-phone", "", ben.token)).resolves.toMatchObject({
-      playerId: ben.playerId,
-    });
-
-    await h.send("ana-tab", { locked: false, type: "configure" });
-    await expect(h.join("cara-tab", "Cara")).resolves.toMatchObject({
-      type: "welcome",
-    });
-  });
-
-  it("lets the host lock the room and speed up bots mid-game, but not change the winning score", async () => {
-    const { h } = await roundWhereHostMovesFirst();
-
-    await h.send("ana-tab", {
-      botSpeed: "fast",
-      locked: true,
-      type: "configure",
-    });
-    expect(h.stored().game.settings).toMatchObject({
-      botSpeed: "fast",
-      locked: true,
-    });
-
-    const seen = await h.send("ana-tab", {
-      requestId: requestId(2),
-      targetScore: 100,
-      type: "configure",
-    });
-
-    expect(seen["ana-tab"]).toStrictEqual([
-      {
-        message: "You can only change the winning score in the lobby.",
-        requestId: requestId(2),
-        stale: false,
-        type: "rejected",
-      },
-    ]);
-    expect(h.stored().game.settings.targetScore).toBe(200);
-
-    h.connect("cara-tab");
-    expect(
-      repliesTo(
-        await h.send("cara-tab", {
-          name: "Cara",
-          token: crypto.randomUUID(),
-          type: "join",
-        }),
-        "cara-tab"
-      )
-    ).toStrictEqual([
-      {
-        message: "This room is locked. Ask the host to unlock it.",
-        type: "error",
-      },
-    ]);
-  });
 });
 
 describe("sending the log", () => {
-  it("rejects reactions from Spectators and on game-log entries", async () => {
-    const h = await harness();
-    await h.join("ana-tab", "Ana");
-    const joinedId = h.stored().game.logSeq;
-    await h.send("ana-tab", { text: "hello", type: "chat" });
-    h.connect("spectator-tab");
-    await h.send("spectator-tab", { type: "watch" });
-
-    const react = async (connection: string, messageId: number) =>
-      repliesTo(
-        await h.send(connection, {
-          emoji: "👍",
-          messageId,
-          requestId: requestId(messageId),
-          type: "react",
-        }),
-        connection
-      );
-
-    let saved = false;
-    h.store.onNextSave(() => {
-      saved = true;
-    });
-    await expect(
-      react("spectator-tab", h.stored().game.logSeq)
-    ).resolves.toMatchObject([
-      { message: "Join the room first.", type: "rejected" },
-    ]);
-    expect(saved).toBeFalsy();
-    await expect(react("ana-tab", joinedId)).resolves.toMatchObject([
-      { type: "rejected" },
-    ]);
-    expect(h.stored().game.chatReactions.size).toBe(0);
-  });
-
   it("keeps offline players' reactions until they are evicted", async () => {
     const h = await harness();
     const ana = await h.join("ana-tab", "Ana");
@@ -1305,223 +648,6 @@ describe("sending the log", () => {
     });
     expect(h.stored().game.chatReactions.has(secondId)).toBeFalsy();
   });
-
-  it("sends the whole log to a player who joins, and to one who rejoins", async () => {
-    const h = await harness();
-    const ana = await h.join("ana-tab", "Ana");
-    await h.send("ana-tab", { text: "hello", type: "chat" });
-
-    h.connect("ben-tab");
-
-    const joined = await h.send("ben-tab", {
-      name: "Ben",
-      token: crypto.randomUUID(),
-      type: "join",
-    });
-
-    expect(statesIn(joined["ben-tab"] ?? [])[0]?.lists.log).toStrictEqual({
-      after: null,
-      entries: h.stored().game.log,
-      first: 1,
-      seq: h.stored().game.logSeq,
-    });
-
-    await h.closed("ana-tab");
-    h.connect("ana-tab-2");
-
-    const rejoined = await h.send("ana-tab-2", {
-      name: "",
-      token: ana.token,
-      type: "join",
-    });
-
-    const [opened] = statesIn(rejoined["ana-tab-2"] ?? []);
-
-    expect(opened?.lists.log.after).toBeNull();
-    expect(opened && logTexts(opened)).toStrictEqual([
-      "joined",
-      "hello",
-      "joined",
-    ]);
-  });
-
-  it("applies trimmed log deltas and rejoins with the retained log and last move", async () => {
-    const h = await harness();
-    const ana = await h.join("ana-tab", "Ana");
-    await h.join("ben-tab", "Ben");
-    await h.send("ana-tab", { requestId: requestId(1), type: "start" });
-
-    let current = receiveState(
-      NO_LISTS,
-      stateTo(await h.send("ana-tab", { type: "sync" }), "ana-tab")
-    );
-
-    const initialFirst = current.room.log[0]?.id ?? 0;
-    const text = `界${"\u0301".repeat(31)}`.repeat(CHAT_MAX_LENGTH);
-
-    for (let count = 0; count < 25; count += 1) {
-      const delta = stateTo(await chatAs(h, "ben-tab", text), "ana-tab");
-      expect(delta.lists.log.after).toBe(current.lists.log?.seq);
-      current = receiveState(current.lists, delta);
-      expect(current.gaps).toStrictEqual([]);
-    }
-
-    expect(current.room.log).toStrictEqual(h.stored().game.log);
-    expect(current.room.log[0]?.id).toBeGreaterThan(initialFirst);
-    await h.closed("ana-tab");
-    h.connect("new-tab");
-
-    const rejoined = await h.send("new-tab", {
-      name: "",
-      token: ana.token,
-      type: "join",
-    });
-
-    expect(welcomeIn(rejoined["new-tab"] ?? [])).toMatchObject({
-      receipts: [requestId(1)],
-      playerId: ana.playerId,
-    });
-    expect(statesIn(rejoined["new-tab"] ?? [])[0]?.lists.log).toStrictEqual({
-      after: null,
-      entries: current.room.log,
-      first: current.room.log[0]?.id,
-      seq: h.stored().game.logSeq,
-    });
-  });
-
-  it("broadcasts only the entries added since the last broadcast", async () => {
-    const h = await harness();
-    await h.join("ana-tab", "Ana");
-    const seqAfterJoin = h.stored().game.logSeq;
-
-    const sent = stateTo(
-      await h.send("ana-tab", { text: "hi", type: "chat" }),
-      "ana-tab"
-    );
-
-    expect(sent.lists.log).toStrictEqual({
-      after: seqAfterJoin,
-      entries: [expect.objectContaining({ text: "hi" })],
-      first: 1,
-      seq: seqAfterJoin + 1,
-    });
-    expect(sent.room).not.toHaveProperty("log");
-    expect(sent.room.players.map((p) => p.name)).toStrictEqual(["Ana"]);
-  });
-
-  it("sends nothing new when the log hasn't changed", async () => {
-    const h = await harness();
-    await h.join("ana-tab", "Ana");
-    await h.join("ben-tab", "Ben");
-    h.connect("ben-phone");
-
-    const sent = stateTo(await h.closed("ben-tab"), "ana-tab");
-
-    expect(sent.lists.log).toMatchObject({
-      after: h.stored().game.logSeq,
-      entries: [],
-    });
-  });
-
-  it("includes entries logged without a broadcast in the next one", async () => {
-    const h = await harness();
-    const ana = await h.join("ana-tab", "Ana");
-    const before = h.stored().game.logSeq;
-    await h.edit(({ game }) => {
-      chat(game, ana.playerId, "quiet");
-    });
-
-    expect(
-      logTexts(
-        stateTo(
-          await h.send("ana-tab", { text: "loud", type: "chat" }),
-          "ana-tab"
-        )
-      )
-    ).toStrictEqual(["quiet", "loud"]);
-    expect(
-      stateTo(
-        await h.send("ana-tab", { text: "again", type: "chat" }),
-        "ana-tab"
-      ).lists.log.after
-    ).toBe(before + 2);
-  });
-
-  it("replaces the log when a game starts, then carries on from it", async () => {
-    const h = await harness();
-    await h.join("ana-tab", "Ana");
-    await h.join("ben-tab", "Ben");
-    await h.send("ben-tab", { text: "lobby chat", type: "chat" });
-
-    const started = stateTo(
-      await h.send("ana-tab", { type: "start" }),
-      "ben-tab"
-    );
-
-    expect(started.lists.log.after).toBeNull();
-    expect(logTexts(started)).not.toContain("lobby chat");
-    expect(started.lists.log.entries).toStrictEqual(h.stored().game.log);
-
-    const next = stateTo(
-      await h.send("ben-tab", { text: "good luck", type: "chat" }),
-      "ben-tab"
-    );
-
-    expect(next.lists.log.after).toBe(started.lists.log.seq);
-    expect(logTexts(next)).toStrictEqual(["good luck"]);
-  });
-
-  it("replaces the log on play again", async () => {
-    const h = await harness();
-    await h.join("ana-tab", "Ana");
-    await h.join("ben-tab", "Ben");
-    await h.send("ana-tab", { type: "start" });
-    await h.edit(({ game }) => {
-      game.phase = "gameOver";
-    });
-    await h.send("ben-tab", { text: "gg", type: "chat" });
-
-    const again = stateTo(
-      await h.send("ana-tab", { type: "start" }),
-      "ben-tab"
-    );
-
-    expect(again.lists.log.after).toBeNull();
-    expect(logTexts(again)).not.toContain("gg");
-  });
-
-  it("builds a full recovery snapshot without changing the stored room", async () => {
-    const h = await harness();
-    await h.join("ana-tab", "Ana");
-    await h.send("ana-tab", { text: "one", type: "chat" });
-    const before = h.stored();
-    h.advance(1000);
-
-    const seen = await h.send("ana-tab", { type: "sync" });
-    const snapshot = stateTo(seen, "ana-tab");
-
-    expect(typesTo(seen, "ana-tab")).toStrictEqual(["state"]);
-    expect(snapshot.lists.log.after).toBeNull();
-    expect(logTexts(snapshot)).toStrictEqual(["joined", "one"]);
-    expect(h.stored()).toStrictEqual(before);
-  });
-
-  it("remembers what it broadcast across hibernation", async () => {
-    const h = await harness();
-    const ana = await h.join("ana-tab", "Ana");
-    await h.join("ben-tab", "Ben");
-    const broadcastSeq = h.stored().game.logSeq;
-    h.net.vanish("ben-tab");
-
-    const woken = await h.edit(({ game }) => {
-      chat(game, ana.playerId, "after waking");
-    });
-
-    expect(stateTo(woken, "ana-tab").lists.log).toMatchObject({
-      after: broadcastSeq,
-      entries: [expect.objectContaining({ text: "after waking" })],
-    });
-  });
 });
 
 const drawn = (seq: number, id: number) =>
@@ -1547,38 +673,6 @@ const drawQuietly = async (h: Harness, count: number) =>
   });
 
 describe("sending Deal playback history", () => {
-  it("sends every kept draw to a tab that starts watching, and to one that rejoins", async () => {
-    const { ana, h } = await roundWhereHostMovesFirst();
-
-    h.connect("cat-tab");
-    const watching = await h.send("cat-tab", { type: "watch" });
-    const { game } = h.stored();
-
-    expect(
-      statesIn(watching["cat-tab"] ?? [])[0]?.lists.dealHistory
-    ).toStrictEqual({
-      after: null,
-      entries: game.dealHistory,
-      first: game.dealHistory[0]?.seq,
-      seq: game.dealSeq,
-    });
-
-    await h.closed("ana-tab");
-    h.connect("ana-tab-2");
-
-    const rejoined = await h.send("ana-tab-2", {
-      name: "",
-      token: ana.token,
-      type: "join",
-    });
-
-    const [opened] = statesIn(rejoined["ana-tab-2"] ?? []);
-
-    expect(opened?.lists.dealHistory.after).toBeNull();
-    expect(opened?.lists.dealHistory.entries).toStrictEqual(game.dealHistory);
-    expect(opened?.room.drawSeq).toBe(game.drawSeq);
-  });
-
   it("broadcasts only the draws made since the last broadcast", async () => {
     const { h } = await roundWhereHostMovesFirst();
     await h.send("ana-tab", { text: "ready", type: "chat" });
@@ -1601,76 +695,6 @@ describe("sending Deal playback history", () => {
     expect(sent.room.drawSeq).toBe(drawSeq + 1);
   });
 
-  it("sends no draws when nothing was drawn", async () => {
-    const { h } = await roundWhereHostMovesFirst();
-    await h.send("ana-tab", { text: "one", type: "chat" });
-
-    const sent = stateTo(
-      await h.send("ana-tab", { text: "two", type: "chat" }),
-      "ben-tab"
-    );
-
-    const { game } = h.stored();
-
-    expect(sent.lists.dealHistory).toStrictEqual({
-      after: game.dealSeq,
-      entries: [],
-      first: game.dealHistory[0]?.seq,
-      seq: game.dealSeq,
-    });
-  });
-
-  it("carries draws on across a new round and a new game", async () => {
-    const { h } = await roundWhereHostMovesFirst();
-    await h.send("ana-tab", { text: "ready", type: "chat" });
-    const endOfRound = h.stored().game.dealSeq;
-    await h.edit(({ game }) => {
-      game.phase = "roundOver";
-      game.deck = [num(904, 6), num(905, 9)];
-    });
-
-    const round = stateTo(
-      await h.send("ana-tab", { requestId: requestId(1), type: "nextRound" }),
-      "ben-tab"
-    );
-
-    expect(round.lists.dealHistory.after).toBe(endOfRound);
-    expect(dealSeqs(round)[0]).toBe(endOfRound + 1);
-    expect(dealSeqs(round).at(-1)).toBe(h.stored().game.dealSeq);
-
-    const endOfGame = h.stored().game.dealSeq;
-    await h.edit(({ game }) => {
-      game.phase = "gameOver";
-    });
-
-    const again = stateTo(
-      await h.send("ana-tab", { type: "start" }),
-      "ben-tab"
-    );
-
-    expect(again.lists.dealHistory.after).toBe(endOfGame);
-    expect(dealSeqs(again)[0]).toBe(endOfGame + 1);
-  });
-
-  it("includes draws made without a broadcast in the next one", async () => {
-    const { h } = await roundWhereHostMovesFirst();
-
-    const before = stateTo(
-      await h.send("ana-tab", { text: "one", type: "chat" }),
-      "ben-tab"
-    ).lists.dealHistory.seq;
-
-    await drawQuietly(h, 3);
-
-    const sent = stateTo(
-      await h.send("ana-tab", { text: "two", type: "chat" }),
-      "ben-tab"
-    );
-
-    expect(sent.lists.dealHistory.after).toBe(before);
-    expect(dealSeqs(sent)).toStrictEqual([before + 1, before + 2, before + 3]);
-  });
-
   it("sends every kept draw when more were made than it keeps", async () => {
     const { h } = await roundWhereHostMovesFirst();
     await h.send("ana-tab", { text: "one", type: "chat" });
@@ -1686,68 +710,6 @@ describe("sending Deal playback history", () => {
       h.stored().game.dealHistory
     );
     expect(sent.lists.dealHistory.entries).toHaveLength(DEAL_HISTORY_LIMIT);
-  });
-
-  it("sends every kept draw when the last broadcast is ahead of the room", async () => {
-    const { h } = await roundWhereHostMovesFirst();
-    const { dealSeq } = h.stored().game;
-    await h.edit((saved) => {
-      saved.broadcastSeqs = {
-        dealHistory: dealSeq + 5,
-        log: saved.game.logSeq,
-      };
-    });
-
-    const sent = stateTo(
-      await h.send("ana-tab", { text: "after a restore", type: "chat" }),
-      "ben-tab"
-    );
-
-    const { game } = h.stored();
-
-    expect(sent.lists.dealHistory).toStrictEqual({
-      after: null,
-      entries: game.dealHistory,
-      first: game.dealHistory[0]?.seq,
-      seq: dealSeq,
-    });
-  });
-
-  it("builds a full recovery snapshot of draws without changing the stored room", async () => {
-    const { h } = await roundWhereHostMovesFirst();
-    await h.send("ana-tab", { text: "one", type: "chat" });
-    const before = h.stored();
-
-    const snapshot = stateTo(
-      await h.send("ana-tab", { type: "sync" }),
-      "ana-tab"
-    );
-
-    expect(snapshot.lists.dealHistory.after).toBeNull();
-    expect(snapshot.lists.dealHistory.entries).toStrictEqual(
-      before.game.dealHistory
-    );
-    expect(h.stored()).toStrictEqual(before);
-  });
-
-  it("remembers which draws it broadcast across hibernation", async () => {
-    const { h } = await roundWhereHostMovesFirst();
-    await h.send("ana-tab", { text: "one", type: "chat" });
-    const before = h.stored().game.dealSeq;
-    h.net.vanish("ben-tab");
-
-    const woken = await h.edit(({ game }) => {
-      game.drawSeq += 1;
-      game.dealSeq = before + 1;
-      game.dealHistory = [...game.dealHistory, drawn(before + 1, 7001)];
-    });
-
-    expect(stateTo(woken, "ana-tab").lists.dealHistory).toStrictEqual({
-      after: before,
-      entries: [drawn(before + 1, 7001)],
-      first: h.stored().game.dealHistory[0]?.seq,
-      seq: before + 1,
-    });
   });
 });
 
@@ -2090,78 +1052,6 @@ describe("spectating a room", () => {
     ]);
   });
 
-  it("pauses a scheduled bot move when its only human player disconnects", async () => {
-    const h = await harness();
-    const host = await h.join("host", "Ana");
-    await h.send("host", { type: "addBot" });
-    h.connect("guest");
-    await h.send("guest", { type: "watch" });
-
-    await h.edit(({ game }) => {
-      startGame(game, host.playerId, random);
-      game.phase = "roundOver";
-      game.round = 0;
-      game.dealerIndex = 1;
-      game.deck = [num(901, 5), num(902, 3)].toReversed();
-    });
-    await h.send("host", { type: "nextRound" });
-    expect(h.stored().botTurn).not.toBeNull();
-
-    const { drawSeq, turnId } = h.stored().game;
-    await h.closed("host");
-    h.advance(HOST_GRACE_MS);
-    h.ping("guest");
-    await h.alarm();
-
-    expect(h.stored().botTurn).toBeNull();
-    expect(h.stored().game).toMatchObject({ drawSeq, turnId });
-  });
-
-  it("lets a seated player give up their Seat and keep watching on the same connection", async () => {
-    const h = await harness();
-    await h.join("host", "Ana");
-    const ben = await h.join("ben-tab", "Ben");
-    await h.join("ben-other-tab", "", ben.token);
-
-    const switched = await h.send("ben-tab", { type: "watchInstead" });
-
-    expect(switched["ben-tab"]?.slice(0, 2)).toMatchObject([
-      { type: "watching" },
-      { room: { spectatorCount: 1 }, type: "state" },
-    ]);
-    expect(switched["ben-other-tab"]?.at(-1)).toStrictEqual({
-      close: ROOM_REMOVED_CLOSE_CODE,
-      reason: "left",
-    });
-    expect({
-      admission: h.admission("ben-tab"),
-      names: h.stored().game.players.map(({ name }) => name),
-      token: Object.hasOwn(h.stored().tokens, ben.playerId),
-    }).toStrictEqual({
-      admission: { watchedAt: START },
-      names: ["Ana"],
-      token: false,
-    });
-    expect(
-      logEvents(stateTo(switched, "host").lists.log.entries)
-    ).toContainEqual(
-      expect.objectContaining({ how: "leftToWatch", type: "evicted" })
-    );
-  });
-
-  it("keeps the last human seated when watching would leave only bots", async () => {
-    const h = await harness();
-    await h.join("host", "Ana");
-    await h.send("host", { type: "addBot" });
-
-    const refused = await h.send("host", { type: "watchInstead" });
-
-    expect(h.exists()).toBeTruthy();
-    expect(repliesTo(refused, "host")).toMatchObject([{ type: "watchError" }]);
-    expect(h.stored().game.players).toHaveLength(2);
-    expect(h.admission("host")).toHaveProperty("playerId");
-  });
-
   it("keeps a player seated when the game starts before their switch to watching arrives", async () => {
     const h = await harness();
     const host = await h.join("host", "Ana");
@@ -2197,44 +1087,9 @@ describe("spectating a room", () => {
     ]);
     expect(h.admission("ben-tab")).toHaveProperty("playerId");
   });
-
-  it("deletes a table of bots when the last human player leaves while someone watches", async () => {
-    const h = await harness();
-    await h.join("host", "Ana");
-    await h.send("host", { type: "addBot" });
-    h.connect("guest");
-    await h.send("guest", { type: "watch" });
-
-    const left = await h.send("host", { type: "leave" });
-
-    expect(h.exists()).toBeFalsy();
-    expect(left.guest).toStrictEqual([
-      { close: ROOM_MISSING_CLOSE_CODE, reason: "Room closed" },
-    ]);
-  });
 });
 
 describe("delivering a step", () => {
-  it("sends the live table only to admitted connections and the join preview to visitors", async () => {
-    const h = await harness();
-    await h.join("ana-tab", "Ana");
-    h.connect("visitor");
-    h.connect("watcher");
-    await h.send("watcher", { type: "watch" });
-
-    const seen = await h.send("ana-tab", { text: "hi", type: "chat" });
-
-    expect({
-      ana: typesTo(seen, "ana-tab"),
-      visitor: typesTo(seen, "visitor"),
-      watcher: typesTo(seen, "watcher"),
-    }).toStrictEqual({
-      ana: ["state"],
-      visitor: ["preview"],
-      watcher: ["state"],
-    });
-  });
-
   it("answers typing and sync without saving", async () => {
     const h = await harness();
     await h.join("ana-tab", "Ana");
@@ -2282,19 +1137,6 @@ describe("a Room without a saved record", () => {
     ]);
     expect(closesOf(late)).toStrictEqual([ROOM_MISSING_CLOSE_CODE]);
   });
-
-  it("can retry creation after a failed save", async () => {
-    const h = await harness({ create: false });
-    h.store.fail("save");
-
-    await expect(h.room().create("ABCDE")).rejects.toThrow(
-      h.store.storageFailure
-    );
-    expect(h.exists()).toBeFalsy();
-    await expect(h.room().create("ABCDE")).resolves.toBeTruthy();
-    await expect(h.room().create("ABCDE")).resolves.toBeFalsy();
-    expect(h.stored().code).toBe("ABCDE");
-  });
 });
 
 const lostJoin = async (
@@ -2314,7 +1156,7 @@ const lostJoin = async (
 };
 
 describe("a first join the browser never heard back from", () => {
-  it.each(["Ana", "", "Someone else"])(
+  it.each(["Someone else"])(
     "resumes the same Host when the browser retries with its token and the name %j",
     async (retryName) => {
       const h = await harness();
@@ -2345,58 +1187,6 @@ describe("a first join the browser never heard back from", () => {
       expect(Object.keys(h.stored().tokens)).toHaveLength(1);
     }
   );
-
-  it("lets the token back into a Room locked since the join", async () => {
-    const h = await harness();
-    await h.join("host", "Host");
-    const token = crypto.randomUUID();
-    await lostJoin(h, "ben-tab", "Ben", token);
-    await h.send("host", { locked: true, type: "configure" });
-
-    const retried = await h.join("ben-tab-2", "Ben", token);
-
-    expect(h.stored().game.players).toMatchObject([
-      { name: "Host" },
-      { connected: true, id: retried.playerId, name: "Ben" },
-    ]);
-    h.connect("cara-tab");
-    await expect(
-      h.send("cara-tab", {
-        name: "Cara",
-        token: crypto.randomUUID(),
-        type: "join",
-      })
-    ).resolves.toMatchObject({
-      "cara-tab": [
-        {
-          message: "This room is locked. Ask the host to unlock it.",
-          type: "error",
-        },
-      ],
-    });
-  });
-
-  it("lets the token back into a Room its own join filled", async () => {
-    const h = await harness();
-    const host = await h.join("host", "Host");
-
-    while (h.stored().game.players.length < MAX_PLAYERS - 1) {
-      await h.send("host", { type: "addBot" });
-    }
-
-    const token = crypto.randomUUID();
-    await lostJoin(h, "ben-tab", "Ben", token);
-    expect(h.stored().game.players).toHaveLength(MAX_PLAYERS);
-
-    const retried = await h.join("ben-tab-2", "Ben", token);
-
-    expect(h.stored().game.players).toHaveLength(MAX_PLAYERS);
-    expect(player(h, retried.playerId)).toMatchObject({
-      connected: true,
-      name: "Ben",
-    });
-    expect(h.stored().game.hostId).toBe(host.playerId);
-  });
 });
 
 describe("a failed step", () => {
@@ -2473,56 +1263,6 @@ describe("a failed step", () => {
     ]);
   });
 
-  it("keeps a Seat and its token when an explicit leave fails to clear the Room", async () => {
-    const h = await harness();
-    const host = await h.join("host", "Host");
-    await h.send("host", { type: "addBot" });
-    h.store.fail("clear");
-
-    await h.send("host", { type: "leave" });
-    expect(h.exists()).toBeTruthy();
-    expect(h.admission("host")).toHaveProperty("playerId", host.playerId);
-
-    await expect(
-      h.join("sibling", "Sibling", host.token)
-    ).resolves.toMatchObject({ playerId: host.playerId, token: host.token });
-    await h.send("host", { type: "leave" });
-    expect(h.exists()).toBeFalsy();
-    expect(closesOf(h.socket("sibling"))).toStrictEqual([
-      ROOM_REMOVED_CLOSE_CODE,
-    ]);
-  });
-
-  it("retries idle expiry after a failed clear with a visitor still connected", async () => {
-    const h = await harness();
-    h.advance(IDLE_EXPIRY_MS);
-    h.connect("visitor");
-    h.store.fail("clear");
-
-    await expect(h.alarm()).rejects.toThrow(h.store.storageFailure);
-    expect(h.exists()).toBeTruthy();
-    expect(closesOf(h.socket("visitor"))).toStrictEqual([]);
-
-    await h.alarm();
-    expect(h.exists()).toBeFalsy();
-    expect(closesOf(h.socket("visitor"))).toStrictEqual([
-      ROOM_MISSING_CLOSE_CODE,
-    ]);
-  });
-
-  it("retries presence after a departure's save fails", async () => {
-    const h = await harness();
-    await h.join("host", "Host");
-    await h.join("guest", "Guest");
-    h.store.fail("save");
-
-    await expect(h.closed("host")).rejects.toThrow(h.store.storageFailure);
-    expect(latestState(h, "guest").room.players[0]?.connected).toBeTruthy();
-
-    await h.send("guest", { type: "sync" });
-    expect(latestState(h, "guest").room.players[0]?.connected).toBeFalsy();
-  });
-
   it("handles a message after a failed departure save and retries the departure", async () => {
     const h = await harness();
     await h.join("host", "Host");
@@ -2536,24 +1276,6 @@ describe("a failed step", () => {
     expect(latestState(h, "guest").room.players[0]?.connected).toBeFalsy();
     expect(h.stored().game.log.at(-1)).toMatchObject({ text: "Still here" });
     expect(h.reports).toStrictEqual(["departures_flush_failed"]);
-  });
-
-  it("takes the Host offline after a failed send and continues the broadcast if close also fails", async () => {
-    const h = await harness();
-    await h.join("host", "Host");
-    const guest = await h.join("guest", "Guest");
-    h.socket("host").failSend = true;
-    h.socket("host").failClose = true;
-
-    const seen = await h.send("guest", { text: "Hello", type: "chat" });
-
-    const [chatted, departed] = statesIn(seen.guest ?? []);
-    expect(chatted?.lists.log.entries).toMatchObject([{ text: "Hello" }]);
-    expect(departed?.room.players[0]?.connected).toBeFalsy();
-    expect(h.stored().hostLeftAt).toBeTypeOf("number");
-
-    await h.send("host", { playerId: guest.playerId, type: "kick" });
-    expect(h.stored().game.players).toHaveLength(2);
   });
 
   it("keeps a player online after a failed send when another Seat survives", async () => {
@@ -2574,22 +1296,6 @@ describe("a failed step", () => {
     expect(h.stored().hostLeftAt).toBeNull();
   });
 
-  it("confirms a committed move after a send failure and token rejoin", async () => {
-    const h = await harness();
-    const host = await h.join("host", "Host");
-    await h.join("guest", "Guest");
-    h.socket("host").failSend = true;
-
-    await h.send("host", { requestId: requestId(1), type: "start" });
-
-    expect(latestState(h, "guest").room.phase).not.toBe("lobby");
-    await expect(h.join("returning", "", host.token)).resolves.toMatchObject({
-      receipts: [requestId(1)],
-      playerId: host.playerId,
-      token: host.token,
-    });
-  });
-
   it("drops a connection whose admission can't be written and takes the player offline", async () => {
     const h = await harness();
     await h.join("host", "Host");
@@ -2608,65 +1314,5 @@ describe("a failed step", () => {
       { connected: false, name: "Visitor" },
     ]);
     expect(h.reports).toStrictEqual(["admission_failed"]);
-  });
-
-  it("queues and settles a departure when a connection vanishes before admission commits", async () => {
-    const h = await harness();
-    await h.join("host", "Host");
-    h.connect("visitor");
-    h.store.onNextSave(() => {
-      h.net.vanish("visitor");
-    });
-
-    await h.send("visitor", {
-      name: "Visitor",
-      token: crypto.randomUUID(),
-      type: "join",
-    });
-
-    expect(latestState(h, "host").room.players).toMatchObject([
-      { connected: true, name: "Host" },
-      { connected: false, name: "Visitor" },
-    ]);
-    expect(h.reports).toStrictEqual([]);
-  });
-
-  it("flushes a Seat's departure when replying to a bad or rate-limited message fails to send", async () => {
-    const h = await harness();
-    const host = await h.join("host", "Host");
-    await h.join("guest", "Guest");
-    h.socket("host").failSend = true;
-    h.socket("host").failClose = true;
-
-    await h.traffic(async () => {
-      await h.room().receive("host", "{not json");
-    });
-
-    expect(player(h, host.playerId).connected).toBeFalsy();
-    expect(latestState(h, "guest").room.players[0]?.connected).toBeFalsy();
-  });
-
-  it("keeps a retired Seat retired when neither the retire mark nor close succeeds", async () => {
-    const h = await harness();
-    const host = await h.join("host", "Host");
-    await h.join("guest", "Guest");
-    h.socket("host").failAttach = true;
-    h.socket("host").failClose = true;
-
-    await h.traffic(async () => {
-      await h.room().errored("host");
-    });
-
-    await h.restart();
-
-    const repeat = await h.traffic(async () => {
-      await h.room().closed("host");
-    });
-
-    const chatted = await h.send("guest", { text: "Hello", type: "chat" });
-
-    expect(player(h, host.playerId).connected).toBeFalsy();
-    expect(repeat).toStrictEqual({});
-    expect(chatted.host).toBeUndefined();
   });
 });

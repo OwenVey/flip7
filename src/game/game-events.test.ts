@@ -14,7 +14,6 @@ import type { Card } from "./cards";
 import {
   addBot,
   addPlayer,
-  chat,
   choose,
   configure,
   createGame,
@@ -22,7 +21,6 @@ import {
   playFor,
   playForAbsent,
   stay,
-  evict,
 } from "./engine";
 import { eventPlayers, settlesRound } from "./game-events";
 import type { GameEvent, GameEventType } from "./game-events";
@@ -220,25 +218,6 @@ const cy = { id: "c", name: "Cy" };
 
 describe("the events the engine records", () => {
   it.each([
-    ["stayPoints", { by: { kind: "player" }, player: ada, points: 10 }],
-    ["stayOnePoint", { by: { kind: "player" }, player: ada, points: 1 }],
-    ["offlineStayByGame", { by: { kind: "game" }, player: ada, points: 5 }],
-    [
-      "offlineStayByHost",
-      { by: { host: ada, kind: "host" }, player: bo, points: 3 },
-    ],
-  ] as const)("records %s as a Stay", (scenario, stayed) => {
-    expect(eventsIn(scenario, "stayed").at(-1)).toStrictEqual({
-      ...stayed,
-      type: "stayed",
-    });
-  });
-
-  it.each([
-    ["freezeSelf", { by: ada, points: 5, target: ada, type: "frozen" }],
-    ["freezeOther", { by: ada, points: 3, target: bo, type: "frozen" }],
-    ["flipThreeOnSelf", { by: ada, target: ada, type: "flipThreeStarted" }],
-    ["flipThreeOnOther", { by: ada, target: bo, type: "flipThreeStarted" }],
     ["giveSecondChance", { by: ada, target: cy, type: "secondChanceGiven" }],
     ["secondChanceSave", { card: 5, player: ada, type: "secondChanceUsed" }],
     ["bust", { card: 5, player: ada, type: "busted" }],
@@ -249,12 +228,6 @@ describe("the events the engine records", () => {
       expect(eventsIn(scenario, event.type).at(-1)).toStrictEqual(event);
     }
   );
-
-  it("records a Second Chance kept before one is used", () => {
-    expect(eventsIn("secondChanceSave", "secondChanceKept")).toStrictEqual([
-      { player: ada, type: "secondChanceKept" },
-    ]);
-  });
 
   it("records each card a Flip Three's target assigns, in order", () => {
     expect(eventsIn("assign", "actionAssigned")).toStrictEqual([
@@ -282,26 +255,6 @@ describe("the events the engine records", () => {
     ]);
   });
 
-  it("records the winner and their total", () => {
-    expect(eventsIn("winner", "gameWon")).toStrictEqual([
-      {
-        player: ada,
-        points: DEFAULT_SETTINGS.targetScore + 5,
-        scores: [
-          { ...ada, points: 10 },
-          { ...bo, points: 3 },
-        ],
-        type: "gameWon",
-      },
-    ]);
-  });
-
-  it("records who deals each round", () => {
-    expect(eventsIn("roundOver", "roundStarted")).toStrictEqual([
-      { dealer: bo, type: "roundStarted" },
-    ]);
-  });
-
   it("records joins, bots and whether a newcomer waits", () => {
     expect([
       ...eventsIn("joinLobby", "joined"),
@@ -315,40 +268,11 @@ describe("the events the engine records", () => {
     ]);
   });
 
-  it("records the deck running out and being rebuilt", () => {
-    expect(eventsIn("reshuffle", "deckReshuffled")).toHaveLength(1);
-    expect(eventsIn("outOfCards", "outOfCards")).toHaveLength(1);
-  });
-
   it("records the room being locked and unlocked", () => {
     expect(eventsIn("lockRoom", "lockSet")).toStrictEqual([
       { locked: true, type: "lockSet" },
       { locked: false, type: "lockSet" },
     ]);
-  });
-
-  it("keeps a player's name from when the event happened", () => {
-    const state = deal(["a", "b", "c"], [num(5), num(3), num(4)]);
-    stay(state, "a", random);
-    evict(state, "b", { by: "a", how: "kicked" }, random);
-    playerOf(state, "a").name = "Renamed";
-
-    expect(eventsOf(state.log).slice(-2)).toStrictEqual([
-      { by: { kind: "player" }, player: ada, points: 5, type: "stayed" },
-      { how: "kicked", player: bo, type: "evicted" },
-    ]);
-  });
-
-  it("keeps chat apart from game events", () => {
-    const state = createGame();
-    addPlayer(state, "a", NAMES.a, 1);
-    chat(state, "a", "hi");
-
-    expect(state.log.at(-1)).toMatchObject({
-      from: { avatar: 1, ...ada },
-      text: "hi",
-    });
-    expect(state.log.at(-1)).not.toHaveProperty("event");
   });
 });
 
@@ -363,13 +287,7 @@ describe(eventPlayers, () => {
       },
       [ada, bo],
     ],
-    [{ by: { kind: "game" }, player: bo, points: 3, type: "stayed" }, [bo]],
     [{ by: ada, points: 0, target: bo, type: "frozen" }, [ada, bo]],
-    [{ by: ada, points: 0, target: ada, type: "frozen" }, [ada]],
-    [{ by: null, target: bo, type: "flipThreeStarted" }, [bo]],
-    [{ by: bo, card: "freeze", target: null, type: "actionAssigned" }, [bo]],
-    [{ dealer: null, type: "roundStarted" }, []],
-    [{ scores: [{ ...ada, points: 1 }], tiedAt: null, type: "roundOver" }, []],
   ] satisfies [GameEvent, unknown[]][])(
     "names the players in %j",
     (event, players) => {

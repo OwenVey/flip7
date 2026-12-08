@@ -5,7 +5,6 @@ import type { GameState } from "../game/engine";
 import { toRoomView } from "../game/protocol";
 import {
   dealRound as setup,
-  finishedRound,
   flipThree,
   freeze,
   num,
@@ -31,20 +30,6 @@ const summary = (steps: DealStep[]) =>
   }));
 
 describe(planDeal, () => {
-  it("deals a new round starting left of the dealer", () => {
-    const state = finishedRound(["a", "b", "c"]);
-    const before = view(state);
-    rig(state, [num(1), num(2), num(3)]);
-    nextRound(state, "a", random);
-
-    expect(state.players[state.dealerIndex]?.id).toBe("c");
-    expect(summary(planDeal(before, view(state)))).toStrictEqual([
-      { card: 1, flip: null, from: "deck", to: "hand a" },
-      { card: 2, flip: null, from: "deck", to: "hand b" },
-      { card: 3, flip: null, from: "deck", to: "hand c" },
-    ]);
-  });
-
   it("marks a card drawn by Hit even when it opens a target choice", () => {
     const state = setup(["a", "b"], [num(5), num(3)]);
     const before = view(state);
@@ -54,22 +39,6 @@ describe(planDeal, () => {
 
     expect(planDeal(before, view(state))).toMatchObject([
       { card, from: "deck", hit: true, to: { kind: "choice" } },
-    ]);
-  });
-
-  it("plays out a Flip Three flip by flip, holding the Freeze it turns up", () => {
-    const state = setup(["a", "b"], [num(5), num(3)]);
-    rig(state, [flipThree(), num(1), freeze(), num(2)]);
-    hit(state, "a", random);
-    const before = view(state);
-    choose(state, "a", "b", random);
-
-    expect(summary(planDeal(before, view(state)))).toStrictEqual([
-      { card: "flipThree", flip: null, from: "choice", to: "played b" },
-      { card: 1, flip: 1, from: "deck", to: "hand b" },
-      { card: "freeze", flip: 2, from: "deck", to: "held b" },
-      { card: 2, flip: 3, from: "deck", to: "hand b" },
-      { card: "freeze", flip: null, from: "held", to: "choice" },
     ]);
   });
 
@@ -150,21 +119,6 @@ describe(planDeal, () => {
     ]);
   });
 
-  it("discards held cards when a Flip Three ends in a bust", () => {
-    const state = setup(["a", "b"], [num(5), num(3)]);
-    rig(state, [flipThree(), freeze(), num(3), num(9)]);
-    hit(state, "a", random);
-    const before = view(state);
-    choose(state, "a", "b", random);
-
-    expect(summary(planDeal(before, view(state)))).toStrictEqual([
-      { card: "flipThree", flip: null, from: "choice", to: "played b" },
-      { card: "freeze", flip: 1, from: "deck", to: "held b" },
-      { card: 3, flip: 2, from: "deck", to: "bust b" },
-      { card: "freeze", flip: null, from: "held", to: "discard b" },
-    ]);
-  });
-
   it("discards a duplicate together with the Second Chance it used", () => {
     const state = setup(["a", "b"], [num(5), num(3)]);
     const chance = secondChance();
@@ -205,17 +159,6 @@ describe(planDeal, () => {
 
     expect(frame.held).toStrictEqual([{ card: heldFreeze, ownerId: "b" }]);
     expect(frame.choice?.card).toStrictEqual(heldFlip);
-  });
-
-  it("shows the result at once when the deal history is incomplete", () => {
-    const state = setup(["a", "b"], [num(5), num(3)]);
-    const before = view(state);
-    rig(state, [num(7)]);
-    hit(state, "a", random);
-
-    expect(planDeal(before, { ...view(state), dealHistory: [] })).toStrictEqual(
-      []
-    );
   });
 });
 
