@@ -31,7 +31,6 @@ import {
 import { applyListUpdate, listUpdateSince } from "./sequenced-list";
 import type { ListSpec, ListUpdate, ReceivedList } from "./sequenced-list";
 import { RoomSettingsSchema } from "./settings";
-import type { RoomSettings } from "./settings";
 import { clipText, NAME_TEXT_LIMIT } from "./text";
 
 export const HEARTBEAT_PING = "ping";
@@ -335,7 +334,7 @@ const SentRoomViewSchema = v.object({
   players: v.array(PlayerSchema),
   reactions: ReactionsSchema,
   round: nonNegativeInteger,
-  settings: v.looseObject(RoomSettingsSchema.entries),
+  settings: RoomSettingsSchema,
   spectatorCount: SpectatorCountSchema,
   turnId: NullableIdSchema,
   winner: WinnerSchema,
@@ -343,12 +342,7 @@ const SentRoomViewSchema = v.object({
 });
 
 /** The room view as sent: everything but the lists, which come as updates. */
-export type SentRoomView = Omit<
-  v.InferOutput<typeof SentRoomViewSchema>,
-  "settings"
-> & {
-  settings: RoomSettings;
-};
+export type SentRoomView = v.InferOutput<typeof SentRoomViewSchema>;
 
 export type RoomView = SentRoomView & RoomLists;
 
