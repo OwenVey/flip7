@@ -47,6 +47,10 @@ export default defineConfig({
         files: ["worker/*.test.ts"],
         rules: { "landmines-structure/colocated-tests": "off" },
       },
+      {
+        files: ["worker/virtual-modules.d.ts"],
+        rules: { "anti-slop/require-readable-spacing": "off" },
+      },
     ],
   },
   staged: { "*": "vp check --fix" },

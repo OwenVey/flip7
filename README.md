@@ -65,11 +65,11 @@ The host can tap another player's avatar, in the lobby's player list or at their
 
 ## Local development
 
-Use Node.js 26.12+ on the 26.x line and pnpm (the exact version is pinned in [package.json](package.json)). Vite runs the Worker and its Durable Objects locally in workerd. Local development needs no Cloudflare credentials or environment variables.
+Use Node.js 26.12+ on the 26.x line, pnpm (the exact version is pinned in [package.json](package.json)), and the [Vite+ global CLI](https://viteplus.dev/guide/global-cli) (`vp`), which runs the `vite-plus` version installed in the project. Vite runs the Worker and its Durable Objects locally in workerd. Local development needs no Cloudflare credentials or environment variables.
 
 ```sh
-pnpm install
-pnpm dev
+vp install
+vp dev
 ```
 
 Open [localhost:5173](http://localhost:5173), create a room, and copy its link.
@@ -82,14 +82,14 @@ The Solid Vite plugin enables its diagnostics bridge from the installed `@solidj
 
 | Command | What it does |
 | --- | --- |
-| `pnpm dev` | Starts the local app and Worker |
-| `pnpm test` | Runs the Vitest unit and integration suite once. Use `pnpm test --watch` for watch mode |
-| `pnpm test:e2e` | Builds the app, plays a two-player Room in Chromium against the local Worker. First run `pnpm exec playwright install --only-shell chromium` |
-| `pnpm check` | Checks formatting, lint and type-aware rules with Vite+ (`vp check`), using the Ultracite presets |
-| `pnpm exec vp check --fix` | Applies format and lint fixes |
-| `pnpm typecheck` | Regenerates Worker types and checks both TypeScript projects |
-| `pnpm build` | Builds the client and Worker |
-| `pnpm exec vp preview` | Previews the production build locally |
+| `vp dev` | Starts the local app and Worker |
+| `vp test` | Runs the Vitest unit and integration suite once. Use `vp test --watch` for watch mode |
+| `vp run test:e2e` | Builds the app, plays a two-player Room in Chromium against the local Worker. First run `vp exec playwright install --only-shell chromium` |
+| `vp check` | Checks formatting, lint, type-aware rules and types for the app and Worker, using the Ultracite presets |
+| `vp check --fix` | Applies format and lint fixes |
+| `vp build` | Builds the client and Worker |
+| `vp preview` | Previews the production build locally |
+| `vp exec knip` | Finds unused files, exports and dependencies |
 
 ## Architecture
 
@@ -100,15 +100,15 @@ The app uses Solid 2.0, ui-sdk, and Vite. Cloudflare Workers serves the app and 
 With access to a Cloudflare account, authenticate with the project's `cf` CLI, then build and deploy.
 
 ```sh
-pnpm exec cf auth login
-pnpm deploy
+vp exec cf auth login
+vp run deploy
 ```
 
 [cloudflare.config.ts](cloudflare.config.ts) defines the Worker and its `GAME_ROOM` binding. The deployment script builds to `.cloudflare/output/v1` and deploys that prebuilt output.
 
 ## Contributing
 
-Report bugs and propose changes in [GitHub Issues](https://github.com/OwenVey/flip7/issues). For player-facing bugs, include the steps to reproduce and what you expected to happen. Before opening a pull request, run `pnpm check`, `pnpm typecheck`, and the relevant commands in the [test workflow](docs/agents/testing.md). Installing dependencies also sets up the Vite+ pre-commit hook (`.vite-hooks/pre-commit`), which runs `vp staged` to format and fix staged files.
+Report bugs and propose changes in [GitHub Issues](https://github.com/OwenVey/flip7/issues). For player-facing bugs, include the steps to reproduce and what you expected to happen. Before opening a pull request, run `vp check` and the relevant commands in the [test workflow](docs/agents/testing.md). Installing dependencies also sets up the Vite+ pre-commit hook (`.vite-hooks/pre-commit`), which runs `vp staged` to format and fix staged files.
 
 ## License
 

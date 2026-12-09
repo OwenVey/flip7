@@ -20,7 +20,7 @@ Use the [README](README.md) for setup, game rules, and deployment. Before explor
 
 ## Room and game changes
 
-- Before changing or reviewing game behavior, including move eligibility, eviction, reconnects, or deal playback, read [Flip 7 rules](docs/flip-7-rules.md) and check the affected rules and fixtures. For behavior changes, run `pnpm test src/game/rules-acceptance.test.ts` and the relevant engine, room, or client tests. Update the spec and regression coverage when a rule intentionally changes.
+- Before changing or reviewing game behavior, including move eligibility, eviction, reconnects, or deal playback, read [Flip 7 rules](docs/flip-7-rules.md) and check the affected rules and fixtures. For behavior changes, run `vp test src/game/rules-acceptance.test.ts` and the relevant engine, room, or client tests. Update the spec and regression coverage when a rule intentionally changes.
 - Keep the Worker authoritative. Put move eligibility in `src/game/moves.ts` so the engine and UI use the same rules. Keep Cloudflare storage, alarms, and sockets in the Worker adapter so room behavior can be exercised in Vitest.
 - **Pre-launch: one current format.** The site hasn't launched, so no stored rooms, browser data or clients exist in an older shape. Change persisted room state (`GameState`, `StoredRoom`), browser storage and the wire protocol in place: make new fields required, set them in the constructors (`createGame`, `newStoredRoom`, `addPlayer`, `addBot`), and update every reader and fixture to the new shape. Leave out "saved before" fallbacks, `??` defaults for old data, migrations and tests of old shapes. Keep validating everything from the network or browser storage, so corrupt data is rejected or reset. The deployment-preservation groundwork (`format`, `PROTOCOL_VERSION`, unsupported-record handling, and ADR 0003) is already in place; keep the single-format rule for all other changes until launch.
 - Preserve rejoining by token, pending-move confirmation after reconnecting, and presence across multiple seats. Use `toRoomView` to project what the browser can see.
@@ -30,7 +30,7 @@ Use the [README](README.md) for setup, game rules, and deployment. Before explor
 - Fonts come from the `@fontsource` packages through Fontless, configured by the `fontless` plugin in `vite.config.ts`. Name a family only in the `--font-*` stacks in `src/styles/tokens.css`. Fontless adds its `@font-face` rules and metric fallbacks there, so don't write fallback families by hand.
 - Use only the three breakpoint sizes in every `@media` query: `40rem` and `64rem` widths (Tailwind's `sm` and `lg`) and `30rem` height (a phone on its side), and don't add a size. `SHEET_TABLE_QUERY` in `src/components/table-common.ts` repeats the sheet-table query (`(width < 64rem), (height <= 30rem)`) for `matchMedia`. `src/styles/breakpoints.test.ts` checks all of this. For a component's own width, use a `@container` query.
 - Take values from the tokens in `src/styles/tokens.css`, which is the only file with hex colors or `:root` variables: colors, `--text-*` for interface text, `--tracking-*`, `--leading-*`, and `--duration-*` for transitions. Use font weights 400, 600, 700 and 800 for Inter and 600 and 900 for numerals. Spacing follows Tailwind's steps: 0.125rem up to 1rem, then 0.25rem. Give a choreographed animation's timing a named local property. `src/styles/design-scale.test.ts` checks these.
-- Keep the app and Worker TypeScript configurations separate. The Worker types are generated under `.cloudflare/types` by `pnpm typecheck`.
+- Keep the app and Worker TypeScript configurations separate. `vp dev` and `vp build` generate the Worker types under `.cloudflare/types`; run `vp exec cf workers types` to regenerate them on their own.
 
 ## Solid 2.0
 
@@ -49,10 +49,10 @@ Button-like parts share the base `:is(...)` rule in `@layer components` in `src/
 
 ## Verification
 
-- Follow the [Ultracite code standards](.agents/skills/ultracite/references/code-standards.md), using the Solid conventions above for framework code. Use `pnpm check` (`vp check`: format, lint and type-aware checks) to verify and `pnpm exec vp check --fix <paths>` for targeted fixes.
+- Follow the [Ultracite code standards](.agents/skills/ultracite/references/code-standards.md), using the Solid conventions above for framework code. Use `vp check` (format, lint and type-aware checks) to verify and `vp check --fix <paths>` for targeted fixes.
 - The toolchain is Vite+ (`vp`). `vite.config.ts` holds the Vite, Vitest (`test`), oxlint (`lint`), oxfmt (`fmt`) and pre-commit (`staged`) config; the lint and format blocks extend the Ultracite presets. Import Vitest APIs from `vite-plus/test`.
-- When adding, pruning, or debugging tests, follow the [test workflow](docs/agents/testing.md). Start with `pnpm test --reporter=agent <path>`.
-- Run `pnpm typecheck` for TypeScript changes and `pnpm build` for changes that affect Worker setup, SSR, routing, or bundling.
+- When adding, pruning, or debugging tests, follow the [test workflow](docs/agents/testing.md). Start with `vp test --reporter=agent <path>`.
+- `vp check` type-checks both TypeScript projects. Run `vp build` for changes that affect Worker setup, SSR, routing, or bundling.
 
 ## Project workflow
 
