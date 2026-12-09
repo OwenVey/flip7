@@ -13,7 +13,7 @@ Assert a rule, a user-visible outcome, or a boundary contract. Use public comman
 
 ## Reproduce and verify
 
-1. Run `vp test --reporter=agent <path>` for compact failures, optionally with `-t '<test name>'`. `vp test list --filesOnly` lists every Vitest file without executing its body.
+1. Run `vp test --reporter=agent <path>` for compact failures, optionally with `-t '<test name>'`. `vp test list --filesOnly` lists every Vitest file without executing its body. While fixing failures, rerun only those with `vp test --reporter=agent --lastFailed`; for a quick check mid-change, `vp test --sinceLastRun` runs the tests whose dependencies changed since the last run, plus the ones that failed.
 2. For an end-to-end test, install Chromium with `vp exec playwright install --only-shell chromium`, then run `vp run test:e2e`. It builds the app and serves it with `vp preview` on port 4173, reusing a server already running there outside CI, and saves traces under `test-results/`. Inspect traces with `vp exec playwright show-trace <trace.zip>`. Each player sends its own `cf-connecting-ip`, since Room creation is rate limited per address. Run `vp exec playwright test --repeat-each 20` after changing a flow, to catch timing that only fails on some deals.
 3. For a regression, show the test fails on the old behavior, fix it, and rerun it.
 4. Run `vp test` before handoff. For rules changes, also follow the acceptance checks in [AGENTS.md](../../AGENTS.md#room-and-game-changes). Report the commands run and what passed; distinguish a missing browser or sandbox permission from a behavioral failure.
