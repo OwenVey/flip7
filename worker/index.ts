@@ -5,11 +5,13 @@ import { routeRequest } from "./route-request";
 
 export { GameRoom } from "./room";
 
-export default {
+const worker: ExportedHandler<Env> = {
   async fetch(request, env) {
     return await routeRequest(request, {
       fetchApp: async (routed) => await app.fetch(routed),
       fetchRoom: async (routed) => await routePartykitRequest(routed, env),
     });
   },
-} satisfies ExportedHandler<Env>;
+};
+
+export default worker;
