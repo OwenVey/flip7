@@ -5,14 +5,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "vp dev",
-    "build": "vp build",
-    "test": "vp test",
     "test:e2e": "vp build && playwright test",
-    "typecheck": "cf workers types && tsc --noEmit && tsc --noEmit -p worker/tsconfig.json",
     "deploy": "vp build && cf deploy --prebuilt",
-    "check": "vp check",
-    "knip": "knip",
     "prepare": "vp config --no-agent"
   },
   "dependencies": {

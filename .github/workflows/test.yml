@@ -23,9 +23,9 @@ jobs:
       - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           cache: true
-      - run: vp run typecheck
+      - run: vp exec cf workers types
       - run: vp check
-      - run: vp run test
+      - run: vp test
 
   e2e:
     runs-on: ubuntu-latest
