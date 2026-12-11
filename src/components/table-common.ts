@@ -6,7 +6,7 @@ import type { RoomConnection } from "../lib/room-connection";
 
 export const SCORES_TITLE = "Scores";
 export const ROUND_COUNT_MS = 320;
-export const SHEET_TABLE_QUERY = "(width < 64rem), (height <= 30rem)";
+const SHEET_TABLE_QUERY = "(width < 64rem), (height <= 30rem)";
 
 /** Tracks the sheet-table breakpoint after mount so Chat & Log mounts in one place per layout. */
 export const createSheetTable = () => {

@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { addPlayer, chat, choose, hit, nextRound, stay } from "../game/engine";
-import { gameAtFirstTurn, random, view } from "../test/deal-game";
+import { chat, choose, hit, stay } from "../game/engine";
+import { dealRound, random, view } from "../test/deal-game";
 import { readTransition } from "./deal-beats";
+
+const opening = [
+  { id: 1001, kind: "number", value: 5 },
+  { id: 1002, kind: "number", value: 3 },
+] as const;
+
+const names = { a: "Ada", b: "Ben", c: "Cat" };
+
+const gameAtFirstTurn = () => dealRound(["a", "b"], opening, names);
 
 const freeze = { id: 1003, kind: "freeze" } as const;
 const number = { id: 1004, kind: "number", value: 7 } as const;
@@ -130,17 +139,12 @@ describe(readTransition, () => {
   });
 
   it("settles a mid-batch Freeze on its target and credits the player who gave it", () => {
-    const game = gameAtFirstTurn();
-    addPlayer(game, "c", "Cat", 1);
-    game.phase = "roundOver";
-    game.round = 0;
-    game.dealerIndex = 1;
-    game.deck = [
-      { id: 1003, kind: "number", value: 8 },
-      { id: 1002, kind: "number", value: 3 },
-      { id: 1001, kind: "number", value: 5 },
-    ];
-    nextRound(game, "a", random);
+    const game = dealRound(
+      ["a", "b", "c"],
+      [...opening, { id: 1003, kind: "number", value: 8 }],
+      names
+    );
+
     game.deck = [
       { id: 1012, kind: "number", value: 11 },
       { id: 1011, kind: "flipThree" },

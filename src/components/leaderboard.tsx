@@ -224,7 +224,7 @@ const Leaderboard = (
           {(id, index) => (
             <Show when={ranked()[index()]}>
               {(entry) => {
-                const won = () => props.room.winnerIds.includes(id);
+                const won = () => props.room.winner?.id === id;
                 const left = () => isLeft(entry().player);
 
                 const medal = () =>

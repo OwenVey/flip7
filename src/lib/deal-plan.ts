@@ -5,8 +5,7 @@ import type { HeldCard, Player } from "../game/engine";
 import { roundStarted, sameGame } from "../game/protocol";
 import type { RoomView } from "../game/protocol";
 
-/** Beyond this many cards in one update, show the result without dealing it out. */
-export const MAX_DEALT_CARDS = 20;
+const MAX_DEALT_CARDS = 20;
 
 export type DealSpot =
   | { kind: "hand"; playerId: string }
@@ -20,9 +19,7 @@ export type DealSpot =
 export const leavesTable = (spot: DealSpot) =>
   spot.kind === "discard" || spot.kind === "played";
 
-export type StepEffect =
-  | { kind: "freeze"; byId: string | null }
-  | { kind: "gift" };
+type StepEffect = { kind: "freeze"; byId: string | null } | { kind: "gift" };
 
 export interface DealStep {
   card: Card;

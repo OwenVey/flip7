@@ -69,7 +69,6 @@ const room = (overrides: Partial<RoomView> = {}) => {
     spectatorCount: 0,
     turnId: "a",
     winner: null,
-    winnerIds: [],
     ...overrides,
   };
 
@@ -315,13 +314,17 @@ describe(tablePrompt, () => {
           kind: "waitForHost",
           text: "Waiting for Ana to play again or head back to the lobby.",
         },
-        headline: "Ana and Ben win!",
+        headline: "Ben wins!",
         winner: true,
         yours: false,
       },
       name: "tells guests the host decides what happens after the game",
       play: playback(),
-      view: room({ phase: "gameOver", turnId: null, winnerIds: ["a", "b"] }),
+      view: room({
+        phase: "gameOver",
+        turnId: null,
+        winner: { id: "b", name: "Ben", points: 205 },
+      }),
       viewer: "b",
     },
     {
@@ -337,7 +340,6 @@ describe(tablePrompt, () => {
         phase: "gameOver",
         turnId: null,
         winner: { id: "c", name: "Cleo", points: 205 },
-        winnerIds: ["c"],
       }),
       viewer: "a",
     },
@@ -607,7 +609,11 @@ describe(tablePrompt, () => {
     name: string;
     viewer: string;
   }[])("narrates settling moment: $name", ({ expected, moment, viewer }) => {
-    const view = room({ phase: "gameOver", turnId: null, winnerIds: ["b"] });
+    const view = room({
+      phase: "gameOver",
+      turnId: null,
+      winner: { id: "b", name: "Ben", points: 205 },
+    });
 
     expect(
       barPrompt(view, viewer, playback({ dealing: true, moment }))
@@ -669,13 +675,13 @@ describe("tablePrompt players and results", () => {
     });
   });
 
-  it("holds back round results, game over and winners until playback ends", () => {
+  it("holds back round results, game over and the winner until playback ends", () => {
     const roundOver = room({ phase: "roundOver" });
 
     const gameOver = room({
       phase: "gameOver",
       turnId: null,
-      winnerIds: ["b"],
+      winner: { id: "b", name: "Ben", points: 205 },
     });
 
     const during = playback({ dealing: true });

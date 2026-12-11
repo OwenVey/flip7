@@ -1,7 +1,8 @@
 /* oxlint-disable eslint/no-await-in-loop -- Card flights and Room updates must play in order. */
 
-import { calculateRoundScore, isActionCard } from "../game/cards";
+import { isActionCard } from "../game/cards";
 import type { Player } from "../game/engine";
+import { playerRoundScore } from "../game/player";
 import { sameGame } from "../game/protocol";
 import type { RoomView } from "../game/protocol";
 import { readTransition, SAVE_SETTLE_MS } from "./deal-beats";
@@ -99,16 +100,12 @@ const visibleRoundPoints = (
     return player.lastRound?.total ?? 0;
   }
 
-  if (player.status === "busted" || player.status === "out") {
-    return 0;
-  }
-
   const hand =
     incomingCardId === null
       ? player.hand
       : player.hand.filter((card) => card.id !== incomingCardId);
 
-  return calculateRoundScore(hand).total;
+  return playerRoundScore({ hand, status: player.status })?.total ?? 0;
 };
 
 /** Each player's round points as the table shows them. A card in flight counts once it lands. */

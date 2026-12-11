@@ -16,8 +16,8 @@ import {
 import { MAX_PLAYERS } from "../game/engine";
 import { availableMoves, MIN_PLAYERS } from "../game/moves";
 import type { RoomView } from "../game/protocol";
-import { hostName } from "../lib/host";
 import { createCopy } from "../lib/invite";
+import { hostName } from "../lib/player-name";
 import type { RoomChatLog } from "../lib/room-chat-log";
 import type { RoomConnection } from "../lib/room-connection";
 import { pop } from "../lib/table-motion";
@@ -127,15 +127,7 @@ export default function Lobby(props: {
           <Show
             when={props.playerId !== null}
             fallback={
-              <Show when={props.spectator}>
-                {(spectator) => (
-                  <SpectatorActions
-                    room={props.room}
-                    join={spectator().join}
-                    onStopWatching={spectator().onLeave}
-                  />
-                )}
-              </Show>
+              <SpectatorActions room={props.room} spectator={props.spectator} />
             }
           >
             <Show when={props.onWatchInstead}>

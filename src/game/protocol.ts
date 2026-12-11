@@ -127,12 +127,12 @@ export const cleanName = (raw: string) =>
   ).trim();
 
 /** The parts of the room view that are sent as new entries rather than in full. */
-export interface RoomLists {
+interface RoomLists {
   dealHistory: DealEvent[];
   log: LogEntry[];
 }
 
-export type RoomListName = keyof RoomLists;
+type RoomListName = keyof RoomLists;
 
 type ListEntry<K extends RoomListName> = RoomLists[K][number];
 
@@ -141,8 +141,7 @@ const ROOM_LISTS = {
   log: { limit: LOG_LIMIT, seqOf: (entry) => entry.id },
 } satisfies { [K in RoomListName]: ListSpec<ListEntry<K>> };
 
-/** Each list's new entries since the previous state message. */
-export type RoomListUpdates = { [K in RoomListName]: ListUpdate<ListEntry<K>> };
+type RoomListUpdates = { [K in RoomListName]: ListUpdate<ListEntry<K>> };
 
 /** Each list's sequence number, to remember what a broadcast sent. */
 export type ListSeqs = Record<RoomListName, number>;
@@ -338,11 +337,10 @@ const SentRoomViewSchema = v.object({
   spectatorCount: SpectatorCountSchema,
   turnId: NullableIdSchema,
   winner: WinnerSchema,
-  winnerIds: IdListSchema,
 });
 
 /** The room view as sent: everything but the lists, which come as updates. */
-export type SentRoomView = v.InferOutput<typeof SentRoomViewSchema>;
+type SentRoomView = v.InferOutput<typeof SentRoomViewSchema>;
 
 export type RoomView = SentRoomView & RoomLists;
 
@@ -350,8 +348,7 @@ export type RoomView = SentRoomView & RoomLists;
 export const sameGame = (previous: RoomView, current: RoomView) =>
   current.games === previous.games;
 
-/** Both views of the room show the same round of the same game. */
-export const sameRound = (previous: RoomView, current: RoomView) =>
+const sameRound = (previous: RoomView, current: RoomView) =>
   sameGame(previous, current) && current.round === previous.round;
 
 /** A round was dealt between two views of the room: a game started, or the next round began. */
@@ -445,7 +442,6 @@ export const toRoomView = (
     spectatorCount,
     turnId: state.turnId,
     winner: state.winner,
-    winnerIds: state.winnerIds,
   };
 
   return view;

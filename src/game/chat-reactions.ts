@@ -12,7 +12,7 @@ export type MessageReactions = Record<string, ReactionEmoji>;
 /** The reactions to each chat message, by message ID, then player ID. */
 export type ChatReactions = Map<number, Map<string, ReactionEmoji>>;
 
-export type ReactionCounts = Partial<Record<ReactionEmoji, number>>;
+type ReactionCounts = Partial<Record<ReactionEmoji, number>>;
 
 export const setReaction = (
   reactions: ChatReactions,

@@ -2,11 +2,7 @@ import { calculateRoundScore } from "../game/cards";
 import type { Player } from "../game/engine";
 import type { RoomView } from "../game/protocol";
 
-/**
- * Round points in play can still be lost to a bust. Locked points are safe:
- * the player stayed, was frozen or flipped 7.
- */
-export type RoundRisk = "none" | "at-risk" | "locked";
+type RoundRisk = "none" | "at-risk" | "locked";
 
 /**
  * What a player's score meter shows: the total they've banked, the round

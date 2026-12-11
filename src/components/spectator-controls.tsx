@@ -107,8 +107,7 @@ export interface Spectator {
   onLeave: () => void;
 }
 
-/** What a spectator's join form needs from the room connection. */
-export type SpectatorJoin = Required<
+type SpectatorJoin = Required<
   Pick<
     JoinFormProps,
     | "error"
@@ -124,8 +123,7 @@ export type SpectatorJoin = Required<
 /** A spectator's header actions: take a seat in a dialog, or leave back to the room's join screen. */
 export const SpectatorActions = (props: {
   room: RoomView;
-  join: SpectatorJoin;
-  onStopWatching: () => void;
+  spectator?: Spectator;
 }) => {
   const blocked = () => {
     if (props.room.players.length >= MAX_PLAYERS) {
@@ -138,85 +136,89 @@ export const SpectatorActions = (props: {
   };
 
   return (
-    <>
-      <Dialog
-        onOpenChange={(open) => {
-          if (open) {
-            props.join.onEdit();
-          }
-        }}
-      >
-        <Tooltip
-          content={blocked() || "Join as player"}
-          type={blocked() ? "description" : "label"}
-          compactOnly={!blocked()}
-          side="bottom"
-          trigger={(hint) => (
-            <DialogTrigger
-              {...hint}
-              class="spectator-action"
-              data-variant="solid"
-              aria-label="Join as player"
-              aria-disabled={blocked() ? "true" : undefined}
-              onClick={(event) => {
-                if (blocked()) {
-                  event.preventDefault();
-                }
-              }}
-            />
-          )}
-        >
-          <UserPlus size={16} aria-hidden="true" />
-          <span class="button-label" aria-hidden="true">
-            Join
-          </span>
-        </Tooltip>
-        <DialogContent class="join-dialog">
-          <header class="table-sheet-header">
-            <DialogTitle>Take a seat</DialogTitle>
-            <DialogCloseButton />
-          </header>
-          <ScrollFade viewportClass="table-sheet-body" label="Take a seat">
-            <JoinForm
-              embedded
-              room={props.room}
-              locked={props.room.settings.locked}
-              savedName={props.join.savedName}
-              savedAvatar={props.join.savedAvatar}
-              onJoin={props.join.onJoin}
-              error={props.join.error}
-              joining={props.join.joining}
-              unavailable={props.join.unavailable}
-              onEdit={props.join.onEdit}
-            />
-          </ScrollFade>
-        </DialogContent>
-      </Dialog>
-      <Tooltip
-        content="Leave room"
-        type="label"
-        compactOnly
-        side="bottom"
-        trigger={(hint) => (
-          <Button
-            {...hint}
-            class="spectator-action"
-            data-tone="danger"
-            aria-label="Leave room"
-            aria-disabled={props.join.joining ? "true" : undefined}
-            onClick={() => {
-              if (!props.join.joining) {
-                props.onStopWatching();
+    <Show when={props.spectator}>
+      {(spectator) => (
+        <>
+          <Dialog
+            onOpenChange={(open) => {
+              if (open) {
+                spectator().join.onEdit();
               }
             }}
-          />
-        )}
-      >
-        <LogOut size={16} aria-hidden="true" />
-        <span class="button-label" aria-hidden="true">
-          Leave
-        </span>
-      </Tooltip>
-    </>
+          >
+            <Tooltip
+              content={blocked() || "Join as player"}
+              type={blocked() ? "description" : "label"}
+              compactOnly={!blocked()}
+              side="bottom"
+              trigger={(hint) => (
+                <DialogTrigger
+                  {...hint}
+                  class="spectator-action"
+                  data-variant="solid"
+                  aria-label="Join as player"
+                  aria-disabled={blocked() ? "true" : undefined}
+                  onClick={(event) => {
+                    if (blocked()) {
+                      event.preventDefault();
+                    }
+                  }}
+                />
+              )}
+            >
+              <UserPlus size={16} aria-hidden="true" />
+              <span class="button-label" aria-hidden="true">
+                Join
+              </span>
+            </Tooltip>
+            <DialogContent class="join-dialog">
+              <header class="table-sheet-header">
+                <DialogTitle>Take a seat</DialogTitle>
+                <DialogCloseButton />
+              </header>
+              <ScrollFade viewportClass="table-sheet-body" label="Take a seat">
+                <JoinForm
+                  embedded
+                  room={props.room}
+                  locked={props.room.settings.locked}
+                  savedName={spectator().join.savedName}
+                  savedAvatar={spectator().join.savedAvatar}
+                  onJoin={spectator().join.onJoin}
+                  error={spectator().join.error}
+                  joining={spectator().join.joining}
+                  unavailable={spectator().join.unavailable}
+                  onEdit={spectator().join.onEdit}
+                />
+              </ScrollFade>
+            </DialogContent>
+          </Dialog>
+          <Tooltip
+            content="Leave room"
+            type="label"
+            compactOnly
+            side="bottom"
+            trigger={(hint) => (
+              <Button
+                {...hint}
+                class="spectator-action"
+                data-tone="danger"
+                aria-label="Leave room"
+                aria-disabled={spectator().join.joining ? "true" : undefined}
+                onClick={() => {
+                  if (!spectator().join.joining) {
+                    spectator().onLeave();
+                  }
+                }}
+              />
+            )}
+          >
+            <LogOut size={16} aria-hidden="true" />
+            <span class="button-label" aria-hidden="true">
+              Leave
+            </span>
+          </Tooltip>
+        </>
+      )}
+    </Show>
   );
 };

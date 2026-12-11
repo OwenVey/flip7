@@ -9,7 +9,7 @@ export const FIXTURE_BEN_ID = "22222222-2222-4222-8222-222222222222";
 export const FIXTURE_BOT_ID = "33333333-3333-4333-8333-333333333333";
 export const FIXTURE_ANA_TOKEN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 export const FIXTURE_BEN_TOKEN = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-export const FIXTURE_ANA_RECEIPT = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const FIXTURE_ANA_RECEIPT = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
 export const storedRoomV1 = () => ({
   botTurn: { at: FIXTURE_SAVED_AT + 500, playerId: FIXTURE_BOT_ID },
@@ -159,7 +159,6 @@ export const storedRoomV1 = () => ({
     turnAnchor: 0,
     turnId: FIXTURE_ANA_ID,
     winner: null,
-    winnerIds: [],
   },
   hostLeftAt: FIXTURE_SAVED_AT - 10_000,
   lastActiveAt: FIXTURE_SAVED_AT,

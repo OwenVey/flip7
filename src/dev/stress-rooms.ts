@@ -221,7 +221,7 @@ const playTo = (
   return chats;
 };
 
-export interface StressRoom {
+interface StressRoom {
   room: RoomView;
   playerId: string | null;
   typing: string[];
@@ -253,7 +253,7 @@ export const stressRoom = (
     unsent = playTo(state, spec, phase, viewerId, random);
   }
 
-  const [winnerId] = state.winnerIds;
+  const winnerId = state.winner?.id;
 
   if (
     spec.winnerLeaves === true &&

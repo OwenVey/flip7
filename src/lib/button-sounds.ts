@@ -17,8 +17,7 @@ export type ButtonCue = "press" | "release";
 const isActivationKey = (event: KeyboardEvent) =>
   event.key === "Enter" || event.key === " ";
 
-/** The enabled button-like control an event happened on, if any. */
-export const soundingControl = (target: EventTarget | null) => {
+const soundingControl = (target: EventTarget | null) => {
   if (!(target instanceof Element)) {
     return null;
   }
