@@ -147,8 +147,8 @@ const isDeckToHand = (step: DealStep) =>
 const isOrdinaryDealCard = (step: DealStep) =>
   isDeckToHand(step) && !step.flip && !isActionCard(step.card);
 
-const isBulkDeal = (steps: DealStep[], newRound: boolean) =>
-  newRound && steps.filter(isDeckToHand).length >= BULK_DEAL_MIN_CARDS;
+const isBulkDeal = (steps: DealStep[]) =>
+  steps.filter(isOrdinaryDealCard).length >= BULK_DEAL_MIN_CARDS;
 
 const holdsBeforeDiscard = (step: DealStep) =>
   step.partnerId !== null || step.card.kind === "secondChance";
@@ -373,7 +373,7 @@ export const createDealPlayback = (
 
   const playCards = async (transition: Transition) => {
     const { beats, signal, steps } = transition;
-    const bulkDeal = isBulkDeal(steps, beats.newRound);
+    const bulkDeal = isBulkDeal(steps);
 
     for (const [index, beat] of beats.cards.entries()) {
       if (signal.aborted) {
