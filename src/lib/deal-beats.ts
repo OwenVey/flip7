@@ -53,14 +53,14 @@ export interface CardBeat {
 }
 
 /** The sounds played and the vibration felt as one beat shows. */
-export interface BeatFeedback {
+interface BeatFeedback {
   cues: RoomCue[];
   /** For the viewer; playback drops it when the update didn't arrive live. */
   haptic: HapticOutcome | null;
 }
 
 /** The moment held after the last card, before the room settles. */
-export interface SettleBeat extends BeatFeedback {
+interface SettleBeat extends BeatFeedback {
   moment: PlaybackMoment;
   duration: number;
 }
@@ -247,7 +247,7 @@ const settledHaptic = (
   if (
     (current.phase === "gameOver" &&
       previous.phase !== "gameOver" &&
-      current.winnerIds.includes(playerId)) ||
+      current.winner?.id === playerId) ||
     (player?.status === "flipSeven" && priorStatus !== "flipSeven")
   ) {
     return "celebrate";

@@ -85,6 +85,17 @@ describe("the Move sequence", () => {
 });
 
 describe("winning and leaving", () => {
+  it("keeps playing without a winner when leaders tie at the target", () => {
+    const state = setup(["a", "b"], [num(5), num(3)]);
+    player(state, "a").score = 195;
+    player(state, "b").score = 197;
+    stay(state, "a", random);
+    stay(state, "b", random);
+
+    expect(state.phase).toBe("roundOver");
+    expect(state.winner).toBeNull();
+  });
+
   it("retains a departed winner in the room view after chat rolls the log over", () => {
     const state = setup(["a", "b"], [num(10), num(3)]);
     player(state, "a").score = 195;
@@ -317,20 +328,15 @@ describe("the game log", () => {
 describe("playing again", () => {
   it("starts a fresh game straight from game over", () => {
     const state = setup(["a", "b"], [num(5), num(3)]);
+    player(state, "a").score = 195;
+    player(state, "b").score = 196;
     stay(state, "a", random);
     stay(state, "b", random);
-    state.phase = "gameOver";
-    state.winnerIds = ["a"];
-    state.winner = { id: "a", name: "a", points: 250 };
-
-    player(state, "a").score = 250;
-    player(state, "b").score = 210;
+    expect(state.winner).toStrictEqual({ id: "a", name: "a", points: 200 });
 
     startGame(state, "a", random);
 
-    expect(state.phase).toBe("playing");
-    expect(state.round).toBe(1);
-    expect(state).toMatchObject({ winner: null, winnerIds: [] });
+    expect(state).toMatchObject({ phase: "playing", round: 1, winner: null });
     expect(state.players.map(({ score }) => score)).toStrictEqual([0, 0]);
     expect(state.log.at(-1)?.game).toBe(2);
   });
@@ -555,7 +561,9 @@ describe("round cleanup and move guards", () => {
 
     player(state, "b").score = 200;
     stay(state, "b", random);
+    expect(state.winner?.id).toBe("b");
     backToLobby(state, "a");
+    expect(state.winner).toBeNull();
 
     expect({
       bustCard: player(state, "a").bustCard,

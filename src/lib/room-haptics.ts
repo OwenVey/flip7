@@ -18,12 +18,8 @@ const PATTERNS: Record<RoomHapticCue, number | number[]> = {
   turn: [24, 55, 24],
 };
 
-/**
- * Wraps haptic playback so the Move alert's vibration never cuts off an
- * outcome that vibrated in the same task, such as a Second Chance save on the
- * frame that also hands you the Move.
- */
-export const turnYieldsToOutcome = (play: (cue: RoomHapticCue) => void) => {
+// WARNING: A Move alert in the same task can interrupt the outcome vibration.
+const turnYieldsToOutcome = (play: (cue: RoomHapticCue) => void) => {
   let outcomePlayed = false;
 
   return (cue: RoomHapticCue) => {

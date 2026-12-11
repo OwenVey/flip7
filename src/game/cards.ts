@@ -29,7 +29,7 @@ type CardSpec = WithoutId<Card>;
 
 export const HIGHEST_NUMBER = 12;
 export const ADDITIVE_MODIFIER_VALUES = [2, 4, 6, 8, 10] as const;
-export const COPIES_OF_EACH_ACTION = 3;
+const COPIES_OF_EACH_ACTION = 3;
 export const FLIP_SEVEN_COUNT = 7;
 export const FLIP_SEVEN_BONUS = 15;
 
@@ -112,12 +112,14 @@ export const countUniqueNumberCards = (cards: readonly Card[]) =>
   uniqueNumberValues(cards).size;
 
 export const calculateRoundScore = (cards: readonly Card[]) => {
+  const numbers = new Set<number>();
   let numberCardPoints = 0;
   let modifierPoints = 0;
   let hasMultiplier = false;
 
   for (const card of cards) {
     if (card.kind === "number") {
+      numbers.add(card.value);
       numberCardPoints += card.value;
     } else if (card.kind === "modifier") {
       modifierPoints += card.value;
@@ -126,8 +128,7 @@ export const calculateRoundScore = (cards: readonly Card[]) => {
     }
   }
 
-  const earnedFlipSevenBonus =
-    countUniqueNumberCards(cards) >= FLIP_SEVEN_COUNT;
+  const earnedFlipSevenBonus = numbers.size >= FLIP_SEVEN_COUNT;
 
   const total =
     numberCardPoints * (hasMultiplier ? 2 : 1) +

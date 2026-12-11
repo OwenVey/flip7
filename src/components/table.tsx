@@ -129,15 +129,10 @@ export default function Table(
             <Show
               when={props.playerId !== null}
               fallback={
-                <Show when={props.spectator}>
-                  {(spectator) => (
-                    <SpectatorActions
-                      room={props.latestRoom ?? props.room}
-                      join={spectator().join}
-                      onStopWatching={spectator().onLeave}
-                    />
-                  )}
-                </Show>
+                <SpectatorActions
+                  room={props.latestRoom ?? props.room}
+                  spectator={props.spectator}
+                />
               }
             >
               <LeaveRoom

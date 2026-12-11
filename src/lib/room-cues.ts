@@ -73,7 +73,7 @@ const gameOverCue = (
 
   const seated = current.players.some(({ id }) => id === playerId);
 
-  return seated && playerId !== null && !current.winnerIds.includes(playerId)
+  return seated && playerId !== null && current.winner?.id !== playerId
     ? ("lose" as const)
     : ("win" as const);
 };

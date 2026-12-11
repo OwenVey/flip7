@@ -1,19 +1,13 @@
-import {
-  buildDeck,
-  calculateRoundScore,
-  countUniqueNumberCards,
-  uniqueNumberValues,
-} from "./cards";
+import { buildDeck, countUniqueNumberCards, uniqueNumberValues } from "./cards";
 import type { Card } from "./cards";
 import type { ActionCardChoice, Player, RoundStatus } from "./engine";
 import { canStay } from "./moves";
 import type { PlayMove } from "./moves";
+import { playerRoundScore } from "./player";
 
-/** Hit while the chance of busting on the next card is below this. */
-export const BOT_RISK = 0.3;
+const BOT_RISK = 0.3;
 
-/** The risk a bot accepts when it's far behind the leader late in a game. */
-export const BOT_CATCH_UP_RISK = 0.4;
+const BOT_CATCH_UP_RISK = 0.4;
 
 /** How far behind the leader a bot must be to play catch-up. */
 export const BOT_CATCH_UP_GAP = 50;
@@ -55,9 +49,6 @@ const visibleCards = (view: BotView) =>
     player.bustCard ? [...player.hand, player.bustCard] : player.hand
   );
 
-const roundPoints = (player: BotPlayer) =>
-  player.status === "busted" ? 0 : calculateRoundScore(player.hand).total;
-
 /**
  * The chance that the next card duplicates a Number card in `hand`, counting
  * only the cards that aren't face up on the table.
@@ -80,33 +71,14 @@ export const bustChance = (view: BotView, hand: readonly Card[]) => {
   return Math.min(1, danger / unseen);
 };
 
-const standing = (player: BotPlayer) => player.score + roundPoints(player);
+const standing = (player: BotPlayer) =>
+  player.score + (playerRoundScore(player)?.total ?? 0);
 
-const wouldWinByStaying = (view: BotView, bot: BotPlayer) => {
-  const total = standing(bot);
-
-  if (total < view.targetScore) {
-    return false;
-  }
-
-  return view.players.every(
-    (other) => other.id === bot.id || standing(other) < total
-  );
-};
-
-const acceptedRisk = (view: BotView, bot: BotPlayer) => {
-  const leader = Math.max(
-    ...view.players.map((player) =>
-      CATCH_UP_STATUSES.has(player.status) ? standing(player) : player.score
-    )
-  );
-
-  const behind = leader - standing(bot) >= BOT_CATCH_UP_GAP;
-
-  return behind && leader >= view.targetScore * BOT_LATE_GAME_FRACTION
+const acceptedRisk = (targetScore: number, total: number, leader: number) =>
+  leader - total >= BOT_CATCH_UP_GAP &&
+  leader >= targetScore * BOT_LATE_GAME_FRACTION
     ? BOT_CATCH_UP_RISK
     : BOT_RISK;
-};
 
 const HIT = { type: "hit" } satisfies PlayMove;
 const STAY = { type: "stay" } satisfies PlayMove;
@@ -116,7 +88,24 @@ const decideTurn = (view: BotView, bot: BotPlayer) => {
     return HIT;
   }
 
-  if (wouldWinByStaying(view, bot)) {
+  const total = standing(bot);
+  let bestOpponent = -Infinity;
+  let leader = total;
+
+  for (const player of view.players) {
+    if (player.id === bot.id) {
+      continue;
+    }
+
+    const points = standing(player);
+    bestOpponent = Math.max(bestOpponent, points);
+    leader = Math.max(
+      leader,
+      CATCH_UP_STATUSES.has(player.status) ? points : player.score
+    );
+  }
+
+  if (total >= view.targetScore && total > bestOpponent) {
     return STAY;
   }
 
@@ -124,7 +113,10 @@ const decideTurn = (view: BotView, bot: BotPlayer) => {
     return HIT;
   }
 
-  return bustChance(view, bot.hand) < acceptedRisk(view, bot) ? HIT : STAY;
+  return bustChance(view, bot.hand) <
+    acceptedRisk(view.targetScore, total, leader)
+    ? HIT
+    : STAY;
 };
 
 const pickBest = (
@@ -132,9 +124,13 @@ const pickBest = (
   score: (player: BotPlayer) => number
 ) => {
   let best: BotPlayer | undefined;
+  let bestScore = -Infinity;
 
   for (const candidate of candidates) {
-    if (best === undefined || score(candidate) > score(best)) {
+    const points = score(candidate);
+
+    if (points > bestScore) {
+      bestScore = points;
       best = candidate;
     }
   }

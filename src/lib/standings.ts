@@ -52,24 +52,5 @@ export const finalStandings = (room: Pick<RoomView, "players" | "winner">) => {
   return rankPlayers(players);
 };
 
-/** The winners' names, for a headline. */
-export const winnerNames = (
-  room: Pick<RoomView, "players" | "winner" | "winnerIds">
-) => {
-  const winnerIds = new Set(room.winnerIds);
-  const names: string[] = [];
-
-  for (const { player } of finalStandings(room)) {
-    if (winnerIds.has(player.id)) {
-      names.push(player.name);
-    }
-  }
-
-  return names;
-};
-
-/** Headline naming the winners: "Ana wins!" or "Ana and Ben win!". */
-export const winnersHeadline = (names: readonly string[]) =>
-  names.length > 1
-    ? `${names.join(" and ")} win!`
-    : `${names[0] ?? "Someone"} wins!`;
+export const winnerHeadline = (room: Pick<RoomView, "winner">) =>
+  `${room.winner?.name ?? "Someone"} wins!`;
