@@ -24,7 +24,7 @@ interface QueuedRoom {
 
 const FLIGHT_MS = 280;
 const HURRIED_FLIGHT_MS = 140;
-const BULK_DEAL_MIN_CARDS = 5;
+const BULK_DEAL_MIN_PLAYERS = 5;
 const BULK_SETTLE_MS = 140;
 const PAUSE_MS = 40;
 const FLIP_PAUSE_MS = 220;
@@ -147,8 +147,16 @@ const isDeckToHand = (step: DealStep) =>
 const isOrdinaryDealCard = (step: DealStep) =>
   isDeckToHand(step) && !step.flip && !isActionCard(step.card);
 
-const isBulkDeal = (steps: DealStep[], newRound: boolean) =>
-  newRound && steps.filter(isDeckToHand).length >= BULK_DEAL_MIN_CARDS;
+const isOpeningDraw = (step: DealStep) =>
+  step.from === "deck" && !step.flip && step.hit === undefined;
+
+const isBulkDealCard = (step: DealStep) =>
+  isOpeningDraw(step) && isOrdinaryDealCard(step);
+
+const isBulkDeal = (steps: DealStep[], room: RoomView) =>
+  steps.some(isOpeningDraw) &&
+  room.players.filter((player) => player.status !== "out").length >=
+    BULK_DEAL_MIN_PLAYERS;
 
 const holdsBeforeDiscard = (step: DealStep) =>
   step.partnerId !== null || step.card.kind === "secondChance";
@@ -372,8 +380,8 @@ export const createDealPlayback = (
   };
 
   const playCards = async (transition: Transition) => {
-    const { beats, signal, steps } = transition;
-    const bulkDeal = isBulkDeal(steps, beats.newRound);
+    const { beats, current, signal, steps } = transition;
+    const bulkDeal = isBulkDeal(steps, current);
 
     for (const [index, beat] of beats.cards.entries()) {
       if (signal.aborted) {
@@ -413,7 +421,7 @@ export const createDealPlayback = (
         }
       }
 
-      const bulkCard = bulkDeal && isOrdinaryDealCard(beat.step);
+      const bulkCard = bulkDeal && isBulkDealCard(beat.step);
       const context = { ...transition, beat, bulkCard, index };
       await flyCard(
         context,
@@ -434,7 +442,7 @@ export const createDealPlayback = (
       !signal.aborted &&
       bulkDeal &&
       lastStep !== undefined &&
-      isOrdinaryDealCard(lastStep)
+      isBulkDealCard(lastStep)
     ) {
       await waitForPause(BULK_SETTLE_MS, signal);
     }
