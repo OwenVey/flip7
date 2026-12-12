@@ -1,3 +1,4 @@
+import { calculateRoundScore } from "./cards";
 import type { Card, RoundScore } from "./cards";
 
 export const ROUND_STATUSES = [
@@ -29,3 +30,12 @@ export interface Player {
 
 export const isOnlineHuman = (player: Pick<Player, "bot" | "connected">) =>
   player.connected && !player.bot;
+
+/** A nonparticipant has no result. A bust scores zero even with cards still on the table. */
+export const playerRoundScore = ({
+  hand,
+  status,
+}: Pick<Player, "hand" | "status">) =>
+  status === "out"
+    ? null
+    : calculateRoundScore(status === "busted" ? [] : hand);

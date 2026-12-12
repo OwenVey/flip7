@@ -12,9 +12,8 @@ import { stepPlayerId } from "./deal-plan";
 import type { DealStep } from "./deal-plan";
 import { pointsOf } from "./deal-playback";
 import type { DealPlaybackView } from "./deal-playback";
-import { hostName } from "./host";
-import { nameOf } from "./player-name";
-import { rankPlayers, winnerNames, winnersHeadline } from "./standings";
+import { hostName, nameOf } from "./player-name";
+import { rankPlayers, winnerHeadline } from "./standings";
 
 /**
  * Which controls the action bar offers alongside the Table prompt: Hit and
@@ -22,7 +21,7 @@ import { rankPlayers, winnerNames, winnersHeadline } from "./standings";
  * lobby with Play again when `canStart`, or a line saying who the room is
  * waiting for in place of the host's buttons.
  */
-export type PromptControls =
+type PromptControls =
   | { kind: "none" }
   | {
       kind: "turn";
@@ -202,7 +201,7 @@ const gameOverPrompt = (room: RoomView, moves: AvailableMoves) =>
           kind: "waitForHost",
           text: `Waiting for ${hostName(room)} to play again or head back to the lobby.`,
         },
-    headline: winnersHeadline(winnerNames(room)),
+    headline: winnerHeadline(room),
     winner: true,
   }) satisfies Prompt;
 
@@ -506,7 +505,7 @@ const playerPrompt = (
     pick,
     unpickable: choosing && pick === null,
     waitingOn: playback.moment === null && moves.waitingOn?.playerId === id,
-    winner: gameOver && room.winnerIds.includes(id),
+    winner: gameOver && room.winner?.id === id,
   } satisfies PlayerPrompt;
 };
 

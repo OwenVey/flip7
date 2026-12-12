@@ -87,7 +87,7 @@ const createTabAlert = (
   return () => (blink() === "lit" ? MOVE_ALERT_TITLE : title());
 };
 
-export type MoveAlertView = Pick<
+type MoveAlertView = Pick<
   DealPlaybackView,
   "actionsDisabled" | "dealing" | "room"
 >;

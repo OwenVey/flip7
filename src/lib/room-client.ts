@@ -31,7 +31,7 @@ export type ConnectionStatus =
   | "removed"
   | "busy";
 
-export interface Notice {
+interface Notice {
   id: number;
   message: string;
   confirmed?: boolean;
@@ -71,7 +71,7 @@ export type RoomReaders<Fields extends keyof RoomClientState> = {
  * The socket the room client talks through. `send` returns false when the frame couldn't be sent.
  * `reconnect` retries the current socket. `replace` starts over with a fresh socket.
  */
-export interface RoomSocket {
+interface RoomSocket {
   isOpen: () => boolean;
   send: (frame: string) => boolean;
   reconnect: () => void;

@@ -20,7 +20,7 @@ import { createTableOpening, nudge, revealOwnSeat } from "./table-motion";
 import { confirmedMoveKey, tablePrompt } from "./table-prompt";
 
 /** What the Room table reads from the connection to the room. */
-export type RoomTableSource = RoomReaders<
+type RoomTableSource = RoomReaders<
   "canAct" | "playerId" | "room" | "staysInRoom" | "syncId" | "watching"
 >;
 

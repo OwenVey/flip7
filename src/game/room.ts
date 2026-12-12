@@ -30,7 +30,7 @@ export interface RoomStore {
 }
 
 /** An OPEN connection as the Room's connections list it. */
-export interface ListedConnection extends OpenConnection {
+interface ListedConnection extends OpenConnection {
   /** Retired connections are on their way out: the Room no longer seats, sends to or counts them. */
   retired: boolean;
 }

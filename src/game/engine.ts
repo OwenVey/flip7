@@ -9,7 +9,7 @@ import {
 import type { ActionCardState } from "./action-card-resolution";
 import { decideBotMove } from "./bot";
 import { buildDeck, calculateRoundScore, shuffle } from "./cards";
-import type { Card, Random, RoundScore } from "./cards";
+import type { Card, Random } from "./cards";
 import type { ReactionEmoji } from "./chat-reactions";
 import type { DealEvent } from "./deal-events";
 import { GameError } from "./game-error";
@@ -42,6 +42,7 @@ import {
 } from "./moves";
 import type { Move, PlayMove, SequencedMove } from "./moves";
 import { nameKey, sameName } from "./names";
+import { playerRoundScore } from "./player";
 import type { Player, RoundStatus } from "./player";
 import { DEFAULT_SETTINGS } from "./settings";
 import type { RoomSettings } from "./settings";
@@ -54,15 +55,13 @@ export type { ActionCardChoice, HeldCard } from "./action-card-resolution";
 
 export { GameError } from "./game-error";
 
-export { named } from "./game-events";
-
 export type { Player, RoundStatus } from "./player";
 
 export { DEAL_HISTORY_LIMIT } from "./deal-events";
 
 export const PHASES = ["lobby", "playing", "roundOver", "gameOver"] as const;
 
-export type Phase = (typeof PHASES)[number];
+type Phase = (typeof PHASES)[number];
 
 interface RoundState extends ActionCardState {
   turnId: string | null;
@@ -85,7 +84,6 @@ export interface GameState extends RoundState, GameLogState {
   games: number;
   dealerIndex: number;
   turnAnchor: number;
-  winnerIds: string[];
   winner: LoggedScore | null;
   /** Counts cards drawn for the life of the room. */
   drawSeq: number;
@@ -136,7 +134,6 @@ export const createGame = () => {
     settings: { ...DEFAULT_SETTINGS },
     turnAnchor: 0,
     winner: null,
-    winnerIds: [],
   };
 
   return state;
@@ -223,32 +220,17 @@ const closeRound = (state: GameState) => {
 const finishRound = (state: GameState) => {
   closeRound(state);
 
+  const scores: LoggedScore[] = [];
+
   for (const player of state.players) {
-    if (player.status === "out") {
-      player.lastRound = null;
-      continue;
+    player.lastRound = playerRoundScore(player);
+
+    if (player.lastRound !== null) {
+      const { total } = player.lastRound;
+      player.score += total;
+      scores.push({ ...named(player), points: total });
     }
-
-    const score: RoundScore =
-      player.status === "busted"
-        ? {
-            doubled: false,
-            flipSeven: false,
-            modifiers: 0,
-            numbers: 0,
-            total: 0,
-          }
-        : calculateRoundScore(player.hand);
-
-    player.lastRound = score;
-    player.score += score.total;
   }
-
-  const scores = state.players.flatMap((player) =>
-    player.lastRound === null
-      ? []
-      : [{ id: player.id, name: player.name, points: player.lastRound.total }]
-  );
 
   const best = Math.max(...state.players.map((player) => player.score));
   const leaders = state.players.filter((player) => player.score === best);
@@ -257,7 +239,6 @@ const finishRound = (state: GameState) => {
 
   if (best >= targetScore && leaders.length === 1 && winner !== undefined) {
     state.phase = "gameOver";
-    state.winnerIds = [winner.id];
     state.winner = { ...named(winner), points: best };
     recordGameEvent(state, {
       player: named(winner),
@@ -557,7 +538,6 @@ export const startGame = (
   state.games += 1;
   state.round = 0;
   state.winner = null;
-  state.winnerIds = [];
   state.dealerIndex = Math.floor(random() * state.players.length) - 1;
   startRound(state, random);
 };
@@ -736,6 +716,7 @@ export const backToLobby = (
 
   moveOn(state);
   state.phase = "lobby";
+  state.winner = null;
   state.round = 0;
 
   clearRoundTable(state, "out");

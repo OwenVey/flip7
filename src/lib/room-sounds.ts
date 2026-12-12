@@ -53,8 +53,7 @@ const filesOf = (name: Sound) => {
       );
 };
 
-/** Picks one of `count` recordings at random, never the one played last. */
-export const pickVariant = (
+const pickVariant = (
   count: number,
   last: number | undefined,
   random = Math.random

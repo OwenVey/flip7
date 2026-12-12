@@ -6,6 +6,5 @@
     "@fontsource-variable/inter",
     "@fontsource/bungee",
     "@solidjs/diagnostics"
-  ],
-  "ignoreExportsUsedInFile": true
+  ]
 }

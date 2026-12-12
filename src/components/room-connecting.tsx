@@ -5,7 +5,7 @@ import { paths } from "../router";
 import CardBackMark from "./card-back-mark";
 import StatusScreen from "./status-screen";
 
-export const SLOW_CONNECTION_MS = 8000;
+const SLOW_CONNECTION_MS = 8000;
 
 const RoomConnecting = (props: {
   code: string;

@@ -16,7 +16,7 @@ export const UNSUPPORTED_SINCE_KEY = "unsupportedSince";
 
 const VersionedRecordSchema = v.looseObject({ format: integer });
 
-export type VersionedRecord = v.InferOutput<typeof VersionedRecordSchema>;
+type VersionedRecord = v.InferOutput<typeof VersionedRecordSchema>;
 
 interface RoomWrites {
   delete: (key: string) => Promise<boolean>;
@@ -33,7 +33,7 @@ export interface RoomStorage extends RoomWrites {
   transaction: (write: (txn: RoomWrites) => Promise<void>) => Promise<void>;
 }
 
-export type StoredRoomMigration = (record: VersionedRecord) => VersionedRecord;
+type StoredRoomMigration = (record: VersionedRecord) => VersionedRecord;
 
 export interface RoomStoreOptions {
   currentFormat?: number;

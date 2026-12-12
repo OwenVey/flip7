@@ -77,7 +77,11 @@ describe(readRoomFeedback, () => {
     expect(
       readRoomFeedback(
         before,
-        { ...bust, phase: "gameOver", winnerIds: ["me"] },
+        {
+          ...bust,
+          phase: "gameOver",
+          winner: { id: "me", name: "Me", points: 205 },
+        },
         "me",
         new Set(["bust"])
       )
@@ -110,7 +114,7 @@ describe(readRoomFeedback, () => {
     const over: RoomView = {
       ...before,
       phase: "gameOver",
-      winnerIds: ["opponent"],
+      winner: { id: "opponent", name: "Opp", points: 205 },
     };
 
     expect({

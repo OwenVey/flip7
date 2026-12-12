@@ -19,8 +19,8 @@ import {
 
 import type { RoomView } from "../game/protocol";
 import { createCountUp } from "../lib/count-up";
-import { hostName } from "../lib/host";
-import { finalStandings, winnersHeadline } from "../lib/standings";
+import { hostName } from "../lib/player-name";
+import { finalStandings, winnerHeadline } from "../lib/standings";
 import { DialogCloseButton } from "./close-button";
 import PlayerAvatar from "./player-avatar";
 import ScrollFade from "./scroll-fade";
@@ -104,20 +104,9 @@ export default function GameOverDialog(props: {
 
   const standings = createMemo(() => finalStandings(props.room));
 
-  const winnerIds = createMemo(() => new Set(props.room.winnerIds));
+  const iWon = () => props.room.winner?.id === props.playerId;
 
-  const winners = () =>
-    standings().filter((entry) => winnerIds().has(entry.player.id));
-
-  const iWon = () => props.playerId !== null && winnerIds().has(props.playerId);
-
-  const title = () => {
-    if (iWon()) {
-      return winners().length > 1 ? "You share the win!" : "You win!";
-    }
-
-    return winnersHeadline(winners().map((entry) => entry.player.name));
-  };
+  const title = () => (iWon() ? "You win!" : winnerHeadline(props.room));
 
   const summary = () => {
     const mine = standings().find(
@@ -172,7 +161,7 @@ export default function GameOverDialog(props: {
                     entry().player.id === props.playerId ? "" : undefined
                   }
                   data-winner={
-                    winnerIds().has(entry().player.id) ? "" : undefined
+                    props.room.winner?.id === entry().player.id ? "" : undefined
                   }
                 >
                   <span class="game-over-rank">{entry().rank}</span>

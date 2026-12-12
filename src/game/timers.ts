@@ -22,12 +22,12 @@ export const BOT_DELAY_MS = 500;
 /** How long a bot waits when the host has sped bots up. */
 export const FAST_BOT_DELAY_MS = 200;
 
-export interface Stall {
+interface Stall {
   playerId: string;
   since: number;
 }
 
-export interface BotTurn {
+interface BotTurn {
   playerId: string;
   at: number;
 }

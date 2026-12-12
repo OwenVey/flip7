@@ -83,7 +83,6 @@ const GameStateSchema: v.GenericSchema<unknown, GameState> = v.object({
   turnAnchor: integer,
   turnId: NullableIdSchema,
   winner: WinnerSchema,
-  winnerIds: IdListSchema,
 });
 
 export const StoredRoomSchema = v.object({

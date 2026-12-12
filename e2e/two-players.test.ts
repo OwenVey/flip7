@@ -49,7 +49,7 @@ const takeSeat = async (page: Page, name: string) => {
   await expect(playerList(page)).toContainText(name);
 };
 
-const startTwoPlayerGame = async (
+const createTwoPlayerLobby = async (
   browser: Browser,
   contexts: BrowserContext[]
 ) => {
@@ -69,17 +69,24 @@ const startTwoPlayerGame = async (
   await guest.page.goto(roomUrl);
   await takeSeat(guest.page, guest.name);
   await expect(playerList(host.page)).toContainText(guest.name);
-  await host.page.getByRole("button", { name: "Start game" }).click();
 
   return { guest, host, roomUrl };
 };
 
-const test = base.extend<{ game: TwoPlayerGame }>({
-  game: async ({ browser }, use) => {
+const startGame = async (lobby: TwoPlayerGame) => {
+  await lobby.host.page.getByRole("button", { name: "Start game" }).click();
+};
+
+const test = base.extend<{ game: TwoPlayerGame; lobby: TwoPlayerGame }>({
+  game: async ({ lobby }, use) => {
+    await startGame(lobby);
+    await use(lobby);
+  },
+  lobby: async ({ browser }, use) => {
     const contexts: BrowserContext[] = [];
 
     try {
-      await use(await startTwoPlayerGame(browser, contexts));
+      await use(await createTwoPlayerLobby(browser, contexts));
     } finally {
       await Promise.all(
         contexts.map(async (context) => {
@@ -311,4 +318,23 @@ test("a player who reopens the Room rejoins by token", async ({ game }) => {
   await expect(
     reopened.getByRole("heading", { name: "Take a seat" })
   ).toBeHidden();
+});
+
+test("a Spectator can open the join dialog in the lobby and leave from the table", async ({
+  lobby,
+  page,
+}) => {
+  await page.goto(lobby.roomUrl);
+  const watch = page.getByRole("button", { name: "Watch without joining" });
+  await watch.click();
+  const join = page.getByRole("button", { name: "Join as player" });
+  await join.click();
+  await expect(page.getByRole("dialog", { name: "Take a seat" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(join).toBeFocused();
+  await startGame(lobby);
+  await expect(gameLog(page)).toBeVisible();
+  await expect(join).toBeEnabled();
+  await page.getByRole("button", { name: "Leave room" }).click();
+  await expect(watch).toBeVisible();
 });

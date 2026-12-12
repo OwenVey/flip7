@@ -68,18 +68,15 @@ export const rejectWatchInstead = (
 export const canStay = (player: { hand: readonly Card[] }) =>
   player.hand.length > 0;
 
-/** Who may be handed hosting: a person, not a bot, who is connected. */
-export const canHost = (player: Pick<Player, "bot" | "connected">) =>
-  isOnlineHuman(player);
-
 type HostCandidate = Pick<Player, "bot" | "connected" | "id">;
 
 export const nextOnlineHost = <P extends HostCandidate>(
   view: { players: readonly P[] },
   excludeId?: string
 ) =>
-  view.players.find((player) => player.id !== excludeId && canHost(player)) ??
-  null;
+  view.players.find(
+    (player) => player.id !== excludeId && isOnlineHuman(player)
+  ) ?? null;
 
 /**
  * Who hosting falls to: the first player who can host, else the first human
@@ -276,7 +273,7 @@ const rejectMakeHost = (
     return "Bots can't be the host.";
   }
 
-  return canHost(player)
+  return isOnlineHuman(player)
     ? null
     : `${player.name} is offline. Only an online player can be the host.`;
 };

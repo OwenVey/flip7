@@ -11,8 +11,7 @@ import { clipText } from "./text";
 /** The most log entries a Room keeps within a game. */
 export const LOG_LIMIT = 1000;
 
-/** UTF-8 JSON bytes for retained entries and reactions, including container overhead. */
-export const LOG_BYTE_LIMIT = 256 * 1024;
+const LOG_BYTE_LIMIT = 256 * 1024;
 export const CHAT_TEXT_LIMIT = { graphemes: 200, units: 6400 } as const;
 export const CHAT_MAX_LENGTH = CHAT_TEXT_LIMIT.graphemes;
 const LATEST_DATE_MS = 8_640_000_000_000_000;
