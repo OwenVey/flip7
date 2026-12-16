@@ -6,7 +6,6 @@
   "type": "module",
   "scripts": {
     "test:e2e": "vp build && playwright test",
-    "deploy": "vp build && cf deploy --prebuilt",
     "prepare": "vp config --no-agent"
   },
   "dependencies": {

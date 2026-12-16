@@ -97,14 +97,16 @@ The app uses Solid 2.0, ui-sdk, and Vite. Cloudflare Workers serves the app and 
 
 ## Deploy to Cloudflare
 
-With access to a Cloudflare account, authenticate with the project's `cf` CLI, then build and deploy.
+With access to a Cloudflare account, authenticate with the project's `cf` CLI, then deploy. `cf deploy` runs the Vite build itself.
 
 ```sh
 vp exec cf auth login
-vp run deploy
+vp exec cf deploy
 ```
 
-[cloudflare.config.ts](cloudflare.config.ts) defines the Worker and its `GAME_ROOM` binding. The deployment script builds to `.cloudflare/output/v1` and deploys that prebuilt output.
+[cloudflare.config.ts](cloudflare.config.ts) defines the Worker and its `GAME_ROOM` binding. The build writes to `.cloudflare/output/v1`.
+
+Cloudflare Workers Builds deploys pushes to `main` with `vp exec cf deploy` and other branches as Previews with `vp exec cf previews deploy`, with no separate build command. Its build image includes the global `vp` CLI.
 
 ## Contributing
 
