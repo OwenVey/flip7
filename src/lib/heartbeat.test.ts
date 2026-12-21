@@ -76,9 +76,11 @@ describe(makeSteadyHeartbeat, () => {
     emit("open");
 
     vi.advanceTimersByTime(INTERVAL_MS + WAIT_MS);
+
     expect(missedReplies()).toBe(1);
 
     vi.advanceTimersByTime(INTERVAL_MS * 3);
+
     expect(missedReplies()).toBe(1);
   });
 
@@ -93,6 +95,7 @@ describe(makeSteadyHeartbeat, () => {
     emit("close");
 
     vi.advanceTimersByTime(INTERVAL_MS * 3);
+
     expect(sent).toStrictEqual([]);
   });
 });

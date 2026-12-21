@@ -223,12 +223,15 @@ describe("commands", () => {
     await expect(relayed(true, true)).resolves.toStrictEqual([true]);
 
     h.advance(TYPING_RELAY_MS);
+
     await expect(relayed(true)).resolves.toStrictEqual([true]);
 
     await h.send("ana-tab", { text: "hi", type: "chat" });
+
     await expect(relayed(true)).resolves.toStrictEqual([]);
 
     h.advance(TYPING_RELAY_MS);
+
     await expect(relayed(true)).resolves.toStrictEqual([true]);
   });
 });
@@ -276,9 +279,11 @@ describe("the Move sequence", () => {
 
     await h.send("ana-tab", { type: "stay" });
     await h.send("ben-tab", { type: "stay" });
+
     expect(h.stored().game.phase).toBe("roundOver");
 
     await h.send("ana-tab", { type: "nextRound" });
+
     expect(h.stored().game.round).toBe(2);
     expect(h.stored().game.phase).toBe("playing");
   });
@@ -311,6 +316,7 @@ describe("request limits", () => {
     ).toStrictEqual(["state"]);
 
     h.advance(REQUEST_LIMIT_WINDOW_MS);
+
     expect(
       typesTo(await h.send("ana-tab", { text: "Six", type: "chat" }), "ana-tab")
     ).toStrictEqual(["state"]);
@@ -358,7 +364,9 @@ describe("request limits", () => {
     expect(closesOf(h.socket("ana-tab"))).toStrictEqual([1013]);
     expect(player(h, ana.playerId).connected).toBeFalsy();
     expect(latestState(h, "ben-tab").room.players[0]?.connected).toBeFalsy();
+
     await h.closed("ana-tab");
+
     await expect(h.join("ana-tab-2", "", ana.token)).resolves.toMatchObject({
       playerId: ana.playerId,
     });
@@ -412,51 +420,40 @@ describe("evicting a player", () => {
     expect(Object.hasOwn(h.stored().tokens, ben.playerId)).toBeFalsy();
   });
 
-  it.each([
-    {
-      evict: async (h: Harness) => await h.send("ben-tab", { type: "leave" }),
-      how: "leave",
-      watching: null,
-    },
-  ])(
-    "forgets the token and receipts and closes every other Seat on $how",
-    async ({ evict, watching }) => {
-      const h = await harness();
-      await h.join("ana-tab", "Ana");
-      const ben = await h.join("ben-tab", "Ben");
-      await h.join("ben-phone", "", ben.token);
-      await h.edit((saved) => {
-        saved.receipts[ben.playerId] = [requestId(9)];
-      });
+  it("forgets the token and receipts and closes every other Seat on leave", async () => {
+    const h = await harness();
+    await h.join("ana-tab", "Ana");
+    const ben = await h.join("ben-tab", "Ben");
+    await h.join("ben-phone", "", ben.token);
+    await h.edit((saved) => {
+      saved.receipts[ben.playerId] = [requestId(9)];
+    });
 
-      await evict(h);
+    await h.send("ben-tab", { type: "leave" });
 
-      expect({
-        admissions: ["ben-tab", "ben-phone"].map((id) => h.admission(id)),
-        receipts: Object.hasOwn(h.stored().receipts, ben.playerId),
-        token: Object.hasOwn(h.stored().tokens, ben.playerId),
-      }).toStrictEqual({
-        admissions: ["ben-tab", "ben-phone"].map((id) =>
-          id === watching ? { watchedAt: START } : "retired"
-        ),
-        receipts: false,
-        token: false,
-      });
+    expect({
+      admissions: ["ben-tab", "ben-phone"].map((id) => h.admission(id)),
+      receipts: Object.hasOwn(h.stored().receipts, ben.playerId),
+      token: Object.hasOwn(h.stored().tokens, ben.playerId),
+    }).toStrictEqual({
+      admissions: ["retired", "retired"],
+      receipts: false,
+      token: false,
+    });
 
-      h.connect("ben-return");
+    h.connect("ben-return");
 
-      const rejoined = await h.send("ben-return", {
-        name: "",
-        token: ben.token,
-        type: "join",
-      });
+    const rejoined = await h.send("ben-return", {
+      name: "",
+      token: ben.token,
+      type: "join",
+    });
 
-      expect(messagesIn(rejoined["ben-return"] ?? [])).toContainEqual({
-        message: "Enter a name to join.",
-        type: "error",
-      });
-    }
-  );
+    expect(messagesIn(rejoined["ben-return"] ?? [])).toContainEqual({
+      message: "Enter a name to join.",
+      type: "error",
+    });
+  });
 });
 
 describe("handing over hosting", () => {
@@ -513,6 +510,7 @@ describe("clocks", () => {
     const { ben, h } = await roundWhereHostMovesFirst();
     await h.send("ana-tab", { type: "stay" });
     await h.closed("ben-tab");
+
     expect(h.stored().stall?.since).toBe(START);
 
     h.advance(HOST_GRACE_MS);
@@ -531,6 +529,7 @@ describe("clocks", () => {
     h.advance(ABSENT_GRACE_MS - HOST_GRACE_MS);
     h.ping("ana-tab");
     await h.alarm();
+
     expect(player(h, ben.playerId).hand).toHaveLength(2);
     expect(h.stored().game.turnId).toBe(ben.playerId);
   });
@@ -554,6 +553,7 @@ describe("clocks", () => {
     await h.send("visitor", { type: "sync" });
 
     expect(h.stored().lastActiveAt).toBe(START);
+
     h.advance(1);
     const expired = await h.alarm();
 
@@ -782,7 +782,9 @@ describe("Visitors and the connection limit", () => {
         },
       ],
     });
+
     await keepPinging(h, ["ana-tab", "guest"], VISITOR_EXPIRY_MS);
+
     expect([
       ...closesOf(h.socket("ana-tab")),
       ...closesOf(h.socket("guest")),
@@ -963,6 +965,7 @@ describe("spectating a room", () => {
     ]);
 
     const admitted = await h.send("guest", { type: "watch" });
+
     expect(admitted.guest?.slice(0, 2)).toMatchObject([
       { type: "watching" },
       {
@@ -1001,12 +1004,14 @@ describe("spectating a room", () => {
     for (let index = 0; index < MAX_SPECTATORS; index += 1) {
       const connection = `watcher-${index}`;
       h.connect(connection);
+
       expect(
         repliesTo(await h.send(connection, { type: "watch" }), connection)[0]
       ).toStrictEqual({ type: "watching" });
     }
 
     h.connect("extra");
+
     expect(
       repliesTo(await h.send("extra", { type: "watch" }), "extra")[0]
     ).toMatchObject({ type: "watchError" });
@@ -1031,6 +1036,7 @@ describe("spectating a room", () => {
     h.advance(IDLE_EXPIRY_MS);
     h.ping("guest");
     await h.alarm();
+
     expect(h.exists()).toBeTruthy();
     expect(h.stored().game).toMatchObject({ drawSeq, hostId, turnId });
     expect(h.stored()).toMatchObject({
@@ -1044,6 +1050,7 @@ describe("spectating a room", () => {
     h.ping("visitor");
     h.advance(HEARTBEAT_STALE_MS - 1);
     const stale = await h.alarm();
+
     expect(stale.guest).toStrictEqual([
       { close: 1001, reason: "Heartbeat timed out" },
     ]);
@@ -1161,7 +1168,9 @@ describe("a first join the browser never heard back from", () => {
     async (retryName) => {
       const h = await harness();
       const token = crypto.randomUUID();
+
       await expect(lostJoin(h, "tab", "Ana", token)).resolves.toStrictEqual([]);
+
       const [saved] = h.stored().game.players;
 
       expect({ hostId: h.stored().game.hostId, saved }).toMatchObject({
@@ -1202,6 +1211,7 @@ describe("a failed step", () => {
     } as const;
 
     h.store.fail("save");
+
     expect(
       typesTo(await h.send("visitor", joinRequest), "visitor")
     ).toStrictEqual([]);
@@ -1221,6 +1231,7 @@ describe("a failed step", () => {
     });
 
     await h.send("visitor", joinRequest);
+
     expect({
       players: latestState(h, "visitor").room.players.length,
       reports: h.reports,
@@ -1268,6 +1279,7 @@ describe("a failed step", () => {
     await h.join("host", "Host");
     await h.join("guest", "Guest");
     h.store.fail("save");
+
     await expect(h.closed("host")).rejects.toThrow(h.store.storageFailure);
 
     h.store.fail("save");

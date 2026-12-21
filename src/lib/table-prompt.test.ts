@@ -636,6 +636,7 @@ describe(samePrompt, () => {
 
     expect(samePrompt(points(7), points(7))).toBeTruthy();
     expect(samePrompt(points(7), points(8))).toBeFalsy();
+
     const theirs = barPrompt(room(), "b", playback());
 
     expect(samePrompt(points(7), theirs)).toBeFalsy();

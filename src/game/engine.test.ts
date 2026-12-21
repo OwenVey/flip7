@@ -46,10 +46,12 @@ describe("the Move sequence", () => {
 
     hit(state, "a", random);
     const atChoice = state.moveSeq;
+
     expect(state.choice?.chooserId).toBe("a");
     expect(atChoice).not.toBe(atTurn);
 
     choose(state, "a", "c", random);
+
     expect(state.moveSeq).not.toBe(atChoice);
   });
 
@@ -58,9 +60,11 @@ describe("the Move sequence", () => {
     const before = state.moveSeq;
 
     evict(state, "c", { how: "left" }, random);
+
     expect(state.moveSeq).toBe(before);
 
     evict(state, "a", { how: "left" }, random);
+
     expect(state.moveSeq).not.toBe(before);
   });
 
@@ -75,11 +79,13 @@ describe("the Move sequence", () => {
     }).toThrow(STALE_MOVE);
 
     nextRound(state, "a", random, atResults);
+
     expect(state.moveSeq).not.toBe(atResults);
 
     state.phase = "gameOver";
     const atGameOver = state.moveSeq;
     backToLobby(state, "a", atGameOver);
+
     expect(state.moveSeq).not.toBe(atGameOver);
   });
 });
@@ -108,6 +114,7 @@ describe("winning and leaving", () => {
     }
 
     const view = toRoomView("ABCDE", state);
+
     expect(view.log.every(isChat)).toBeTruthy();
     expect(view.players.map((entry) => entry.id)).toStrictEqual(["b"]);
     expect(view.winner).toMatchObject({ id: "a", name: "a", points: 205 });
@@ -117,6 +124,7 @@ describe("winning and leaving", () => {
     const state = setup(["a", "b", "c"], [num(1), num(2), num(3)]);
 
     evict(state, "a", { how: "left" }, random);
+
     expect(state.hostId).toBe("b");
     expect(state.turnId).toBe("b");
   });
@@ -127,6 +135,7 @@ describe("winning and leaving", () => {
     rig(state, [freeze()]);
     hit(state, "a", random);
     evict(state, "a", { how: "left" }, random);
+
     expect(state.choice).toBeNull();
     expect(state.turnId).toBe("b");
   });
@@ -152,6 +161,7 @@ describe("evicting a player", () => {
   it("logs a kick before resuming the opening deal and resolving its next action card", () => {
     const chance = secondChance();
     const state = setup(["a", "b", "c"], [num(1), freeze(), chance]);
+
     expect(state.choice?.chooserId).toBe("b");
 
     evict(state, "b", { by: "a", how: "kicked" }, random);
@@ -208,6 +218,7 @@ describe("an offline player", () => {
     choose(state, "a", "b", random);
     rig(state, [num(9)]);
     player(state, "a").connected = false;
+
     expect(playForAbsent(state, random)).toBeTruthy();
     expect(player(state, "a").hand).toHaveLength(1);
     expect(player(state, "a").status).toBe("active");
@@ -215,10 +226,12 @@ describe("an offline player", () => {
 
   it("stays when the game is waiting on their turn", () => {
     const state = setup(["a", "b"], [num(5), num(3)]);
+
     expect(waitingOn(state)?.playerId ?? null).toBe("a");
     expect(playForAbsent(state, random)).toBeFalsy();
 
     player(state, "a").connected = false;
+
     expect(playForAbsent(state, random)).toBeTruthy();
     expect(state.turnId).toBe("b");
     expect(lastEvent(state)).toStrictEqual({
@@ -234,9 +247,11 @@ describe("an offline player", () => {
 
     rig(state, [freeze()]);
     hit(state, "a", random);
+
     expect(waitingOn(state)?.playerId ?? null).toBe("a");
 
     player(state, "a").connected = false;
+
     expect(playForAbsent(state, random)).toBeTruthy();
     expect(state.choice).toBeNull();
     expect(player(state, "a").status).toBe("active");
@@ -280,6 +295,7 @@ describe("the host moving for an offline player", () => {
     }).toThrow("b is back online, so it's their move.");
 
     player(state, "b").connected = false;
+
     expect(() => {
       playFor(
         state,
@@ -291,6 +307,7 @@ describe("the host moving for an offline player", () => {
     }).toThrow("Only the host can do that.");
 
     player(state, "c").connected = false;
+
     expect(() => {
       playFor(state, "a", "c", { moveSeq: state.moveSeq, type: "hit" }, random);
     }).toThrow("The game isn't waiting on c.");
@@ -301,14 +318,17 @@ describe("the host moving for an offline player", () => {
 describe("the game log", () => {
   it("numbers each game and files lobby entries under round 0", () => {
     const state = setup(["a", "b"], [num(5), num(3)]);
+
     expect(state.log.at(-1)?.game).toBe(1);
 
     state.phase = "gameOver";
     backToLobby(state, "a");
     addPlayer(state, "c", "c", 1);
+
     expect(state.log.at(-1)).toMatchObject({ game: 1, round: 0 });
 
     startGame(state, "a", random);
+
     expect(state.log.at(-1)).toMatchObject({ game: 2, round: 1 });
   });
 
@@ -332,6 +352,7 @@ describe("playing again", () => {
     player(state, "b").score = 196;
     stay(state, "a", random);
     stay(state, "b", random);
+
     expect(state.winner).toStrictEqual({ id: "a", name: "a", points: 200 });
 
     startGame(state, "a", random);
@@ -540,9 +561,11 @@ describe("held action cards through eviction", () => {
 describe("round cleanup and move guards", () => {
   it("starts at moveSeq 0 and rejects out-of-turn hit and invalid choose", () => {
     const fresh = createGame();
+
     expect(fresh.moveSeq).toBe(0);
 
     const state = setup(["a", "b"], [num(5), num(3)]);
+
     expect(() => {
       hit(state, "b", random);
     }).toThrow(GameError);
@@ -561,8 +584,11 @@ describe("round cleanup and move guards", () => {
 
     player(state, "b").score = 200;
     stay(state, "b", random);
+
     expect(state.winner?.id).toBe("b");
+
     backToLobby(state, "a");
+
     expect(state.winner).toBeNull();
 
     expect({

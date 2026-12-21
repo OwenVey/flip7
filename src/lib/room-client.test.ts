@@ -297,7 +297,9 @@ describe("joining through the room client", () => {
 
     guest.client.join("Ana");
     guest.client.join("Ben");
+
     expect(guest.client.state.joining).toBeTruthy();
+
     await net.flush();
 
     expect(guest.client.state).toMatchObject({
@@ -309,6 +311,7 @@ describe("joining through the room client", () => {
 
     guest.client.join("Ben");
     await net.flush();
+
     expect(guest.client.state).toMatchObject({
       joinError: "",
       joining: false,
@@ -435,9 +438,12 @@ describe("the log through the room client", () => {
     await initial;
 
     await net.drop(ana);
+
     await expect(ana.client.react(messageId, "🎉")).resolves.toBeFalsy();
+
     net.connect(ana);
     await net.flush();
+
     expect(ana.client.state).toMatchObject({
       notice: null,
       room: {
@@ -447,6 +453,7 @@ describe("the log through the room client", () => {
 
     const removal = ana.client.react(messageId, null);
     await net.flush();
+
     await expect(removal).resolves.toBeTruthy();
     expect(ben.client.state.room?.reactions).toStrictEqual({});
   });
@@ -480,6 +487,7 @@ describe("the log through the room client", () => {
     ).toBeFalsy();
 
     await net.flush();
+
     expect(logIds(ana)).toStrictEqual(serverLogIds(net));
   });
 });
@@ -609,6 +617,7 @@ describe("Deal playback history through the room client", () => {
     const next = sendNextMove(net);
     await net.flushToServer();
     deliverQueued(ana);
+
     expect(dealHistoryOf(ana)).toStrictEqual(serverDealHistory(net));
     expect(ana.client.state.room?.drawSeq).toBeGreaterThan(
       before?.drawSeq ?? 0
@@ -616,6 +625,7 @@ describe("Deal playback history through the room client", () => {
     expect(ana.client.state.room?.log).toStrictEqual(before?.log);
 
     await net.flush();
+
     await expect(next).resolves.toBeTruthy();
     expect({
       history: dealHistoryOf(ana),
@@ -711,6 +721,7 @@ describe("watching a room", () => {
 
     guest.client.watch();
     await net.flush();
+
     expect(guest.client.state).toMatchObject({
       canAct: false,
       needsName: false,
@@ -729,6 +740,7 @@ describe("watching a room", () => {
     host.client.chat("Good luck");
     await net.flush();
     const live = guest.client.state.room;
+
     expect({
       phase: live?.phase,
       chat: chatText(live?.log.at(-1)),
@@ -739,13 +751,16 @@ describe("watching a room", () => {
 
     guest.client.join("Ana");
     await net.flush();
+
     expect(guest.client.state).toMatchObject({
       joinError: "Someone here is already called Ana.",
       room: { spectatorCount: 1 },
       watching: true,
     });
+
     guest.client.join("Cara");
     await net.flush();
+
     expect(guest.client.state).toMatchObject({
       ready: true,
       room: { spectatorCount: 0 },
@@ -772,10 +787,12 @@ describe("watching a room", () => {
     await net.drop(guest);
     net.connect(guest);
     await net.flush();
+
     expect(guest.client.state.watching).toBeTruthy();
 
     const locked = host.client.send({ locked: true, type: "configure" });
     await net.flush();
+
     await expect(locked).resolves.toBeTruthy();
     expect(guest.client.state).toMatchObject({
       room: { settings: { locked: true } },
@@ -785,6 +802,7 @@ describe("watching a room", () => {
     await net.drop(guest);
     net.connect(guest);
     await net.flush();
+
     expect(guest.client.state).toMatchObject({
       needsName: true,
       preview: { locked: true },
@@ -812,9 +830,11 @@ describe("watching a room", () => {
       room: null,
       watching: false,
     });
+
     await net.drop(guest);
     net.connect(guest);
     await net.flush();
+
     expect(guest.client.state.watching).toBeFalsy();
   });
 
@@ -824,7 +844,9 @@ describe("watching a room", () => {
     const ben = await net.join("Ben");
 
     ben.client.watchInstead();
+
     expect(ben.client.state.watchPending).toBeTruthy();
+
     await net.flush();
 
     expect(ben.token).toBeNull();
@@ -841,6 +863,7 @@ describe("watching a room", () => {
     await net.drop(ben);
     net.connect(ben);
     await net.flush();
+
     expect(ben.client.state.watching).toBeTruthy();
   });
 
@@ -952,7 +975,9 @@ describe("a pending move", () => {
     await expect(
       ana.client.send({ moveSeq: shownMoveSeq(ana), type: "start" })
     ).resolves.toBeFalsy();
+
     await net.flush();
+
     await expect(first).resolves.toBeTruthy();
   });
 
@@ -998,6 +1023,7 @@ describe("room commands", () => {
     await net.join("Ben");
 
     const configured = ana.client.send({ botSpeed: "fast", type: "configure" });
+
     expect(ana.client.state).toMatchObject({ canAct: true, sending: false });
 
     const started = ana.client.send({
@@ -1006,6 +1032,7 @@ describe("room commands", () => {
     });
 
     expect(ana.client.state).toMatchObject({ canAct: false, sending: true });
+
     await net.flush();
 
     await expect(configured).resolves.toBeTruthy();
@@ -1085,7 +1112,9 @@ describe("room commands", () => {
       false,
       false,
     ]);
+
     vi.advanceTimersByTime(REPLY_TIMEOUT_MS);
+
     expect(ana.client.state.notice).toBeNull();
   });
 });
@@ -1215,6 +1244,7 @@ describe("the room client on its own", () => {
       const token = room.saved();
 
       vi.advanceTimersByTime(REPLY_TIMEOUT_MS);
+
       expect(room.replacements()).toBe(1);
       expect(room.saved()).toBe(token);
 
@@ -1242,12 +1272,14 @@ describe("the room client on its own", () => {
       room.client.join("Ana", 3);
 
       vi.advanceTimersByTime(REPLY_TIMEOUT_MS);
+
       expect(room.client.state).toMatchObject({
         joinError: "Connection lost while joining. Reconnecting…",
         joining: false,
       });
 
       room.client.opened();
+
       expect(room.client.state).toMatchObject({
         joinError: "",
         joining: true,
@@ -1312,6 +1344,7 @@ describe("the room client on its own", () => {
 
       canSend = true;
       client.opened();
+
       expect(frames).toStrictEqual([]);
       expect(client.state.needsName).toBeTruthy();
     });
@@ -1389,6 +1422,7 @@ describe("the room client on its own", () => {
     }
 
     await vi.advanceTimersByTimeAsync(0);
+
     expect(checks).toBe(3);
   });
 
@@ -1396,21 +1430,25 @@ describe("the room client on its own", () => {
     const { client, replacements, retries } = scripted();
     client.opened();
     client.heartbeatMissed();
+
     expect(retries()).toBe(1);
     expect(replacements()).toBe(0);
 
     client.stop();
     client.heartbeatMissed();
+
     expect(retries()).toBe(1);
   });
 
   it("starts a fresh connection on retry until the room is gone", () => {
     const { client, replacements } = scripted();
     client.retry();
+
     expect(replacements()).toBe(1);
 
     client.closed(ROOM_REMOVED_CLOSE_CODE, 0);
     client.retry();
+
     expect(replacements()).toBe(1);
   });
 

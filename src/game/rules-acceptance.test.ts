@@ -206,6 +206,7 @@ describe("4. Flip Three", () => {
     });
 
     const beforeGift = state.dealSeq;
+
     expect(state.dealHistory.at(-1)).toMatchObject({
       card: extra,
       flip: { index: 1, total: 3 },

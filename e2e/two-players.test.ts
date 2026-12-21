@@ -46,6 +46,7 @@ const playerList = (page: Page) => page.getByRole("list", { name: "Players" });
 const takeSeat = async (page: Page, name: string) => {
   await page.getByRole("textbox", { name: "Your name" }).fill(name);
   await page.getByRole("button", { name: "Join room" }).click();
+
   await expect(playerList(page)).toContainText(name);
 };
 
@@ -68,6 +69,7 @@ const createTwoPlayerLobby = async (
   await takeSeat(host.page, host.name);
   await guest.page.goto(roomUrl);
   await takeSeat(guest.page, guest.name);
+
   await expect(playerList(host.page)).toContainText(guest.name);
 
   return { guest, host, roomUrl };
@@ -329,12 +331,19 @@ test("a Spectator can open the join dialog in the lobby and leave from the table
   await watch.click();
   const join = page.getByRole("button", { name: "Join as player" });
   await join.click();
+
   await expect(page.getByRole("dialog", { name: "Take a seat" })).toBeVisible();
+
   await page.keyboard.press("Escape");
+
   await expect(join).toBeFocused();
+
   await startGame(lobby);
+
   await expect(gameLog(page)).toBeVisible();
   await expect(join).toBeEnabled();
+
   await page.getByRole("button", { name: "Leave room" }).click();
+
   await expect(watch).toBeVisible();
 });

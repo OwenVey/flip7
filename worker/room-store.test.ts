@@ -119,13 +119,16 @@ describe(createRoomStore, () => {
     const metadata = new Map([["key", "original"]]);
     const roomWithMetadata = { ...room, metadata };
     await store.save(roomWithMetadata, NOW + 500);
+
     expect(takeWrites()).toStrictEqual(["put"]);
 
     metadata.set("key", "updated");
     await store.save(roomWithMetadata, NOW + 500);
+
     expect(takeWrites()).toStrictEqual(["put"]);
 
     await store.save(roomWithMetadata, NOW + 500);
+
     expect(takeWrites()).toStrictEqual([]);
   });
 
@@ -148,6 +151,7 @@ describe(createRoomStore, () => {
 
     room.lastActiveAt += 1;
     failNextWrite(`setAlarm ${NOW + 900}`);
+
     await expect(store.save(room, NOW + 900)).rejects.toThrow(
       "Storage unavailable"
     );
@@ -155,6 +159,7 @@ describe(createRoomStore, () => {
     await expect(storage.getAlarm()).resolves.toBe(NOW + 500);
 
     await store.save(room, NOW + 900);
+
     expect(takeWrites()).toStrictEqual(["put", `setAlarm ${NOW + 900}`]);
   });
 

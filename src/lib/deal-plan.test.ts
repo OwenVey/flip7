@@ -155,6 +155,7 @@ describe(planDeal, () => {
         to: { kind: "held", playerId: "b" },
       })
     );
+
     const frame = dealFrame(before, after, steps, steps.length);
 
     expect(frame.held).toStrictEqual([{ card: heldFreeze, ownerId: "b" }]);
