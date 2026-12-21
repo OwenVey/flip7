@@ -65,15 +65,19 @@ describe("room timers", () => {
     const timers = room(["a", "b"]);
     goOffline(timers, "a");
     syncTimers(timers, START);
+
     expect(nextAlarmAt(timers)).toBe(START + HOST_GRACE_MS);
 
     const result = runTimers(timers, START + HOST_GRACE_MS, random, true);
+
     expect(result.changed).toBeTruthy();
     expect(timers.game.hostId).toBe("b");
     expect(timers.game.log.at(-1)).toMatchObject({
       event: { how: "auto", type: "hostChanged" },
     });
+
     syncTimers(timers, START + HOST_GRACE_MS);
+
     expect(timers.hostLeftAt).toBeNull();
   });
 
@@ -82,10 +86,12 @@ describe("room timers", () => {
     const waitingOn = timers.game.turnId ?? "";
     goOffline(timers, waitingOn);
     syncTimers(timers, START);
+
     expect(timers.stall).toStrictEqual({ playerId: waitingOn, since: START });
 
     const due = START + ABSENT_GRACE_MS;
     runTimers(timers, due - 1, random, true);
+
     expect(timers.game.turnId).toBe(waitingOn);
     expect(runTimers(timers, due, random, true).changed).toBeTruthy();
     expect(timers.game.turnId).not.toBe(waitingOn);
@@ -94,10 +100,12 @@ describe("room timers", () => {
 
   it("waits a fixed time before a bot's move", () => {
     const timers = humanAgainstBotWaitingOnBot();
+
     expect(waitingOnPlayer(timers.game)?.playerId).toBe("bot");
 
     syncTimers(timers, START);
     const due = START + BOT_DELAY_MS;
+
     expect(timers.botTurn).toStrictEqual({ at: due, playerId: "bot" });
     expect(nextAlarmAt(timers)).toBe(due);
   });
@@ -111,6 +119,7 @@ describe("room timers", () => {
     };
 
     syncTimers(timers, START);
+
     expect(timers.botTurn).toStrictEqual({
       at: START + FAST_BOT_DELAY_MS,
       playerId: "bot",
@@ -130,10 +139,12 @@ describe("room timers", () => {
   it("clears an already scheduled bot move when the last human goes offline", () => {
     const timers = humanAgainstBotWaitingOnBot();
     syncTimers(timers, START);
+
     expect(timers.botTurn).not.toBeNull();
 
     goOffline(timers, "a");
     syncTimers(timers, START + 1);
+
     expect(timers.botTurn).toBeNull();
     expect(timers.stall).toBeNull();
     expect(nextAlarmAt(timers)).toBe(START + IDLE_EXPIRY_MS);

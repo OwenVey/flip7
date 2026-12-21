@@ -60,6 +60,7 @@ describe(rejectMove, () => {
     );
 
     const playing = round(["a", "b"], [num(5), num(3)]);
+
     expect(rejectMove(playing, "a", { type: "nextRound" })).toBe(
       "The round isn't over yet."
     );
@@ -117,6 +118,7 @@ describe("handing over hosting", () => {
 describe("bots", () => {
   it("lets only the host change settings, and the winning score only in the lobby", () => {
     const state = lobby(["a", "b"]);
+
     expect(
       rejectMove(state, "a", { targetScore: 100, type: "configure" })
     ).toBeNull();
@@ -125,6 +127,7 @@ describe("bots", () => {
     );
 
     const playing = round(["a", "b"], [num(5), num(3)]);
+
     expect(rejectMove(playing, "a", { type: "configure" })).toBeNull();
     expect(
       rejectMove(playing, "a", { targetScore: 100, type: "configure" })

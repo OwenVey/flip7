@@ -43,6 +43,7 @@ const lockstep = () => {
       fresh = structuredClone(fresh);
       change(carried);
       change(fresh);
+
       expect(carried.log.map(({ id }) => id)).toStrictEqual(
         fresh.log.map(({ id }) => id)
       );
@@ -60,6 +61,7 @@ describe("Chat & Log", () => {
     }).toThrow(GameError);
 
     appendChat(state, ana, "  good   luck\n everyone ");
+
     expect(state.log.at(-1)).toMatchObject({
       from: ana,
       game: 2,
@@ -69,6 +71,7 @@ describe("Chat & Log", () => {
     });
 
     appendChat(state, ana, "👍🏽".repeat(CHAT_MAX_LENGTH + 1));
+
     expect(state.log.at(-1)).toMatchObject({
       id: 2,
       text: "👍🏽".repeat(CHAT_MAX_LENGTH),
@@ -108,6 +111,7 @@ describe("Chat & Log", () => {
 
     setChatReaction(state, ana.id, messageId, null);
     setChatReaction(state, ben.id, messageId, null);
+
     expect(state.chatReactions.size).toBe(0);
   });
 
@@ -119,6 +123,7 @@ describe("Chat & Log", () => {
     }
 
     expect(state.log[0]?.id).toBe(1);
+
     setChatReaction(state, ana.id, 1, "👍");
 
     for (let count = 0; count < 16; count += 1) {
@@ -154,6 +159,7 @@ describe("Chat & Log", () => {
     }
 
     expect(room.state.log[0]?.id).toBe(2);
+
     const reactedMessageId = room.state.logSeq;
 
     room.step((state) => {

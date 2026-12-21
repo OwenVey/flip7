@@ -45,7 +45,7 @@ export default defineConfig({
       },
       {
         files: ["worker/*.test.ts"],
-        rules: { "landmines-structure/colocated-tests": "off" },
+        rules: { "landmines/colocated-tests": "off" },
       },
       {
         files: ["worker/virtual-modules.d.ts"],

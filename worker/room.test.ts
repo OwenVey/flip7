@@ -1,5 +1,5 @@
 // oxlint-disable eslint/max-classes-per-file -- The classes model the PartyServer and socket APIs.
-// oxlint-disable landmines-testing/no-test-doubles, anti-slop/no-module-mocking -- Stand in for PartyServer and Durable Object storage at the platform boundary.
+// oxlint-disable landmines/no-test-doubles, anti-slop/no-module-mocking -- Stand in for PartyServer and Durable Object storage at the platform boundary.
 // oxlint-disable anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- The harness supplies the platform methods GameRoom uses.
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -238,7 +238,9 @@ describe(GameRoom, () => {
 
     expect([missing.status, plain.status]).toStrictEqual([404, 426]);
     expect(ctx.upgrades).toHaveLength(1);
+
     const url = new URL(ctx.upgrades[0]?.url ?? "");
+
     expect([...url.searchParams.keys()]).toStrictEqual([
       "_pk",
       PROTOCOL_QUERY_PARAM,
@@ -385,7 +387,9 @@ describe(GameRoom, () => {
     expect(guest.latestState()?.players[0]?.connected).toBeFalsy();
     expect(guest.frames.slice(afterError)).toHaveLength(1);
     expect(host.frames).toHaveLength(hostFrames);
+
     await remove(host);
+
     expect(console.error).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ event: "socket_retire_failed" })
     );

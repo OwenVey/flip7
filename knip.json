@@ -1,6 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["cloudflare.config.ts", "worker/index.ts"],
   "ignoreDependencies": [
     "@fontsource-variable/big-shoulders-display",
     "@fontsource-variable/inter",
