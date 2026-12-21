@@ -31,21 +31,17 @@ export default defineConfig({
   optimizeDeps: { exclude: ["@ui-sdk/core"] },
   fmt: {
     ...ultraciteFmt,
-    ignorePatterns: [...(ultraciteFmt.ignorePatterns ?? []), ...ignoredByTools],
+    ignorePatterns: [...ultraciteFmt.ignorePatterns, ...ignoredByTools],
   },
   lint: {
     env: core.env,
     extends: [core, solidLint, vitestLint, landmines, antiSlop],
-    ignorePatterns: ignoredByTools,
+    ignorePatterns: [...core.ignorePatterns, ...ignoredByTools],
     options: { typeAware: true, typeCheck: true },
     overrides: [
       {
         files: ["**/*.test.ts"],
         rules: { "eslint/no-await-in-loop": "off" },
-      },
-      {
-        files: ["worker/*.test.ts"],
-        rules: { "landmines/colocated-tests": "off" },
       },
       {
         files: ["worker/virtual-modules.d.ts"],
