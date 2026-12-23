@@ -202,7 +202,7 @@ export const flyCard = async ({
 
   // WARNING: the slot can move mid-flight (a hand squeezing to fit the new card), so the copy follows it each frame.
   let aimed = target;
-  let frame = 0;
+  let frame: number;
 
   const follow = () => {
     const live = to.getBoundingClientRect();

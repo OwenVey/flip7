@@ -1,21 +1,26 @@
 import { useSearchParams } from "@solidjs/router";
 import type { RouteDefinition } from "@solidjs/router";
 import { httpStatus } from "@solidjs/web";
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  For,
+  lazy,
+  Loading,
+  onSettled,
+  Show,
+} from "solid-js";
 
-import Lobby from "../../components/lobby";
 import SiteNav from "../../components/site-nav";
-import Table from "../../components/table";
-import { createSheetTable } from "../../components/table-common";
 import { DATASETS, PHASES, stressRoom, VIEWERS } from "../../dev/stress-rooms";
 import { roundPointsFor } from "../../lib/deal-playback";
-import { createRoomChatLog } from "../../lib/room-chat-log";
 import type { RoomConnection } from "../../lib/room-connection";
 import { tablePrompt } from "../../lib/table-prompt";
-import { createTableSheets } from "../../lib/table-sheets";
 import NotFound from "../[...404]";
 
 import "./stress.css";
+
+const RoomStage = lazy(async () => await import("../../components/room-stage"));
 
 const LABELS = {
   demo: "Demo data",
@@ -157,48 +162,23 @@ const StressPage = () => {
                 ? null
                 : tablePrompt(current.room, current.playerId, playback);
 
-            const sheets = createTableSheets({
-              inSheet: createSheetTable(),
-              prompt: () => prompt,
-            });
-
-            const chatLog = createRoomChatLog({
-              chat,
-              log: () => current.room.log,
-              reactions: () => current.room.reactions,
-              playerId: () => current.playerId,
-              players: () => current.room.players,
-              round: () => current.room.round,
-              sheets,
-              typing: () => current.typing,
-            });
-
             return (
-              <Show
-                when={prompt}
-                fallback={
-                  <Lobby
-                    room={current.room}
-                    playerId={current.playerId}
-                    send={send}
-                    chatLog={chatLog}
-                    onWatchInstead={ignore}
-                    watchInsteadPending={false}
-                  />
-                }
-              >
-                {(shown) => (
-                  <Table
-                    room={current.room}
-                    playerId={current.playerId}
-                    send={send}
-                    prompt={shown()}
-                    chatLog={chatLog}
-                    sheets={sheets}
-                    playback={playback}
-                  />
-                )}
-              </Show>
+              <Loading>
+                <RoomStage
+                  room={current.room}
+                  playerId={current.playerId}
+                  connection={{
+                    chat,
+                    room: () => current.room,
+                    send,
+                    typing: () => current.typing,
+                    watchInstead: ignore,
+                    watchPending: () => false,
+                  }}
+                  prompt={prompt}
+                  playback={playback}
+                />
+              </Loading>
             );
           }}
         </Show>
