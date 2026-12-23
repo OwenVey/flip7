@@ -232,12 +232,10 @@ export const createRoomSounds = (
     let disposed = false;
 
     const loadSounds = async () => {
-      try {
-        await pageLoaded();
-      } finally {
-        if (!disposed) {
-          setReady(true);
-        }
+      await Promise.allSettled([pageLoaded()]);
+
+      if (!disposed) {
+        setReady(true);
       }
     };
 
