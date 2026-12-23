@@ -240,7 +240,7 @@ export const stressRoom = (
   addPlayers(state, spec, random);
   configure(state, idOf(0), { targetScore: spec.targetScore });
 
-  let unsent = spec.chats;
+  let unsent: typeof spec.chats;
 
   if (phase === "lobby") {
     for (const [index, message] of spec.chats.entries()) {

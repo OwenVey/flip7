@@ -24,7 +24,7 @@ jobs:
         with:
           cache: true
       - run: vp exec cf workers types
-      - run: vp check
+      - run: vp check --continue-on-error
       - run: vp test
 
   e2e:

@@ -8,6 +8,8 @@ import {
 } from "@ui-sdk/solid/toast";
 import {
   createEffect,
+  lazy,
+  Loading,
   Match,
   onSettled,
   Show,
@@ -16,24 +18,21 @@ import {
 } from "solid-js";
 
 import JoinForm from "../../components/join-form";
-import Lobby from "../../components/lobby";
 import PageMeta from "../../components/page-meta";
 import RoomConnecting from "../../components/room-connecting";
 import RoomNotice from "../../components/room-notice";
 import RulesDialog from "../../components/rules-dialog";
 import SiteNav from "../../components/site-nav";
 import SoundControls from "../../components/sound-controls";
-import Table from "../../components/table";
-import { createSheetTable } from "../../components/table-common";
 import { normalizeCode } from "../../game/protocol";
 import { DEFAULT_SETTINGS } from "../../game/settings";
-import { createRoomChatLog } from "../../lib/room-chat-log";
 import { createRoomConnection } from "../../lib/room-connection";
 import { createRoomHaptics } from "../../lib/room-haptics";
 import { createRoomSounds } from "../../lib/room-sounds";
 import { createRoomTable, createRoomTablePage } from "../../lib/room-table";
-import { createTableSheets } from "../../lib/table-sheets";
 import { paths } from "../../router";
+
+const RoomStage = lazy(async () => await import("../../components/room-stage"));
 
 const Room = (props: { code: string }) => {
   const sounds = createRoomSounds();
@@ -110,8 +109,12 @@ const Room = (props: { code: string }) => {
     }
   );
 
-  onSettled(() => () => {
-    toast.dismiss();
+  onSettled(() => {
+    void RoomStage.preload();
+
+    return () => {
+      toast.dismiss();
+    };
   });
 
   const connectionProblem = () => {
@@ -133,6 +136,15 @@ const Room = (props: { code: string }) => {
 
     return "";
   };
+
+  const connecting = () => (
+    <RoomConnecting
+      code={props.code}
+      online={connection.online()}
+      onRetry={connection.retry}
+      updating={connection.status() === "updating"}
+    />
+  );
 
   return (
     <>
@@ -170,16 +182,7 @@ const Room = (props: { code: string }) => {
         }}
       >
         <output class="connection-banner">{connectionProblem()}</output>
-        <Switch
-          fallback={
-            <RoomConnecting
-              code={props.code}
-              online={connection.online()}
-              onRetry={connection.retry}
-              updating={connection.status() === "updating"}
-            />
-          }
-        >
+        <Switch fallback={connecting()}>
           <Match when={connection.status() === "reloadRequired"}>
             <RoomNotice
               title="Flip 7 updated"
@@ -236,57 +239,19 @@ const Room = (props: { code: string }) => {
             )}
           </Match>
           <Match when={roomTable.shown()}>
-            {(view) => {
-              const sheets = createTableSheets({
-                inSheet: createSheetTable(),
-                prompt: roomTable.prompt,
-              });
-
-              const chatLog = createRoomChatLog({
-                chat: connection.chat,
-                log: () => view().room.log,
-                reactions: () => connection.room()?.reactions ?? {},
-                playerId: () => view().playerId,
-                players: () => view().room.players,
-                round: () => view().room.round,
-                sheets,
-                typing: connection.typing,
-              });
-
-              return (
-                <Show
-                  when={roomTable.prompt()}
-                  fallback={
-                    <Lobby
-                      room={view().room}
-                      playerId={view().playerId}
-                      send={connection.send}
-                      chatLog={chatLog}
-                      actionsDisabled={unavailable()}
-                      spectator={spectator()}
-                      onWatchInstead={connection.watchInstead}
-                      watchInsteadPending={connection.watchPending()}
-                    />
-                  }
-                >
-                  {(prompt) => (
-                    <Table
-                      room={view().room}
-                      playerId={view().playerId}
-                      send={connection.send}
-                      prompt={prompt()}
-                      chatLog={chatLog}
-                      sheets={sheets}
-                      actionsDisabled={table().actionsDisabled}
-                      offline={unavailable()}
-                      latestRoom={connection.room()}
-                      playback={table()}
-                      spectator={spectator()}
-                    />
-                  )}
-                </Show>
-              );
-            }}
+            {(view) => (
+              <Loading fallback={connecting()}>
+                <RoomStage
+                  room={view().room}
+                  playerId={view().playerId}
+                  connection={connection}
+                  prompt={roomTable.prompt()}
+                  playback={table()}
+                  unavailable={unavailable()}
+                  spectator={spectator()}
+                />
+              </Loading>
+            )}
           </Match>
         </Switch>
         <ToastRegion toaster={toast} data-agent-hidden>
