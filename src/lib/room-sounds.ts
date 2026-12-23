@@ -94,7 +94,9 @@ const savedVolume = (name: string, fallback: number) => {
   ] as const;
 };
 
+/** The Room's sounds. They download once `pageLoaded` settles, so they don't compete with the page for bandwidth. */
 export const createRoomSounds = (
+  pageLoaded: () => Promise<object>,
   createMixer: typeof createAudio = createAudio
 ) => {
   const mutedPreference = createPreference({
@@ -227,16 +229,26 @@ export const createRoomSounds = (
   });
 
   onSettled(() => {
-    const preloadTimer = setTimeout(() => {
-      setReady(true);
-    }, 0);
+    let disposed = false;
+
+    const loadSounds = async () => {
+      try {
+        await pageLoaded();
+      } finally {
+        if (!disposed) {
+          setReady(true);
+        }
+      }
+    };
+
+    void loadSounds();
 
     const stopButtonSounds = listenForButtonSounds(document, (cue) => {
       play(cue);
     });
 
     return () => {
-      clearTimeout(preloadTimer);
+      disposed = true;
       setReady(false);
       stopButtonSounds();
       void mixer?.dispose();

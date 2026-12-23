@@ -35,7 +35,7 @@ import { paths } from "../../router";
 const RoomStage = lazy(async () => await import("../../components/room-stage"));
 
 const Room = (props: { code: string }) => {
-  const sounds = createRoomSounds();
+  const sounds = createRoomSounds(RoomStage.preload);
 
   const connection = createRoomConnection(untrack(() => props.code));
 
@@ -109,12 +109,8 @@ const Room = (props: { code: string }) => {
     }
   );
 
-  onSettled(() => {
-    void RoomStage.preload();
-
-    return () => {
-      toast.dismiss();
-    };
+  onSettled(() => () => {
+    toast.dismiss();
   });
 
   const connectionProblem = () => {
