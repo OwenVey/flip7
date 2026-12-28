@@ -44,11 +44,16 @@
     content: "";
   }
 
-  /* This round's points: striped while the player could still bust, solid once they're safe. */
+  /*
+   * This round's points: striped while the player could still bust, solid once they're safe.
+   * The offset is a whole number of pixels: on a fractional one, the moving stripes make
+   * the band's right edge flicker between two pixels, which shows on 1x displays.
+   * Rounding down keeps an empty band fully hidden.
+   */
   & .meter-round {
     overflow: hidden;
     background: var(--round-fill);
-    translate: calc(var(--projected-score) - 100%) 0;
+    translate: round(down, calc(var(--projected-score) - 100%), 1px) 0;
   }
 
   /* One stripe tile wider than the band, so sliding it a tile loops seamlessly. */
